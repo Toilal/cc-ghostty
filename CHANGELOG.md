@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v0.3.0 (2026-12-03)
+
+### Bug Fixes
+
+- Wait for a slow pane or tab instead of reporting it failed
+  ([`1cc4159`](https://github.com/Toilal/cc-ghostty/commit/1cc4159c345215a92c353460ffc139ccd52634e7))
+
+### Features
+
+- Run a command where the request says, over the setting and the question
+  ([`eb9a0ce`](https://github.com/Toilal/cc-ghostty/commit/eb9a0ce1c72036415de2a625cbb235ebdc29a782))
+
+
 ## v0.2.1 (2026-12-03)
 
 ### Bug Fixes
