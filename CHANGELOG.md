@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v0.4.0 (2026-12-03)
+
+### Bug Fixes
+
+- Leave the name of resumed sessions and of sessions in tabs cc-ghostty opened
+  ([`cb682a8`](https://github.com/Toilal/cc-ghostty/commit/cb682a871c213c2147af1fc4937c335c1563434f))
+
+### Features
+
+- **restore**: Fill the window it runs from when that window holds only its tab
+  ([`8e4a680`](https://github.com/Toilal/cc-ghostty/commit/8e4a6808c3a7b047d80173f0ed58c6bb7e88d23b))
+
+
 ## v0.3.2 (2026-12-03)
 
 ### Bug Fixes
