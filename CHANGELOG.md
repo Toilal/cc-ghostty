@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.2.1 (2026-12-03)
+
+### Bug Fixes
+
+- Install the plugin over HTTPS, without a GitHub SSH key
+  ([`c9e7061`](https://github.com/Toilal/cc-ghostty/commit/c9e70618356b1ced6a5a29d3dab8812c67abe0ca))
+
+
 ## v0.2.0 (2026-12-03)
 
 ### Bug Fixes
