@@ -133,7 +133,9 @@ count). "Run it here" is remembered for that command in this session.
 
 The `run_commands` plugin option (`/plugin configure`) answers for you: `here` (as
 without the plugin: no question, no system-prompt section), `pane-right`, `pane-down`,
-`pane-left`, `pane-up` or `tab`; `ask`, the default, asks.
+`pane-left`, `pane-up` or `tab`; `ask`, the default, asks. When the request says where
+("on the right", "in a new tab"), Claude passes it as the tool's `where`, which wins over
+the option and skips the question.
 
 ## Driving Ghostty
 

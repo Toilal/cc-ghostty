@@ -57,7 +57,8 @@ asks first, in Claude Code's own question dialog:
 
 The first answer is what Claude Code does without the plugin. Tired of the question?
 The `run_commands` plugin option picks for you: `here`, `pane-right`, `pane-down`,
-`pane-left`, `pane-up` or `tab` (`ask` by default).
+`pane-left`, `pane-up` or `tab` (`ask` by default). Say where in your request ("start
+the server on the right") and that wins over both.
 
 ### 🧭 One repository, one session
 
