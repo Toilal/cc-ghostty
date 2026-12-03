@@ -2,6 +2,25 @@
 
 <!-- version list -->
 
+## v0.2.0 (2026-12-03)
+
+### Bug Fixes
+
+- Ask through $.ui.ask, which Claude Code requires, and keep each option's description
+  ([`c7e10cf`](https://github.com/Toilal/cc-ghostty/commit/c7e10cfb9dbe8a93b2dcdcc48985225b30eb75c8))
+
+- Let Ctrl-C stop a command run in a pane or tab
+  ([`9f7507b`](https://github.com/Toilal/cc-ghostty/commit/9f7507b044d59d12496293b118ab39225ce4bd34))
+
+- Offer a pane only for commands run, not for text in quotes
+  ([`430d29a`](https://github.com/Toilal/cc-ghostty/commit/430d29a46914f915e395ebbb157314ef53fa66ef))
+
+### Features
+
+- Describe each option, offer what Claude Code does first, and let run_commands answer
+  ([`a37bfee`](https://github.com/Toilal/cc-ghostty/commit/a37bfee5626c2d2855271e483b4208a7f68173b8))
+
+
 ## v0.1.0 (2026-12-03)
 
 - Initial Release
