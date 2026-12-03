@@ -1,6 +1,8 @@
 """Run cc-ghostty itself in another process, installed or not (the plugin runs it
 from its folder)."""
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import os
 import time
@@ -184,7 +186,7 @@ def test_read_activity_keeps_the_last_prompt_and_reply(tmp_path):
     assert activity.last_reply == "Fixed."
     assert (
         activity.last_active
-        == datetime.fromisoformat("2026-12-02T16:03:00Z").timestamp()
+        == datetime.fromisoformat("2026-12-02T16:03:00+00:00").timestamp()
     )
 
 

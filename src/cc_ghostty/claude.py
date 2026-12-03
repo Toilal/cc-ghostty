@@ -3,6 +3,8 @@
 Config dirs, accounts, live sessions and transcripts.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import shlex
@@ -157,8 +159,12 @@ def _text(content: object) -> str | None:
 
 
 def _timestamp(value: object) -> float | None:
+    text = str(value)
+    # Before 3.11, fromisoformat rejects the `Z` Claude Code ends timestamps with.
+    if text.endswith("Z"):
+        text = f"{text[:-1]}+00:00"
     try:
-        return datetime.fromisoformat(str(value)).timestamp()
+        return datetime.fromisoformat(text).timestamp()
     except ValueError:
         return None
 

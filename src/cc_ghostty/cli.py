@@ -4,6 +4,8 @@ Every command and its options are declared here, which is cheap; the module that
 a command (`cc_ghostty.commands.<name>`) is imported only when that command runs.
 """
 
+from __future__ import annotations
+
 import argparse
 import importlib
 from collections.abc import Callable, Sequence
@@ -15,7 +17,7 @@ Handler = Callable[[argparse.Namespace], int]
 
 
 def _add_command(
-    sub: "argparse._SubParsersAction[argparse.ArgumentParser]",
+    sub: argparse._SubParsersAction[argparse.ArgumentParser],
     name: str,
     help: str,
     module: str | None = None,

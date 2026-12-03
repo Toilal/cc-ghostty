@@ -19,6 +19,8 @@ to have outlived the tab, the user closed it: `settle_closed_tabs` records so, r
 by `settle_later` as the tab ends, and again by the hooks, `list` and `restore`.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import shlex
@@ -101,7 +103,7 @@ class RunRecord:
         tmp.write_text(json.dumps(asdict(self), indent=2))
         tmp.replace(path)
 
-    def reload(self) -> "RunRecord":
+    def reload(self) -> RunRecord:
         return get(self.run_id) or self
 
 

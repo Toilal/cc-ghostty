@@ -1,5 +1,7 @@
 """Running Claude sessions on this machine, across config dirs, with their tab."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from cc_ghostty import claude, procs, registry, repos

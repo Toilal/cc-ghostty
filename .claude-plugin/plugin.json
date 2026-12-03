@@ -16,6 +16,7 @@
     "restore",
     "tabs"
   ],
+  "types": "./types/ghostty.d.ts",
   "userConfig": {
     "same_account": {
       "type": "boolean",

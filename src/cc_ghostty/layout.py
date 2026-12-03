@@ -7,6 +7,8 @@ name, else its conversation title, behind a status glyph. Snapshots are taken in
 background by the hooks; a crash leaves the last ones on disk.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re
@@ -106,7 +108,7 @@ def match(
     return windows
 
 
-def take(backend: "Backend") -> Snapshot | None:
+def take(backend: Backend) -> Snapshot | None:
     """Snapshot the current layout; saved when it differs from the last one."""
     windows = match(backend.layout(), sessions.live(), runs.live("command"))
     if not windows:

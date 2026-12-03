@@ -1,5 +1,7 @@
 """Hand a task over to another Claude session, in a new or an existing Ghostty tab."""
 
+from __future__ import annotations
+
 import os
 import shlex
 from collections.abc import Iterable

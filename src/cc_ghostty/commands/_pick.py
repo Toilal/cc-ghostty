@@ -1,5 +1,7 @@
 """Resolve a session or a command tab given on the command line by name or id."""
 
+from __future__ import annotations
+
 import sys
 
 from cc_ghostty import repos, runs, sessions

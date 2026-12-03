@@ -3,6 +3,8 @@
 Run: `CC_GHOSTTY_INTEGRATION=1 dbus-run-session -- uv run pytest tests/integration`.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import signal

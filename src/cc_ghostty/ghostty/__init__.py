@@ -4,6 +4,8 @@
 - macOS: Ghostty's AppleScript dictionary, Ghostty 1.3+ (`macos.py`).
 """
 
+from __future__ import annotations
+
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass

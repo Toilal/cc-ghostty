@@ -1,6 +1,8 @@
 """Interrupted (or closed) sessions and tabs picked by the options `list` and
 `restore` share."""
 
+from __future__ import annotations
+
 import argparse
 import time
 from datetime import datetime

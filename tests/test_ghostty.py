@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import pytest
 
 from cc_ghostty.ghostty import linux as ghostty

@@ -113,8 +113,18 @@ A mod (Claude Code function hooks, `hooks/register.ts`) adds:
 - a `hand_over` tool and a short system-prompt section, so Claude offers the hand-over
   when you ask for work in another repository;
 - a guard on `Edit`, `Write`, `NotebookEdit` and `Bash` (`cd`, `git -C`, `pushd`): when
-  one is about to touch another repository, it asks first. Answer "Keep working here"
-  and it does not ask again for that repository in this session.
+  one is about to touch another repository, it asks first.
+
+Answer "Keep working here" and neither asks again for that repository in this session,
+until an hour goes by without the session touching it; another repository gets its own
+question. The choice is kept with the conversation (`$.state`, declared in
+`types/ghostty.d.ts`): a reload of the plugin, a resume or a restore keep it too. Tool
+calls made together on one repository share one question.
+
+Ask for the work in another tab afterwards ("do it in a new tab", "send it to the api
+tab") and that wins: Claude passes `where` to `hand_over`, which skips the question and
+forgets "Keep working here" for that repository, so the next change to it from this
+session asks again.
 
 The question (Claude Code's own dialog, each option saying what it leads to) offers,
 depending on what runs:
@@ -125,6 +135,14 @@ depending on what runs:
   peer session, and its Ghostty tab comes to the front.
 - **Open a new tab**: a session named after the repository (`claude --name api`, or
   `api2`, `api3`… when the name is taken) starts with the prompt.
+
+Either way, the task ends with how to keep the session that handed it over posted: the
+`report_back` tool, with that session's id, a status and a short report, at each
+important step (`progress`), when it needs a decision there (`needs-decision`) and once
+done (`done`). The tool delivers each report there (`$.session.send`), as a message:
+that session tells you about it, brings a decision to you, and once the task is done
+goes on with what depended on it. A session without the plugin is told to use
+SendMessage instead.
 
 Worktrees count as their main repository. If anything fails, the mod lets the tool call
 through: it never blocks your work.

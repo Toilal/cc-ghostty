@@ -1,5 +1,7 @@
 """Find interrupted Claude Code sessions and build the commands that resume them."""
 
+from __future__ import annotations
+
 import shlex
 import time
 from collections.abc import Iterable

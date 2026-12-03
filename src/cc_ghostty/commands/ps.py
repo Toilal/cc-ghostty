@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import argparse
 import json
 from dataclasses import asdict
@@ -48,6 +50,6 @@ def run(args: argparse.Namespace) -> int:
     header = (" ", "NAME", "ACCOUNT", "GHOSTTY", "PID", "SESSION", "WHERE")
     widths = [max(len(r[i]) for r in [header, *rows]) for i in range(len(header) - 1)]
     for row in [header, *rows]:
-        cells = [cell.ljust(width) for cell, width in zip(row, widths, strict=False)]
+        cells = [cell.ljust(width) for cell, width in zip(row, widths)]
         print("  ".join([*cells, row[-1]]).rstrip())
     return 0
