@@ -26,7 +26,7 @@ const RUN_HERE = 'Run it here'
 const RUN_GUIDANCE = [
   '# Commands to watch or answer (cc-ghostty)',
   `Before running a command that keeps running (a dev server, a watcher, \`tail -f\`, logs), that the user will want to watch (a long build, a deploy), or that needs a human (a login, a password, a prompt, an interactive tool), call the ${RUN_TOOL} tool with it instead of Bash.`,
-  'The tool asks the user whether to run it in a Ghostty pane on the right, a pane below, a new tab, or here; follow its answer.',
+  'When the user said where it should run ("on the right", "in a pane below", "in a new tab", "here"), pass it as `where`; otherwise the tool asks the user whether to run it in a Ghostty pane on the right, a pane below, a new tab, or here. Follow its answer.',
   'A command run in a pane or tab is the user\'s: you cannot read its output, so do not wait for it; ask the user when you need its result.',
 ].join('\n')
 
@@ -100,7 +100,9 @@ const keptHere = new Set<string>()
 
 async function cli($: EngineInterface, args: string[]): Promise<string> {
   const ran = await $.process.run(['python3', `${$.plugin.root}/bin/cc-ghostty`, ...args], {
-    timeoutMs: 15_000,
+    // Above the CLI's own worst case: a split waits up to 10 s for its pane, and reads
+    // the accessibility tree (15 s at most) twice.
+    timeoutMs: 60_000,
   })
   if (ran.exitCode !== 0) throw new Error(ran.stderr.trim() || `cc-ghostty ${args[0]} failed`)
   return ran.stdout
@@ -291,8 +293,9 @@ async function runInTerminal(
   command: string,
   name?: string,
   directory?: string,
+  where?: RunTarget,
 ): Promise<string | undefined> {
-  const target = await pickRunTarget($, command)
+  const target = where && where !== 'ask' ? where : await pickRunTarget($, command)
   if (target === 'here' || target === 'ask') return undefined
   const dir = directory ? await resolvePath($, directory) : await $.session.cwd()
   const named = name ? ['--name', name] : []
@@ -318,6 +321,13 @@ async function registerRunTool($: EngineInterface): Promise<void> {
         command: { type: 'string', description: 'The shell command to run.' },
         name: { type: 'string', description: 'A short name for its tab or pane (default: the command).' },
         directory: { type: 'string', description: 'Where it runs (default: the current directory).' },
+        where: {
+          type: 'string',
+          enum: [...RUN_TARGETS.filter(t => t !== 'ask')],
+          description:
+            'Only when the user said where it should run: a pane on that side, a new tab, or here ' +
+            '(then run it with Bash). It overrides the setting and skips the question.',
+        },
       },
       required: ['command'],
     },
@@ -415,11 +425,12 @@ export const register: Register = (on, options) => {
   )
 
   on('tool.call', { tool: RUN_TOOL }, async ($, e) => {
-    const input = e as unknown as { command: string; name?: string; directory?: string }
+    const input = e as unknown as { command: string; name?: string; directory?: string; where?: unknown }
+    const where = RUN_TARGETS.find(t => t === input.where)
     if (!(await insideGhostty($))) {
       return { result: 'This session does not run in Ghostty: run the command with Bash.' }
     }
-    const went = await runInTerminal($, input.command, input.name, input.directory)
+    const went = await runInTerminal($, input.command, input.name, input.directory, where)
     if (!went) {
       runHere.add(input.command)
       return { result: 'The user wants it run here, in this session: run it with Bash.' }
