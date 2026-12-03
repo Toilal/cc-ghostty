@@ -1,6 +1,4 @@
-# cc-ghostty
-
-<img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/.claude-plugin/icon.png" alt="cc-ghostty icon" width="128" align="right">
+# <img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/.claude-plugin/icon.png" alt="" width="40" align="top"> cc-ghostty
 
 **Your Claude Code sessions, at home in [Ghostty](https://ghostty.org).**
 
