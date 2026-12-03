@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.5.1 (2026-12-03)
+
+### Bug Fixes
+
+- **hand-over**: Leave repositories in a temporary directory to the session
+  ([`395c233`](https://github.com/Toilal/cc-ghostty/commit/395c2331c5b0f131da15400b8a20dd95654feabf))
+
+
 ## v0.5.0 (2026-12-03)
 
 ### Bug Fixes
