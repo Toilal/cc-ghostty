@@ -106,14 +106,15 @@ A mod (Claude Code function hooks, `hooks/register.ts`) adds:
   one is about to touch another repository, it asks first. Answer "Keep working here"
   and it does not ask again for that repository in this session.
 
-The question offers, depending on what runs:
+The question (Claude Code's own dialog, each option saying what it leads to) offers,
+depending on what runs:
 
+- **Keep working here**, first: what Claude Code does without the plugin.
 - **Send to an open tab**: the Claude sessions already open on that repository (any
   account) are listed; the prompt is delivered to the one you pick, as a message from a
   peer session, and its Ghostty tab comes to the front.
 - **Open a new tab**: a session named after the repository (`claude --name api`, or
   `api2`, `api3`… when the name is taken) starts with the prompt.
-- **Keep working here**.
 
 Worktrees count as their main repository. If anything fails, the mod lets the tool call
 through: it never blocks your work.
@@ -123,11 +124,16 @@ through: it never blocks your work.
 Inside Ghostty, the mod also adds a `run_in_terminal` tool and a system-prompt section:
 before running a command that keeps running (a dev server, a watcher, `tail -f`), that
 you will want to watch (a long build, a deploy), or that needs you (a login, a
-password, an interactive tool), Claude asks where it should run: **Pane on the right**,
-**Pane below**, **New tab** (each remembered and restored like any tab cc-ghostty
-opens) or **Run it here**. A guard on `Bash` asks the same when Claude runs a typical
-such command directly (`npm run dev`, `docker compose up`, `tail -f`, `ssh`,
-`gh auth login`…). "Run it here" is remembered for that command in this session.
+password, an interactive tool), Claude asks where it should run: **Run it here**
+first (what Claude Code does without the plugin), **Pane on the right**, **Pane below**
+or **New tab** (each remembered and restored like any tab cc-ghostty opens). A guard on
+`Bash` asks the same when Claude runs a typical such command directly (`npm run dev`,
+`docker compose up`, `tail -f`, `ssh`, `gh auth login`…; text in quotes does not
+count). "Run it here" is remembered for that command in this session.
+
+The `run_commands` plugin option (`/plugin configure`) answers for you: `here` (as
+without the plugin: no question, no system-prompt section), `pane-right`, `pane-down`,
+`pane-left`, `pane-up` or `tab`; `ask`, the default, asks.
 
 ## Driving Ghostty
 

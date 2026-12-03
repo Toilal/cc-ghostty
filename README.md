@@ -50,10 +50,14 @@ pane it opens is remembered: a crash takes none of them away, dev servers includ
 
 And when Claude is about to start something that keeps running, that you will want to
 watch, or that needs you (a dev server, `tail -f`, a login, an interactive tool), it
-asks first:
+asks first, in Claude Code's own question dialog:
 
-> Where should this command run?
-> **Pane on the right** · **Pane below** · **New tab** · **Run it here**
+> Where should `npm run dev` run?
+> **Run it here** · **Pane on the right** · **Pane below** · **New tab**
+
+The first answer is what Claude Code does without the plugin. Tired of the question?
+The `run_commands` plugin option picks for you: `here`, `pane-right`, `pane-down`,
+`pane-left`, `pane-up` or `tab` (`ask` by default).
 
 ### 🧭 One repository, one session
 
@@ -61,7 +65,7 @@ Ask Claude for work in another repository and cc-ghostty steps in before anythin
 touched:
 
 > This is work on **api**, outside **web**. Where should it run?
-> **Send to an open tab** · **Open a new tab** · **Keep working here**
+> **Keep working here** · **Send to an open tab** · **Open a new tab**
 
 Send the task to the Claude tab already open on that repository and it comes to the
 front, or start a fresh session in a new tab. Your sessions stay focused, and so do
