@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 from pathlib import Path
 
 
@@ -37,3 +38,14 @@ def repo_root(path: str | Path) -> Path | None:
     except OSError:
         return marker.parent
     return common.parent if common.name == ".git" else marker.parent
+
+
+def temp_dirs() -> list[Path]:
+    return [Path(d).resolve() for d in {tempfile.gettempdir(), "/tmp", "/var/tmp"}]
+
+
+def is_temporary(path: str | Path) -> bool:
+    """Whether `path` lies in a temporary directory, as a Claude session's scratchpad
+    and what it clones there do."""
+    resolved = Path(path).expanduser().resolve()
+    return any(resolved.is_relative_to(d) for d in temp_dirs())

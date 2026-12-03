@@ -16,6 +16,7 @@ from cc_ghostty import claude, procs, registry, repos, sessions
 class Route:
     root: str | None
     sessions: list[sessions.Session]
+    temporary: bool = False
 
 
 def route(path: str) -> Route:
@@ -25,7 +26,7 @@ def route(path: str) -> Route:
         return Route(root=None, sessions=[])
     own_pid = procs.find_claude_pid()
     found = [s for s in sessions.live() if s.repo == str(root) and s.pid != own_pid]
-    return Route(root=str(root), sessions=found)
+    return Route(root=str(root), sessions=found, temporary=repos.is_temporary(root))
 
 
 def unique_session_name(base: str, taken: Iterable[str | None]) -> str:
