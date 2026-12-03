@@ -1,0 +1,253 @@
+"""`cc-ghostty` command line.
+
+Every command and its options are declared here, which is cheap; the module that runs
+a command (`cc_ghostty.commands.<name>`) is imported only when that command runs.
+"""
+
+import argparse
+import importlib
+from collections.abc import Callable, Sequence
+from typing import cast
+
+from cc_ghostty import __version__
+
+Handler = Callable[[argparse.Namespace], int]
+
+
+def _add_command(
+    sub: "argparse._SubParsersAction[argparse.ArgumentParser]",
+    name: str,
+    help: str,
+    module: str | None = None,
+) -> argparse.ArgumentParser:
+    parser = sub.add_parser(name, help=help, description=help)
+    parser.set_defaults(handler=f"cc_ghostty.commands.{module or name}:run")
+    return parser
+
+
+def _add_session_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("session", help="session name, id or id prefix")
+
+
+def _add_selection_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--account", help="only sessions whose account email contains this text"
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="every interrupted session, not only the last batch interrupted together",
+    )
+    parser.add_argument(
+        "--since",
+        type=float,
+        default=24.0,
+        metavar="HOURS",
+        help="look back window (default 24)",
+    )
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument(
+        "--scan",
+        action="store_true",
+        help="find sessions from recently written transcripts instead of hook records",
+    )
+    source.add_argument(
+        "--closed",
+        action="store_true",
+        help="the tabs and windows closed on purpose instead (the last ones, or --all)",
+    )
+    parser.add_argument(
+        "--summary",
+        action=argparse.BooleanOptionalAction,
+        help="where each session stopped: last activity, prompt and reply (default: "
+        "on when even the latest stopped working over an hour ago)",
+    )
+    parser.add_argument(
+        "--config-dir",
+        action="append",
+        default=[],
+        help="extra Claude config dir to scan (repeatable, with --scan)",
+    )
+
+
+def _add_tab_content_arguments(parser: argparse.ArgumentParser) -> None:
+    what = parser.add_mutually_exclusive_group()
+    what.add_argument("--prompt", help="first prompt of the new Claude session")
+    what.add_argument(
+        "--run",
+        metavar="COMMAND",
+        help="run this shell command instead of Claude (a dev server, logs…)",
+    )
+    parser.add_argument(
+        "--name",
+        help="session or tab name (default: the repository's name, numbered if "
+        "taken; with --run, the command)",
+    )
+
+
+class _PaneOption(argparse.Action):
+    """Keeps the --pane-* options in command-line order, in `args.pane_options`,
+    for each to go with the --pane-run before it."""
+
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: object,
+        option_string: str | None = None,
+    ) -> None:
+        options = getattr(namespace, "pane_options", None) or []
+        namespace.pane_options = [*options, (self.dest, values)]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="cc-ghostty", description="Claude Code integration for Ghostty."
+    )
+    parser.add_argument("--version", action="version", version=__version__)
+    sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
+
+    ps = _add_command(sub, "ps", "list running Claude sessions, with their tab")
+    ps.add_argument("--repo", metavar="PATH", help="only sessions in this repository")
+    ps.add_argument(
+        "--account", help="only sessions whose account email contains this text"
+    )
+    ps.add_argument("--json", action="store_true")
+
+    focus = _add_command(sub, "focus", "bring a session's Ghostty tab to the front")
+    _add_session_argument(focus)
+
+    close = _add_command(sub, "close", "close a session's Ghostty tab")
+    _add_session_argument(close)
+    close.add_argument(
+        "--keep-shell",
+        action="store_true",
+        help="stop Claude only, leaving the tab and its shell open",
+    )
+
+    open_tab = _add_command(
+        sub, "open-tab", "open a Ghostty tab running a new session", "open_tab"
+    )
+    open_tab.add_argument(
+        "directory", nargs="?", default=".", help="where the session runs (default: .)"
+    )
+    _add_tab_content_arguments(open_tab)
+    open_tab.add_argument(
+        "--window", action="store_true", help="open it in a new Ghostty window"
+    )
+    open_tab.set_defaults(pane_options=[])
+    panes = open_tab.add_argument_group(
+        "panes",
+        "Each --pane-run opens one more pane in the new tab, in turn, before the "
+        "command returns. The --pane-* options after a --pane-run are that pane's; a "
+        "pane without one takes the previous pane's value.",
+    )
+    panes.add_argument(
+        "--pane-run",
+        metavar="COMMAND",
+        action=_PaneOption,
+        help="a pane running this shell command",
+    )
+    panes.add_argument(
+        "--pane-name", action=_PaneOption, help="its name (default: the command)"
+    )
+    panes.add_argument(
+        "--pane-direction",
+        choices=["right", "down", "left", "up"],
+        action=_PaneOption,
+        help="where it opens (default: right)",
+    )
+    panes.add_argument(
+        "--pane-beside",
+        metavar="tab|previous|NAME",
+        action=_PaneOption,
+        help="the terminal it splits: the tab's own (tab), the pane opened before it "
+        "(previous) or an earlier pane by name (default: previous)",
+    )
+    open_tab.add_argument(
+        "--dry-run", action="store_true", help="print the command only"
+    )
+
+    open_tabs = _add_command(
+        sub,
+        "open-tabs",
+        "open the tabs of a JSON plan, each with its panes, one after another",
+        "open_tabs",
+    )
+    open_tabs.add_argument("plan", help="the plan's JSON file, or - for stdin")
+    open_tabs.add_argument(
+        "--dry-run", action="store_true", help="print the commands only"
+    )
+
+    split = _add_command(
+        sub, "split", "split this session's Ghostty pane, running a new session"
+    )
+    split.add_argument("direction", choices=["right", "down", "left", "up"])
+    split.add_argument(
+        "directory", nargs="?", default=".", help="where the session runs (default: .)"
+    )
+    _add_tab_content_arguments(split)
+    split.add_argument("--dry-run", action="store_true", help="print the command only")
+
+    listing = _add_command(sub, "list", "list interrupted sessions", "interrupted")
+    _add_selection_arguments(listing)
+    listing.add_argument("--json", action="store_true")
+
+    restore = _add_command(
+        sub, "restore", "reopen interrupted sessions as Ghostty tabs"
+    )
+    _add_selection_arguments(restore)
+    restore.add_argument(
+        "--target",
+        choices=["new-window", "current-window", "print"],
+        default="new-window",
+    )
+    restore.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the commands without opening anything",
+    )
+
+    _add_command(sub, "doctor", "check the setup cc-ghostty relies on")
+    _add_command(sub, "setup", "one-time Ghostty setup (Linux: lets split open panes)")
+
+    route = _add_command(sub, "route", "JSON: a path's repository and its sessions")
+    route.add_argument("path")
+
+    hook = _add_command(sub, "hook", "entry point for Claude Code hooks")
+    hook.add_argument("event", choices=["session-start", "session-end", "stop"])
+
+    auto_name = _add_command(
+        sub,
+        "auto-name",
+        "the name this session gets (its repository's), empty if it has one",
+        "auto_name",
+    )
+    auto_name.add_argument("--directory", help="the session's directory")
+
+    exec_run = _add_command(
+        sub, "exec-run", "run a tab's recorded command (what tabs run)", "exec_run"
+    )
+    exec_run.add_argument("run_id")
+
+    _add_command(
+        sub,
+        "settle",
+        "record the tabs closed in a running Ghostty, after a short delay (run when "
+        "a tab ends)",
+    )
+
+    snapshot = _add_command(
+        sub, "snapshot", "JSON: record where each session's tab is (run by the hooks)"
+    )
+    snapshot.add_argument(
+        "--show", action="store_true", help="print the last snapshot, take none"
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    module, _, function = args.handler.partition(":")
+    handler = cast("Handler", getattr(importlib.import_module(module), function))
+    return handler(args)

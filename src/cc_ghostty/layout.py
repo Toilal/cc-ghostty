@@ -1,0 +1,177 @@
+"""Where each session's tab is: snapshots of Ghostty's windows and tabs, to restore
+interrupted sessions in their windows, in their order.
+
+A snapshot lists, per window, the session ids of its tabs in order (panes of one tab
+in a row). Tabs are matched to sessions by title: Claude Code shows the session's
+name, else its conversation title, behind a status glyph. Snapshots are taken in the
+background by the hooks; a crash leaves the last ones on disk.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, TypeVar
+
+from cc_ghostty import claude, registry, runs, sessions
+
+if TYPE_CHECKING:
+    from cc_ghostty.ghostty import Backend
+
+KEEP_SNAPSHOTS = 50
+MIN_INTERVAL_SECONDS = 20.0
+_GLYPHS = re.compile(r"^[^\w~/.]+")
+
+T = TypeVar("T")
+
+
+@dataclass
+class Snapshot:
+    taken_at: float
+    windows: list[list[str]]
+
+    def session_ids(self) -> set[str]:
+        return {sid for window in self.windows for sid in window}
+
+
+def title_key(title: str) -> str:
+    """A tab title without the status glyph Claude Code puts in front (✳, ◐…)."""
+    return _GLYPHS.sub("", title).strip()
+
+
+def snapshots_dir() -> Path:
+    return registry.state_dir() / "layouts"
+
+
+def snapshots() -> list[Snapshot]:
+    """Saved snapshots, newest first."""
+    found = []
+    for path in snapshots_dir().glob("*.json"):
+        try:
+            data = json.loads(path.read_text())
+            found.append(Snapshot(float(data["taken_at"]), list(data["windows"])))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return sorted(found, key=lambda s: s.taken_at, reverse=True)
+
+
+def _transcript_title(session: sessions.Session) -> str | None:
+    path = claude.find_transcript(session.config_dir, session.session_id)
+    return claude.read_transcript(path).title if path else None
+
+
+def match(
+    titles: Sequence[Sequence[str]],
+    live: Sequence[sessions.Session],
+    command_tabs: Sequence[runs.RunRecord] = (),
+) -> list[list[str]]:
+    """Session ids (`run:<id>` for command tabs) for the tab titles of each window;
+    unknown or ambiguous titles and windows with none of them are left out."""
+    by_name: dict[str, list[str]] = {}
+    for session in live:
+        if session.name:
+            by_name.setdefault(session.name, []).append(session.session_id)
+    for record in command_tabs:
+        by_name.setdefault(record.name, []).append(record.key)
+    by_title: dict[str, list[str]] | None = None
+
+    def lookup(key: str) -> str | None:
+        nonlocal by_title
+        ids = by_name.get(key)
+        if ids is None:
+            if by_title is None:
+                by_title = {}
+                for session in live:
+                    if title := _transcript_title(session):
+                        by_title.setdefault(title, []).append(session.session_id)
+            ids = by_title.get(key)
+        return ids[0] if ids and len(ids) == 1 else None
+
+    windows = []
+    for window in titles:
+        ids = [sid for t in window if (sid := lookup(title_key(t)))]
+        if ids:
+            windows.append(list(dict.fromkeys(ids)))
+    return windows
+
+
+def take(backend: "Backend") -> Snapshot | None:
+    """Snapshot the current layout; saved when it differs from the last one."""
+    windows = match(backend.layout(), sessions.live(), runs.live("command"))
+    if not windows:
+        return None
+    snapshot = Snapshot(time.time(), windows)
+    saved = snapshots()
+    if saved and saved[0].windows == windows:
+        return saved[0]
+    directory = snapshots_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{time.time_ns()}.json"
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(asdict(snapshot)))
+    tmp.replace(path)
+    for old in sorted(directory.glob("*.json"))[:-KEEP_SNAPSHOTS]:
+        old.unlink(missing_ok=True)
+    return snapshot
+
+
+def arrange(items: Sequence[T], session_id_of: Callable[[T], str]) -> list[list[T]]:
+    """Group `items` by the window their session was in and order them as its tabs,
+    after the snapshot holding most of them (the newest on a tie). Items no snapshot
+    knows follow, in their order, in the last group."""
+    ids = {session_id_of(item) for item in items}
+    best = max(
+        snapshots(),
+        key=lambda s: (len(s.session_ids() & ids), s.taken_at),
+        default=None,
+    )
+    if best is None or not best.session_ids() & ids:
+        return [list(items)] if items else []
+    by_id = {session_id_of(item): item for item in items}
+    groups = [[by_id[sid] for sid in window if sid in by_id] for window in best.windows]
+    groups = [g for g in groups if g]
+    placed = {session_id_of(item) for group in groups for item in group}
+    leftovers = [item for item in items if session_id_of(item) not in placed]
+    if leftovers:
+        groups[-1].extend(leftovers)
+    return groups
+
+
+def _stamp() -> Path:
+    return registry.state_dir() / "layout.stamp"
+
+
+def snapshot_soon(min_interval: float = MIN_INTERVAL_SECONDS) -> bool:
+    """Start a snapshot in the background, unless one started less than
+    `min_interval` seconds ago. Never waits for it: hooks call this."""
+    stamp = _stamp()
+    try:
+        if time.time() - stamp.stat().st_mtime < min_interval:
+            return False
+    except OSError:
+        pass
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    stamp.touch()
+    src = Path(__file__).resolve().parent.parent
+    code = (
+        f"import sys; sys.path.insert(0, {str(src)!r}); "
+        "from cc_ghostty.cli import main; sys.exit(main(['snapshot']))"
+    )
+    subprocess.Popen(
+        [sys.executable, "-c", code],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+        env=os.environ.copy(),
+    )
+    return True
+
+
+def flatten(groups: Iterable[Sequence[T]]) -> list[T]:
+    return [item for group in groups for item in group]

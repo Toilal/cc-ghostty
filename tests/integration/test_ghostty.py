@@ -1,0 +1,299 @@
+"""cc-ghostty against a real Ghostty (see conftest.py).
+
+Run: `CC_GHOSTTY_INTEGRATION=1 dbus-run-session -- uv run pytest tests/integration`.
+"""
+
+import json
+import os
+import signal
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from cc_ghostty import registry
+from tests.integration.conftest import LINUX, Ghostty, color_share, wait_for
+
+MIN_SHARE = 0.05
+
+
+def _visible(ghostty: Ghostty, name: str, color: str) -> float:
+    shot = ghostty.screenshot(name)
+    return color_share(shot, color)
+
+
+def test_open_tab_starts_a_named_session_in_the_repository(ghostty: Ghostty) -> None:
+    repo = ghostty.repo("alpha")
+    ghostty.paint("alpha", "#d03070")
+
+    ghostty.cli("open-tab", str(repo), "--prompt", "say hi")
+
+    started = ghostty.started("alpha")
+    assert started["argv"] == ["--name", "alpha", "say hi"]
+    assert os.path.realpath(started["cwd"]) == os.path.realpath(repo)
+    if LINUX:
+        assert started["ghostty_surface_id"]
+    assert wait_for(
+        lambda: _visible(ghostty, "open-tab", "#d03070") > MIN_SHARE,
+        15,
+        "the new tab to show its session",
+    )
+
+
+def test_a_second_session_on_the_same_repository_is_numbered(ghostty: Ghostty) -> None:
+    repo = ghostty.repo("beta")
+    ghostty.cli("open-tab", str(repo))
+    ghostty.started("beta")
+
+    ghostty.cli("open-tab", str(repo))
+
+    assert ghostty.started("beta2")["argv"] == ["--name", "beta2"]
+    listed = json.loads(ghostty.cli("ps", "--repo", str(repo), "--json").stdout)
+    assert sorted(s["name"] for s in listed) == ["beta", "beta2"]
+    assert all(s["in_ghostty"] for s in listed)
+
+
+def test_focus_brings_a_session_to_the_front(ghostty: Ghostty) -> None:
+    for name, color in (("gamma", "#20a040"), ("delta", "#2050d0")):
+        ghostty.paint(name, color)
+        ghostty.cli("open-tab", str(ghostty.repo(name)))
+        ghostty.started(name)
+    wait_for(
+        lambda: _visible(ghostty, "focus-before", "#2050d0") > MIN_SHARE,
+        15,
+        "the last tab to show",
+    )
+
+    ghostty.cli("focus", "gamma")
+
+    assert wait_for(
+        lambda: _visible(ghostty, "focus-after", "#20a040") > MIN_SHARE,
+        15,
+        "the focused session to show",
+    )
+
+
+def test_close_closes_the_tab_and_stops_the_session(ghostty: Ghostty) -> None:
+    ghostty.cli("open-tab", str(ghostty.repo("epsilon")))
+    pid = ghostty.started("epsilon")["pid"]
+
+    ghostty.cli("close", "epsilon")
+
+    def gone() -> bool:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        return False
+
+    assert wait_for(gone, 15, "the session to stop")
+    names = json.loads(ghostty.cli("ps", "--json").stdout)
+    assert "epsilon" not in {s["name"] for s in names}
+
+
+def test_restore_reopens_interrupted_sessions_in_a_new_window(
+    ghostty: Ghostty, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", ghostty.env["XDG_STATE_HOME"])
+    now = time.time()
+    ids = [f"restore{n}-0000-0000-0000-000000000000" for n in range(3)]
+    for n, session_id in enumerate(ids):
+        record = registry.SessionRecord(
+            session_id=session_id,
+            cwd=str(ghostty.repo(f"zeta{n}")),
+            started_at=now - 60,
+            ended_at=now - 5 + n,
+            end_reason="other",
+        )
+        record.save()
+    windows_before = len(ghostty.windows()) if LINUX else 0
+
+    ghostty.cli("restore")
+
+    names = {f"resumed-{i[:8]}" for i in ids}
+    wait_for(lambda: names <= ghostty.started_names(), 30, "every session to resume")
+    for name in names:
+        assert ghostty.started(name)["argv"][0] == "--resume"
+    if LINUX:
+        windows = wait_for(
+            lambda: [w for w in ghostty.windows() if len(w["tabs"]) == 3],
+            15,
+            "a window holding the three sessions",
+        )
+        assert len(ghostty.windows()) == windows_before + 1
+        assert {t.lstrip("✳ ") for t in windows[0]["tabs"]} == names
+    ghostty.screenshot("restore")
+
+
+def test_split_opens_a_pane_beside_the_focused_one(ghostty: Ghostty) -> None:
+    ghostty.paint("left", "#c04020")
+    ghostty.paint("right", "#2040c0")
+    ghostty.cli("open-tab", str(ghostty.repo("left")))
+    ghostty.started("left")
+
+    ghostty.cli("split", "right", str(ghostty.repo("right")))
+
+    ghostty.started("right")
+
+    def both_sides() -> bool:
+        shot = ghostty.screenshot("split-right")
+        return all(color_share(shot, c) > MIN_SHARE / 2 for c in ("#c04020", "#2040c0"))
+
+    assert wait_for(both_sides, 15, "both panes to show")
+
+
+def _records(ghostty: Ghostty) -> list[dict[str, Any]]:
+    runs_dir = Path(ghostty.env["XDG_STATE_HOME"]) / "cc-ghostty" / "runs"
+    return [json.loads(p.read_text()) for p in runs_dir.glob("*.json")]
+
+
+def _claude_tabs(ghostty: Ghostty, session_ids: list[str]) -> list[dict[str, Any]]:
+    """The running tab records of these sessions, once all of them follow theirs."""
+    found = {
+        r["session_id"]: r
+        for r in _records(ghostty)
+        if r["kind"] == "claude" and r["ended_at"] is None
+    }
+    return [found[sid] for sid in session_ids] if set(session_ids) <= set(found) else []
+
+
+def test_restore_puts_tabs_back_in_their_order(
+    ghostty: Ghostty, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", ghostty.env["XDG_STATE_HOME"])
+    names = ["ord-a", "ord-b", "ord-c"]
+    started = []
+    for name in names:
+        ghostty.cli("open-tab", str(ghostty.repo(name)))
+        started.append(ghostty.started(name))
+    ids = [s["session_id"] for s in started]
+
+    snapshot = json.loads(ghostty.cli("snapshot").stdout)
+    assert any(
+        [sid for sid in window if sid in ids] == ids for window in snapshot["windows"]
+    ), snapshot
+
+    # No hook records these sessions (as on an account whose Claude Code does not
+    # run cc-ghostty): the tabs' own records do. The crash takes down the earlier
+    # tests' tabs too, and restore brings them back with these.
+    wait_for(
+        lambda: _claude_tabs(ghostty, ids), 15, "the tabs to follow their sessions"
+    )
+    ghostty.crash()
+
+    ghostty.cli("restore")
+
+    resumed = [f"resumed-{sid[:8]}" for sid in ids]
+    wait_for(lambda: set(resumed) <= ghostty.started_names(), 60, "every resume")
+    time.sleep(1)
+    after = json.loads(ghostty.cli("snapshot").stdout)
+    assert any(
+        [sid for sid in window if sid in ids] == ids for window in after["windows"]
+    ), after
+    ghostty.screenshot("restore-order")
+
+
+def test_a_command_tab_is_restored_and_under_control(ghostty: Ghostty) -> None:
+    repo = ghostty.repo("dev-server")
+    paint = "printf '\\033]11;#30a0a0\\a\\033[2J'; sleep 600"
+
+    ghostty.cli("open-tab", str(repo), "--run", paint, "--name", "dev")
+
+    def running() -> dict[str, Any] | None:
+        return next(
+            (r for r in _records(ghostty) if r["name"] == "dev" and r["pid"]), None
+        )
+
+    record = wait_for(running, 15, "the command tab to start")
+    assert wait_for(
+        lambda: color_share(ghostty.screenshot("run-tab"), "#30a0a0") > MIN_SHARE,
+        15,
+        "the command to paint its tab",
+    )
+    listed = json.loads(ghostty.cli("ps", "--json").stdout)
+    assert any(s["kind"] == "command" and s["name"] == "▶ dev" for s in listed)
+    snapshot = json.loads(ghostty.cli("snapshot").stdout)
+    assert any(f"run:{record['run_id']}" in w for w in snapshot["windows"]), snapshot
+
+    ghostty.crash()
+    wait_for(
+        lambda: (
+            next(r for r in _records(ghostty) if r["name"] == "dev")["end_reason"]
+            == "signal"
+        ),
+        10,
+        "the tab to be recorded as interrupted",
+    )
+
+    ghostty.cli("restore")
+
+    restarted = wait_for(
+        lambda: next(
+            (
+                r
+                for r in _records(ghostty)
+                if r["name"] == "dev" and r["pid"] != record["pid"] and r["pid"]
+            ),
+            None,
+        ),
+        60,
+        "the command tab to restart",
+    )
+
+    # The earlier tests' tabs come back too, and the last one opened takes the front.
+    def restored_tab_painted() -> bool:
+        ghostty.cli("focus", "dev")
+        return (
+            color_share(ghostty.screenshot("run-tab-restored"), "#30a0a0") > MIN_SHARE
+        )
+
+    assert wait_for(restored_tab_painted, 30, "the restarted command to paint its tab")
+
+    ghostty.cli("close", "dev")
+
+    wait_for(
+        lambda: (
+            next(r for r in _records(ghostty) if r["name"] == "dev")["end_reason"]
+            == "closed"
+        ),
+        10,
+        "the tab to be closed for good",
+    )
+    assert restarted["run_id"] == record["run_id"]
+
+
+def test_quitting_claude_closes_its_tab(ghostty: Ghostty) -> None:
+    ghostty.cli("open-tab", str(ghostty.repo("quitter")))
+    session = ghostty.started("quitter")
+    record = wait_for(
+        lambda: next(
+            (r for r in _records(ghostty) if r["name"] == "quitter" and r["pid"]), None
+        ),
+        15,
+        "the tab's record",
+    )
+
+    def titled_quitter() -> bool:
+        return any(
+            "quitter" in title
+            for window in ghostty.windows()
+            for title in [window["title"], *window["tabs"]]
+        )
+
+    if LINUX:
+        wait_for(titled_quitter, 15, "the tab to show its session")
+
+    # The fake exits 0 on SIGTERM, as Claude does on /exit.
+    os.kill(session["pid"], signal.SIGTERM)
+
+    def gone(pid: int) -> bool:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        return False
+
+    assert wait_for(lambda: gone(record["pid"]), 15, "the tab's launcher to exit")
+    if LINUX:
+        assert wait_for(lambda: not titled_quitter(), 15, "the tab to close")

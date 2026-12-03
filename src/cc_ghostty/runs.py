@@ -1,0 +1,216 @@
+"""Every tab or pane cc-ghostty opens, remembered so a crash loses none and each stays
+under control (`ps`, `focus`, `close`, `restore`).
+
+Such a tab runs `cc-ghostty exec-run <id>`, which records its process, titles the
+tab `▶ <name>` and runs the record's command. A Claude tab closes when Claude is
+quit; a command's tab, or a Claude one that failed, then becomes a plain shell. A
+record is either:
+
+- `command`: a command of the user's (`open-tab --run`, `split --run`), restarted as
+  is by `restore`;
+- `claude`: a Claude session. The launcher follows which session runs in the tab
+  (its id changes on `/clear`), so `restore` resumes that conversation, even on an
+  account whose Claude Code does not run cc-ghostty's hooks.
+
+The end is deliberate when the command (or Claude) exits, Ctrl-C and `/exit`
+included, or `cc-ghostty close` closed it; interrupted when a signal ends the tab
+while it runs: Ghostty sends SIGHUP when it closes or crashes. Once Ghostty turns out
+to have outlived the tab, the user closed it: `settle_closed_tabs` records so, run
+by `settle_later` as the tab ends, and again by the hooks, `list` and `restore`.
+"""
+
+import json
+import os
+import shlex
+import subprocess
+import time
+import uuid
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Literal
+
+from cc_ghostty import procs, registry, selfcmd
+
+TITLE_PREFIX = "▶ "
+EXITED = "exited"
+INTERRUPTED = "signal"
+Kind = Literal["command", "claude"]
+
+
+def runs_dir() -> Path:
+    return registry.state_dir() / "runs"
+
+
+@dataclass
+class RunRecord:
+    run_id: str
+    kind: Kind
+    cwd: str
+    command: str
+    name: str
+    created_at: float = field(default_factory=time.time)
+    pid: int | None = None
+    proc_start: str | None = None
+    ghostty_surface_id: str | None = None
+    ghostty_pid: int | None = None
+    ghostty_start: str | None = None
+    session_id: str | None = None
+    config_dir: str | None = None
+    ended_at: float | None = None
+    end_reason: str | None = None
+
+    @property
+    def key(self) -> str:
+        """Its id in layout snapshots: a Claude tab's is its session's."""
+        if self.kind == "claude" and self.session_id:
+            return self.session_id
+        return f"run:{self.run_id}"
+
+    @property
+    def tab_open(self) -> bool:
+        """Its launcher, or the shell it becomes once the command is over, still
+        runs: `execvp` keeps the pid and its start time."""
+        return self.pid is not None and procs.is_alive(self.pid, self.proc_start)
+
+    @property
+    def running(self) -> bool:
+        return self.ended_at is None and self.tab_open
+
+    @property
+    def interrupted(self) -> bool:
+        if self.end_reason == EXITED or self.end_reason in registry.CLOSED_END_REASONS:
+            return False
+        if self.kind == "claude" and not self.session_id:
+            return False
+        return self.end_reason == INTERRUPTED or (
+            self.pid is not None and not self.running
+        )
+
+    def interrupted_at(self) -> float:
+        if self.ended_at is not None:
+            return self.ended_at
+        try:
+            return (runs_dir() / f"{self.run_id}.json").stat().st_mtime
+        except OSError:
+            return self.created_at
+
+    def save(self) -> None:
+        path = runs_dir() / f"{self.run_id}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".{time.time_ns()}.tmp")
+        tmp.write_text(json.dumps(asdict(self), indent=2))
+        tmp.replace(path)
+
+    def reload(self) -> "RunRecord":
+        return get(self.run_id) or self
+
+
+def create(
+    kind: Kind,
+    cwd: str | Path,
+    command: str,
+    name: str | None = None,
+    session_id: str | None = None,
+    config_dir: str | None = None,
+    save: bool = True,
+) -> RunRecord:
+    record = RunRecord(
+        run_id=uuid.uuid4().hex[:12],
+        kind=kind,
+        cwd=str(cwd),
+        command=command,
+        name=name or default_name(command),
+        session_id=session_id,
+        config_dir=config_dir,
+    )
+    if save:
+        record.save()
+    return record
+
+
+def default_name(command: str) -> str:
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        words = command.split()
+    return " ".join(words[:3])[:40] or "run"
+
+
+def get(run_id: str) -> RunRecord | None:
+    try:
+        data = json.loads((runs_dir() / f"{run_id}.json").read_text())
+        known = {k: v for k, v in data.items() if k in RunRecord.__dataclass_fields__}
+        return RunRecord(**known)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def all_records() -> list[RunRecord]:
+    records = (get(p.stem) for p in runs_dir().glob("*.json"))
+    return [r for r in records if r is not None]
+
+
+def live(kind: Kind | None = None) -> list[RunRecord]:
+    return [r for r in all_records() if r.running and kind in (None, r.kind)]
+
+
+def find(query: str) -> list[RunRecord]:
+    """Open command tabs named `query` (`▶ ` prefix optional) or with that id (`run:`
+    prefix optional), those still running their command first."""
+    name = query.removeprefix(TITLE_PREFIX.strip()).strip()
+    found = [
+        r
+        for r in all_records()
+        if r.kind == "command"
+        and r.tab_open
+        and (r.name == name or query in (r.run_id, r.key))
+    ]
+    return [r for r in found if r.running] or found
+
+
+def mark_closed(record: RunRecord) -> None:
+    record.ended_at, record.end_reason = time.time(), registry.CLOSED
+    record.save()
+
+
+def settle_later() -> None:
+    """Settle in a process of its own once the delay is over, so a tab closed just
+    before Ghostty quits is not taken for one Ghostty took down."""
+    subprocess.Popen(
+        selfcmd.argv("settle"),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
+def settle_closed_tabs(min_age: float = registry.SETTLE_DELAY_SECONDS) -> None:
+    """Record as closed the sessions and tabs closed in a Ghostty that still runs: it
+    outlived them, so it did not crash."""
+    registry.settle_closed_tabs(min_age)
+    for record in all_records():
+        if record.end_reason == INTERRUPTED and registry.outlived_by_ghostty(
+            record.ended_at, record.ghostty_pid, record.ghostty_start, min_age
+        ):
+            record.end_reason = registry.TAB_CLOSED
+            record.save()
+
+
+# Where the launcher finds the record: a tab does not always get the environment of
+# the process that opened it (Ghostty on macOS gives its own).
+_STATE_ENV = ("HOME", "XDG_STATE_HOME")
+
+
+def tab_command(record: RunRecord) -> str:
+    """The shell command a tab runs to start (or restart) this record."""
+    pinned = [f"{k}={v}" for k in _STATE_ENV if (v := os.environ.get(k))]
+    argv = selfcmd.argv("exec-run", record.run_id)
+    return shlex.join(["env", *pinned, *argv] if pinned else argv)
+
+
+def prune(max_age_seconds: float) -> None:
+    cutoff = time.time() - max_age_seconds
+    for record in all_records():
+        if not record.running and record.interrupted_at() < cutoff:
+            (runs_dir() / f"{record.run_id}.json").unlink(missing_ok=True)

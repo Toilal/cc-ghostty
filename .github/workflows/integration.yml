@@ -1,0 +1,144 @@
+name: integration
+on:
+  push:
+    branches: ['**']
+  pull_request: ~
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch: ~
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    name: Ghostty on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve the latest Ghostty release
+        id: ghostty
+        # Only the latest release is tested. It is built from source: the snap cannot
+        # run on GitHub's runners and the AppImage's own Mesa cannot draw on Xvfb.
+        run: |
+          version=$(git ls-remote --tags https://github.com/ghostty-org/ghostty 'v*' \
+            | awk -F/ '{print $3}' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+            | sort -V | tail -1 | sed 's/^v//')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Ghostty $version"
+
+      - name: Install a headless desktop and Ghostty's build dependencies
+        # Xvfb and Mesa's software OpenGL to draw Ghostty; AT-SPI and PyGObject to
+        # read its tabs; GTK 4 and libadwaita to build and run it.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb dbus dbus-x11 at-spi2-core libgl1-mesa-dri \
+            python3-gi gir1.2-atspi-2.0 fonts-dejavu-core \
+            libgtk-4-dev libadwaita-1-dev libgtk4-layer-shell-dev gettext libxml2-utils
+
+      - name: Cache Ghostty
+        id: cache
+        uses: actions/cache@v5
+        with:
+          path: ~/ghostty
+          # Bump the suffix when the build command changes.
+          key: ghostty-${{ steps.ghostty.outputs.version }}-${{ runner.os }}-${{ runner.arch }}-3
+
+      - name: Build Ghostty
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          VERSION: ${{ steps.ghostty.outputs.version }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL "https://release.files.ghostty.org/$VERSION/ghostty-$VERSION.tar.gz" | tar xz
+          cd "ghostty-$VERSION"
+          zig_version=$(sed -n 's/.*minimum_zig_version = "\(.*\)".*/\1/p' build.zig.zon)
+          zig_url=$(curl -fsSL https://ziglang.org/download/index.json \
+            | jq -r --arg v "$zig_version" '.[$v]["x86_64-linux"].tarball')
+          mkdir -p "$RUNNER_TEMP/zig"
+          curl -fsSL "$zig_url" | tar xJ -C "$RUNNER_TEMP/zig" --strip-components=1
+          # A baseline CPU: the cached build runs on runners with other CPUs (a native
+          # build dies there with SIGILL).
+          "$RUNNER_TEMP/zig/zig" build -Doptimize=ReleaseFast -Dcpu=baseline \
+            -Dversion-string="$VERSION" -p "$HOME/ghostty"
+
+      - name: Put Ghostty on PATH
+        run: |
+          echo "$HOME/ghostty/bin" >> "$GITHUB_PATH"
+          "$HOME/ghostty/bin/ghostty" --version
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.2.0
+        with:
+          python-version: "3.14"
+          enable-cache: true
+
+      - name: Install Dependencies
+        run: uv sync --locked --no-dev --group test --group integration
+
+      - name: Integration tests
+        env:
+          CC_GHOSTTY_INTEGRATION: "1"
+          CC_GHOSTTY_IT_ARTIFACTS: ${{ github.workspace }}/integration-artifacts
+        run: dbus-run-session -- uv run --no-sync pytest tests/integration -v
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-linux
+          path: integration-artifacts
+          if-no-files-found: ignore
+
+  macos:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    name: Ghostty on macOS
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install the latest Ghostty
+        run: |
+          brew install --cask ghostty
+          xattr -dr com.apple.quarantine /Applications/Ghostty.app || true
+          defaults read /Applications/Ghostty.app/Contents/Info CFBundleShortVersionString
+
+      - name: Allow AppleScript to drive Ghostty
+        run: .github/scripts/macos-allow-ghostty-automation.sh
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v8.2.0
+        with:
+          python-version: "3.14"
+          enable-cache: true
+
+      - name: Install Dependencies
+        run: uv sync --locked --no-dev --group test --group integration
+
+      - name: Integration tests
+        env:
+          CC_GHOSTTY_INTEGRATION: "1"
+          CC_GHOSTTY_IT_ARTIFACTS: ${{ github.workspace }}/integration-artifacts
+        run: uv run --no-sync pytest tests/integration -v
+
+      - name: Screenshot of the desktop
+        if: always()
+        run: |
+          mkdir -p integration-artifacts
+          screencapture -x integration-artifacts/desktop-at-end.png || true
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-macos
+          path: integration-artifacts
+          if-no-files-found: ignore

@@ -1,0 +1,215 @@
+"""Read-only access to Claude Code's own files.
+
+Config dirs, accounts, live sessions and transcripts.
+"""
+
+import json
+import os
+import shlex
+import shutil
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import datetime
+from functools import cache
+from pathlib import Path
+
+from cc_ghostty import procs
+
+
+def executable() -> str:
+    """The `claude` this process would run.
+
+    A new tab gets Ghostty's environment and a login shell's PATH, which may find
+    another `claude` (e.g. not claude-switch's wrapper, which picks the account from
+    the directory): tabs run this one by its path.
+    """
+    return shutil.which("claude") or "claude"
+
+
+def account_env(config_dir: str | None) -> str:
+    """Shell commands pinning the next `claude` to the account of `config_dir`, the
+    default one (~/.claude) when None."""
+    if config_dir:
+        return f"export CLAUDE_CONFIG_DIR={shlex.quote(config_dir)}"
+    # CLAUDE_ACC_RUN_DEFAULT stops claude-switch's wrapper from picking an account
+    # from the cwd.
+    return "unset CLAUDE_CONFIG_DIR; export CLAUDE_ACC_RUN_DEFAULT=1"
+
+
+def default_config_dir() -> Path:
+    return Path.home() / ".claude"
+
+
+def resolve_config_dir(config_dir: str | None) -> Path:
+    return Path(config_dir) if config_dir else default_config_dir()
+
+
+@cache
+def account_email(config_dir: str | None) -> str | None:
+    # Without CLAUDE_CONFIG_DIR, Claude keeps its global state in ~/.claude.json,
+    # outside the config dir.
+    state_file = (
+        Path(config_dir) / ".claude.json"
+        if config_dir
+        else Path.home() / ".claude.json"
+    )
+    try:
+        data = json.loads(state_file.read_text())
+    except (OSError, ValueError):
+        return None
+    return (data.get("oauthAccount") or {}).get("emailAddress")
+
+
+@dataclass
+class LiveSession:
+    session_id: str
+    pid: int
+    cwd: str
+    config_dir: str | None
+    kind: str | None
+    name: str | None = None
+
+
+def live_sessions(config_dirs: Iterable[str | None]) -> list[LiveSession]:
+    """Sessions held by a running Claude process, per Claude's own registry."""
+    live = []
+    for config_dir in dict.fromkeys(config_dirs):
+        for entry in (resolve_config_dir(config_dir) / "sessions").glob("*.json"):
+            try:
+                data = json.loads(entry.read_text())
+            except (OSError, ValueError):
+                continue
+            pid, session_id = data.get("pid"), data.get("sessionId")
+            start = data.get("procStart")
+            if pid and session_id and procs.is_alive_per_claude(pid, start):
+                live.append(
+                    LiveSession(
+                        session_id=session_id,
+                        pid=pid,
+                        cwd=data.get("cwd") or "",
+                        config_dir=config_dir,
+                        kind=data.get("kind"),
+                        name=data.get("name"),
+                    )
+                )
+    return live
+
+
+def live_session_ids(config_dirs: Iterable[str | None]) -> set[str]:
+    return {s.session_id for s in live_sessions(config_dirs)}
+
+
+@dataclass
+class TranscriptInfo:
+    session_id: str
+    path: Path
+    mtime: float
+    cwd: str | None
+    title: str | None
+    interactive: bool
+
+
+def read_transcript(path: Path) -> TranscriptInfo:
+    cwd = custom_title = ai_title = None
+    entrypoint = None
+    with path.open(errors="replace") as lines:
+        for line in lines:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            cwd = entry.get("cwd") or cwd
+            entrypoint = entry.get("entrypoint") or entrypoint
+            if entry.get("type") == "custom-title":
+                custom_title = entry.get("customTitle") or custom_title
+            elif entry.get("type") == "ai-title":
+                ai_title = entry.get("aiTitle") or ai_title
+    return TranscriptInfo(
+        session_id=path.stem,
+        path=path,
+        mtime=path.stat().st_mtime,
+        cwd=cwd,
+        title=custom_title or ai_title,
+        interactive=entrypoint is None or not entrypoint.startswith("sdk"),
+    )
+
+
+@dataclass
+class Activity:
+    """When a session last worked, the user's last prompt and Claude's last text."""
+
+    last_active: float | None
+    last_prompt: str | None
+    last_reply: str | None
+
+
+def _text(content: object) -> str | None:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        texts = [
+            b.get("text", "")
+            for b in content
+            if isinstance(b, dict) and b.get("type") == "text"
+        ]
+        return "\n".join(texts) if texts else None
+    return None
+
+
+def _timestamp(value: object) -> float | None:
+    try:
+        return datetime.fromisoformat(str(value)).timestamp()
+    except ValueError:
+        return None
+
+
+def read_activity(path: Path) -> Activity:
+    """Commands, their output and notifications are not prompts: Claude Code writes
+    them as user entries wrapped in tags."""
+    last_active = last_prompt = last_reply = None
+    with path.open(errors="replace") as lines:
+        for line in lines:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            kind = entry.get("type")
+            if kind not in ("user", "assistant") or entry.get("isSidechain"):
+                continue
+            last_active = _timestamp(entry.get("timestamp")) or last_active
+            text = _text((entry.get("message") or {}).get("content"))
+            if not text or not text.strip():
+                continue
+            if kind == "assistant":
+                last_reply = text
+            elif not entry.get("isMeta") and not text.lstrip().startswith("<"):
+                last_prompt = text
+    return Activity(last_active, last_prompt, last_reply)
+
+
+def find_transcript(config_dir: str | None, session_id: str) -> Path | None:
+    matches = list(
+        (resolve_config_dir(config_dir) / "projects").glob(f"*/{session_id}.jsonl")
+    )
+    return max(matches, key=lambda p: p.stat().st_mtime) if matches else None
+
+
+def recent_transcripts(config_dir: str | None, since: float) -> list[Path]:
+    projects = resolve_config_dir(config_dir) / "projects"
+    return [p for p in projects.glob("*/*.jsonl") if p.stat().st_mtime >= since]
+
+
+CLAUDE_SWITCH_ACCOUNTS = Path(".claude-switch") / "accounts"
+
+
+def extra_config_dirs() -> list[str]:
+    """Config dirs besides ~/.claude: CC_GHOSTTY_CONFIG_DIRS, the current
+    CLAUDE_CONFIG_DIR and claude-switch's accounts."""
+    raw = os.environ.get("CC_GHOSTTY_CONFIG_DIRS", "")
+    dirs = [d for d in raw.split(os.pathsep) if d]
+    if current := os.environ.get("CLAUDE_CONFIG_DIR"):
+        dirs.append(current)
+    accounts = Path.home() / CLAUDE_SWITCH_ACCOUNTS
+    if accounts.is_dir():
+        dirs += sorted(str(d) for d in accounts.iterdir() if d.is_dir())
+    return list(dict.fromkeys(dirs))

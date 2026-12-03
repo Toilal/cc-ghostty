@@ -1,0 +1,221 @@
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from cc_ghostty import delegate, procs, registry, repos
+
+
+def _make_repo(path: Path) -> Path:
+    (path / ".git").mkdir(parents=True)
+    return path
+
+
+def _make_worktree(main: Path, path: Path, name: str) -> Path:
+    gitdir = main / ".git" / "worktrees" / name
+    gitdir.mkdir(parents=True)
+    (gitdir / "commondir").write_text("../..\n")
+    path.mkdir(parents=True)
+    (path / ".git").write_text(f"gitdir: {gitdir}\n")
+    return path
+
+
+def _write_live_session(
+    config_dir: Path, session_id: str, cwd: Path, name: str | None = None
+) -> None:
+    sessions = config_dir / "sessions"
+    sessions.mkdir(parents=True, exist_ok=True)
+    pid = os.getpid()
+    entry = {
+        "pid": pid,
+        "sessionId": session_id,
+        "cwd": str(cwd),
+        "procStart": procs.proc_start(pid),
+        "kind": "interactive",
+        "name": name,
+    }
+    (sessions / f"{session_id}.json").write_text(json.dumps(entry))
+
+
+def test_repo_root_of_nested_path(isolated_home: Path) -> None:
+    repo = _make_repo(isolated_home / "repo")
+    (repo / "src").mkdir()
+
+    assert repos.repo_root(repo / "src" / "new_file.py") == repo.resolve()
+
+
+def test_repo_root_of_worktree_is_main_repo(isolated_home: Path) -> None:
+    repo = _make_repo(isolated_home / "repo")
+    worktree = _make_worktree(repo, repo / ".claude" / "worktrees" / "wt", "wt")
+
+    assert repos.repo_root(worktree) == repo.resolve()
+
+
+def test_repo_root_outside_repo(isolated_home: Path) -> None:
+    assert repos.repo_root(isolated_home) is None
+
+
+def test_unique_session_name() -> None:
+    assert delegate.unique_session_name("api", ["web"]) == "api"
+    assert delegate.unique_session_name("api", ["api", "api2", None]) == "api3"
+
+
+@pytest.fixture(autouse=True)
+def not_in_claude(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(procs, "find_claude_pid", lambda: None)
+
+
+def test_route_lists_sessions_of_the_repo(isolated_home: Path) -> None:
+    repo = _make_repo(isolated_home / "repo")
+    worktree = _make_worktree(repo, repo / ".claude" / "worktrees" / "wt", "wt")
+    other = _make_repo(isolated_home / "other")
+    config = isolated_home / ".claude"
+    _write_live_session(config, "in-repo", repo, name="repo")
+    _write_live_session(config, "in-worktree", worktree, name="repo2")
+    _write_live_session(config, "elsewhere", other, name="other")
+
+    found = delegate.route(str(repo / "src"))
+
+    assert found.root == str(repo.resolve())
+    assert {s.session_id for s in found.sessions} == {"in-repo", "in-worktree"}
+    assert delegate.session_name_for(repo) == "repo3"
+
+
+def test_route_excludes_own_session(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    repo = _make_repo(isolated_home / "repo")
+    _write_live_session(isolated_home / ".claude", "me", repo)
+    monkeypatch.setattr(procs, "find_claude_pid", os.getpid)
+
+    assert delegate.route(str(repo)).sessions == []
+
+
+def test_auto_name_after_the_repository_numbered_when_taken(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    from cc_ghostty.commands.auto_name import suggested_name
+
+    repo = _make_repo(isolated_home / "api")
+    config = isolated_home / ".claude"
+    _write_live_session(config, "other", repo, name="api")
+    monkeypatch.setattr(procs, "find_claude_pid", lambda: 999_999)
+
+    assert suggested_name(str(repo / "src")) == "api2"
+
+
+def test_auto_name_keeps_an_existing_name(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    from cc_ghostty.commands.auto_name import suggested_name
+
+    repo = _make_repo(isolated_home / "api")
+    _write_live_session(isolated_home / ".claude", "me", repo, name="mine")
+    monkeypatch.setattr(procs, "find_claude_pid", os.getpid)
+
+    assert suggested_name() is None
+
+
+def test_auto_name_can_be_turned_off(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    from cc_ghostty.commands.auto_name import suggested_name
+
+    monkeypatch.setenv("CC_GHOSTTY_AUTO_NAME", "0")
+
+    assert suggested_name(str(_make_repo(isolated_home / "api"))) is None
+
+
+def test_claude_default_names_are_not_kept(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    from cc_ghostty.commands.auto_name import is_default_name, suggested_name
+
+    repo = _make_repo(isolated_home / "myapp")
+    _write_live_session(isolated_home / ".claude", "me", repo, name="myapp-03")
+    monkeypatch.setattr(procs, "find_claude_pid", os.getpid)
+
+    assert is_default_name("myapp-03", str(repo))
+    assert is_default_name("myapp-4c", str(repo))
+    assert not is_default_name("myapp2", str(repo))
+    assert suggested_name() == "myapp"
+
+
+def test_a_new_session_picks_its_account_as_a_fresh_shell_would(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/work")
+
+    assert delegate.claude_command("api") == "claude --name api"
+
+
+def test_a_new_session_can_keep_this_account(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CC_GHOSTTY_SAME_ACCOUNT", "1")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/my work")
+
+    assert delegate.claude_command("api") == (
+        "export CLAUDE_CONFIG_DIR='/cfg/my work' && claude --name api"
+    )
+
+
+def test_keeping_the_default_account_stops_claude_switch_from_picking_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CC_GHOSTTY_SAME_ACCOUNT", "1")
+
+    assert delegate.claude_command("api") == (
+        "unset CLAUDE_CONFIG_DIR; export CLAUDE_ACC_RUN_DEFAULT=1 && claude --name api"
+    )
+
+
+def _record_own_session(monkeypatch: pytest.MonkeyPatch, **options: str) -> None:
+    monkeypatch.setattr(procs, "find_claude_pid", os.getpid)
+    for key, value in options.items():
+        monkeypatch.setenv(f"CLAUDE_PLUGIN_OPTION_{key.upper()}", value)
+    registry.record_start({"session_id": "own", "cwd": "/repo"})
+    for key in options:
+        monkeypatch.delenv(f"CLAUDE_PLUGIN_OPTION_{key.upper()}")
+
+
+def test_the_plugin_option_keeps_the_account(monkeypatch: pytest.MonkeyPatch) -> None:
+    _record_own_session(monkeypatch, same_account="true")
+
+    assert delegate.keeps_account()
+
+
+def test_the_plugin_option_is_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    _record_own_session(monkeypatch)
+
+    assert not delegate.keeps_account()
+
+
+def test_the_environment_overrides_the_plugin_option(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _record_own_session(monkeypatch, same_account="true")
+    monkeypatch.setenv("CC_GHOSTTY_SAME_ACCOUNT", "0")
+
+    assert not delegate.keeps_account()
+
+
+def test_an_option_changed_during_the_session_applies_after_a_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _record_own_session(monkeypatch)
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_SAME_ACCOUNT", "true")
+    registry.record_turn({"session_id": "own"})
+
+    assert delegate.keeps_account()
+
+
+def test_a_session_the_plugin_was_loaded_into_gets_its_options_after_a_turn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(procs, "find_claude_pid", os.getpid)
+    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_SAME_ACCOUNT", "true")
+    registry.record_turn({"session_id": "late", "cwd": "/repo"})
+    monkeypatch.delenv("CLAUDE_PLUGIN_OPTION_SAME_ACCOUNT")
+
+    assert registry.get("late") is not None
+    assert delegate.keeps_account()
