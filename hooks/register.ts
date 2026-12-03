@@ -381,7 +381,7 @@ export const register: Register = (on, options) => {
   on('prompt.submit', ($, e, next) => {
     if (!e.command && !e.isMeta) lastPrompt = e.text
     return next(e)
-  })
+   }).catch(($, e, next) => next(e))
 
   on('prompt.compose', async ($, e, next) => {
     const composed = await next(e)
@@ -391,7 +391,7 @@ export const register: Register = (on, options) => {
     if (root) sections.push({ id: 'ghostty:hand-over', text: GUIDANCE(root), scope: 'session' as const })
     if (offersPanes) sections.push({ id: 'ghostty:run', text: RUN_GUIDANCE, scope: 'session' as const })
     return { sections }
-  })
+   }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: 'AskUserQuestion' }, ($, e, next) => {
     const asked = e as unknown as { questions?: { question: string; options?: { label: string }[] }[] }
@@ -408,7 +408,7 @@ export const register: Register = (on, options) => {
       }
     })
     return next({ ...e, questions } as typeof e)
-  })
+   }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
     const input = e as unknown as { repo_path: string; prompt: string }
