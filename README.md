@@ -71,8 +71,9 @@ touched:
 > **Keep working here** · **Send to an open tab** · **Open a new tab**
 
 Send the task to the Claude tab already open on that repository and it comes to the
-front, or start a fresh session in a new tab. Keep working here and it stops asking
-about that repository. Your sessions stay focused, and so do their contexts.
+front, or start a fresh session in a new tab: it keeps the session that sent it posted,
+at each important step and once done. Keep working here and it stops asking about that repository. Your
+sessions stay focused, and so do their contexts.
 
 Every new session is named after its repository as it starts (`api`, then `api2`…),
 so tabs, `/resume` and `cc-ghostty ps` tell them apart at a glance. Resumed and
@@ -147,8 +148,9 @@ nothing anywhere.
 - **The mod** (`hooks/register.ts`, loaded by `hooks/hooks.json`):
   - names each new session you start yourself after its repository, by running
     `/rename` (resumed and restored sessions keep theirs);
-  - adds two tools, `hand_over` and `run_in_terminal`, and tells Claude when to use
-    them in two sections of the system prompt;
+  - adds three tools, `hand_over`, `report_back` (a handed-over task's progress,
+    questions and end, sent back to the session that handed it over) and `run_in_terminal`, and tells Claude
+    when to use them in two sections of the system prompt;
   - asks you before Edit, Write, NotebookEdit or Bash touches another repository, and
     before Bash runs a command that keeps running or needs you (a dev server, a
     login); it never blocks a tool call when it fails;

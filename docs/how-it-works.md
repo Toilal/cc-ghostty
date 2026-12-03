@@ -136,6 +136,14 @@ depending on what runs:
 - **Open a new tab**: a session named after the repository (`claude --name api`, or
   `api2`, `api3`… when the name is taken) starts with the prompt.
 
+Either way, the task ends with how to keep the session that handed it over posted: the
+`report_back` tool, with that session's id, a status and a short report, at each
+important step (`progress`), when it needs a decision there (`needs-decision`) and once
+done (`done`). The tool delivers each report there (`$.session.send`), as a message:
+that session tells you about it, brings a decision to you, and once the task is done
+goes on with what depended on it. A session without the plugin is told to use
+SendMessage instead.
+
 Worktrees count as their main repository. If anything fails, the mod lets the tool call
 through: it never blocks your work.
 

@@ -28,7 +28,8 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   tool and a system-prompt section, plus a `tool.call` guard asking before
   Edit/Write/NotebookEdit/Bash touch another repository ("Keep working here" is kept
   per repository in `$.state`, whose contract is `types/ghostty.d.ts`, until an hour
-  without touching it); the `run_in_terminal` tool, a
+  without touching it), and the `report_back` tool a session that got a task calls to
+  keep the one that handed it over posted (progress, decision needed, done); the `run_in_terminal` tool, a
   system-prompt section and a `Bash` guard offering a pane or tab for commands that
   keep running or need a human. It delegates all machine work to `bin/cc-ghostty`
   (`route`, `open-tab`, `split`, `focus`) through `$.process.run`.

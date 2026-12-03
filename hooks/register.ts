@@ -12,6 +12,14 @@ type Route = { root: string | null; sessions: TabSession[] }
 
 const TOOL_NAME = 'hand_over'
 const TOOL = 'mcp__ghostty__hand_over'
+const REPORT_TOOL_NAME = 'report_back'
+const REPORT_TOOL = 'mcp__ghostty__report_back'
+const REPORT_STATUSES = ['progress', 'needs-decision', 'done'] as const
+const REPORT_HEADINGS: Record<(typeof REPORT_STATUSES)[number], string> = {
+  progress: 'Progress on the task handed over',
+  'needs-decision': 'A decision is needed on the task handed over',
+  done: 'Done: the task handed over',
+}
 const EXISTING_TAB = 'Send to an open tab'
 const NEW_TAB = 'Open a new tab'
 const STAY = 'Keep working here'
@@ -55,6 +63,7 @@ const GUIDANCE = (root: string) =>
     'The tool asks the user whether to send the task to a Claude tab already open on that repository, open a new tab, or keep working here; follow its answer.',
     'When the user said where the work should go ("in a new tab", "in the api tab"), pass it as `where`, even if they chose to keep working here before: what they ask now wins.',
     'Reading another repository for reference does not need it.',
+    'A session you handed work over to reports back here with messages: at each important step (tell the user in a line), when it needs a decision (bring it to the user), and when it is done (tell the user, then go on with what depended on it).',
   ].join('\n')
 
 const basename = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path
@@ -280,8 +289,9 @@ async function handOver(
       'Hand-over',
       options,
     ))
+  const task = prompt + (await reportBackNote($))
   if (choice === NEW_TAB) {
-    await cli($, ['open-tab', target.root, '--prompt', prompt])
+    await cli($, ['open-tab', target.root, '--prompt', task])
     return `a new Ghostty tab on ${target.root}`
   }
   if (choice !== EXISTING_TAB) return undefined
@@ -307,12 +317,24 @@ async function handOver(
   const from = here ? ` from the Claude session on ${here}` : ''
   await $.session.send({
     to: { sessionId: picked.session_id },
-    text: `Task handed over${from}:\n\n${prompt}`,
+    text: `Task handed over${from}:\n\n${task}`,
   })
   if (picked.ghostty_surface_id) {
     await cli($, ['focus', picked.session_id]).catch(() => undefined)
   }
   return `the open Claude tab "${labels[sessions.indexOf(picked)]}" on ${target.root}`
+}
+
+/** What a handed-over task ends with: how to keep the session handing it over posted. */
+async function reportBackNote($: EngineInterface): Promise<string> {
+  const here = await currentRoot($)
+  const from = here ? `the Claude session on ${here}` : 'the Claude session that handed this over'
+  return (
+    `\n\nKeep ${from} posted with the ${REPORT_TOOL} tool, session_id "${await $.session.id()}": ` +
+    'a short report at each important step (status `progress`), when it needs a decision there ' +
+    '(`needs-decision`), and once the task is done (`done`: what was done, what is left). ' +
+    'Without that tool, send the reports with SendMessage to that session.'
+  )
 }
 
 async function insideGhostty($: EngineInterface): Promise<boolean> {
@@ -443,6 +465,26 @@ export const register: Register = (on, options) => {
       },
       isDeferred: false,
     })
+    await $.tool.register({
+      name: REPORT_TOOL_NAME,
+      description:
+        'Report on a task another Claude session handed over to this one, back to that session: ' +
+        'at each important step, when it needs a decision there, and once done. Call it when the task says so.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          session_id: { type: 'string', description: 'The id of the session that handed the task over, as the task gives it.' },
+          status: {
+            type: 'string',
+            enum: [...REPORT_STATUSES],
+            description: 'progress: an important step; needs-decision: a question for that session; done: the task is over.',
+          },
+          report: { type: 'string', description: 'What was done, what is left or what needs deciding.' },
+        },
+        required: ['session_id', 'status', 'report'],
+      },
+      isDeferred: false,
+    })
     if (runTarget !== 'here') await registerRunTool($)
     return next(e)
   })
@@ -501,9 +543,23 @@ export const register: Register = (on, options) => {
     if (!went) {
       return { result: 'The user wants this done here, in this session. Go ahead with it.' }
     }
-    return { result: `Handed over to ${went}. Do not do that work here.` }
+    return { result: `Handed over to ${went}. Do not do that work here: that session reports back here as it goes.` }
   }).catch(($, e, next) =>
     next.called ? next(e) : { deny: 'cc-ghostty: the hand-over failed; ask the user how to proceed.' },
+  )
+
+  on('tool.call', { tool: REPORT_TOOL }, async ($, e) => {
+    const input = e as unknown as { session_id: string; status?: unknown; report: string }
+    const status = REPORT_STATUSES.find(s => s === input.status) ?? 'progress'
+    const here = await currentRoot($)
+    const to = here ? ` to the Claude session on ${here}` : ''
+    const sent = await $.session.send({
+      to: { sessionId: input.session_id },
+      text: `${REPORT_HEADINGS[status]}${to}:\n\n${input.report}`,
+    })
+    return { result: sent.isDelivered ? 'Report sent.' : `The report was not delivered: ${sent.reason}` }
+  }).catch(($, e, next) =>
+    next.called ? next(e) : { result: 'cc-ghostty: the report could not be sent; tell the user.' },
   )
 
   on('tool.call', { tool: RUN_TOOL }, async ($, e) => {
@@ -569,7 +625,8 @@ export const register: Register = (on, options) => {
     return {
       deny:
         `cc-ghostty: the user handed the work on ${target.root} over to ${went}, with their last prompt. ` +
-        `Do not change ${target.root} from this session; finish only what belongs here and tell the user where the rest went.`,
+        `Do not change ${target.root} from this session; finish only what belongs here and tell the user where the rest went. ` +
+        'That session reports back here as it goes.',
     }
   }).catch(($, e, next) => next(e))
 }
