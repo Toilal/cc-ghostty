@@ -133,6 +133,40 @@ Updates come with releases: `/plugin marketplace update cc-ghostty`, then
 
 Outside Ghostty, restore prints the commands to run instead of opening tabs.
 
+## What it runs, reads and stores
+
+Everything stays on your machine: cc-ghostty makes no network request and sends
+nothing anywhere.
+
+- **Hooks.** `SessionStart`, `Stop` and `SessionEnd` run
+  `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty hook …`, which records the session (id,
+  directory, `CLAUDE_CONFIG_DIR`, Claude's pid, Ghostty tab) and how it ended. The
+  first two also start a background snapshot of Ghostty's windows and tab titles, at
+  most every 20 seconds. A hook never fails a session: errors are swallowed.
+- **The mod** (`hooks/register.ts`, loaded by `hooks/hooks.json`):
+  - names each new session after its repository, by running `/rename`;
+  - adds two tools, `hand_over` and `run_in_terminal`, and tells Claude when to use
+    them in two sections of the system prompt;
+  - asks you before Edit, Write, NotebookEdit or Bash touches another repository, and
+    before Bash runs a command that keeps running or needs you (a dev server, a
+    login); it never blocks a tool call when it fails;
+  - keeps your last prompt in memory, to hand it over to the Claude session you pick
+    (`$.session.send`, local);
+  - runs `bin/cc-ghostty` for the machine work (finding sessions, opening tabs, panes).
+- **What it reads:** Claude Code's live sessions (`<config dir>/sessions/*.json`), the
+  transcripts of the sessions it lists or restores (titles, and the last prompt and
+  reply for "where you stopped"), the account email in `.claude.json`, and the
+  environment of Claude processes (their Ghostty tab, through `GHOSTTY_SURFACE_ID`).
+- **What it stores:** session, tab and layout records under
+  `~/.local/state/cc-ghostty/`. Records older than 14 days are deleted, and only the
+  last 50 layout snapshots are kept.
+- **What it runs:** `ghostty`, `gdbus` and the system `python3` (accessibility tree)
+  on Linux, `osascript` on macOS, and `claude` to start or resume sessions in the tabs
+  it opens.
+- **What it changes:** nothing in Claude Code's settings or permissions.
+  `cc-ghostty setup` (offered by `/ghostty:doctor`, on Linux) adds one `config-file`
+  include line to Ghostty's config, so panes can run a command.
+
 ## Learn more
 
 - [Command line reference](https://github.com/Toilal/cc-ghostty/blob/develop/docs/cli.md)
