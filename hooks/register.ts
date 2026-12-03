@@ -152,6 +152,9 @@ async function rename($: EngineInterface, naming: Promise<string>, attempt = 0):
 
 type Choice = { label: string; description: string }
 
+// $.ui.ask takes labels only: its AskUserQuestion call gets their descriptions here.
+const described = new Map<string, Choice[]>()
+
 /** Asks in Claude Code's own question dialog, each option saying what it leads to;
  * resolves the label picked, or undefined when nobody answered. */
 async function choose(
@@ -160,13 +163,15 @@ async function choose(
   header: string,
   options: Choice[],
 ): Promise<string | undefined> {
-  const asked = await $.tool.call({
-    tool: 'AskUserQuestion',
-    questions: [{ question, header, options, multiSelect: false }],
-  })
-  if (asked.deny !== undefined) return undefined
-  const result = asked.result as { answers?: Record<string, string>; afkTimeoutMs?: number }
-  return result.afkTimeoutMs === undefined ? result.answers?.[question] : undefined
+  described.set(question, options)
+  try {
+    const answer = await $.ui.ask(question, { options: options.map(o => o.label), header })
+    return options.some(o => o.label === answer) ? answer : undefined
+  } catch {
+    return undefined
+  } finally {
+    described.delete(question)
+  }
 }
 
 /** Asks where the task goes; resolves where it went, or undefined to keep it here. */
@@ -378,6 +383,23 @@ export const register: Register = (on, options) => {
     return { sections }
   })
 
+  on('tool.call', { tool: 'AskUserQuestion' }, ($, e, next) => {
+    const asked = e as unknown as { questions?: { question: string; options?: { label: string }[] }[] }
+    if (!asked.questions?.some(q => described.has(q.question))) return next(e)
+    const questions = asked.questions.map(q => {
+      const choices = described.get(q.question)
+      if (!choices) return q
+      return {
+        ...q,
+        options: (q.options ?? []).map(o => ({
+          ...o,
+          description: choices.find(c => c.label === o.label)?.description ?? '',
+        })),
+      }
+    })
+    return next({ ...e, questions } as typeof e)
+  })
+
   on('tool.call', { tool: TOOL }, async ($, e) => {
     const input = e as unknown as { repo_path: string; prompt: string }
     const target = await route($, await resolvePath($, input.repo_path))
@@ -406,7 +428,13 @@ export const register: Register = (on, options) => {
       result: `Started in ${went}; the user watches it there. Do not run it again here, and do not wait for it.`,
     }
   }).catch(($, e, next) =>
-    next.called ? next(e) : { deny: 'cc-ghostty: could not open a pane or tab; ask the user how to proceed.' },
+    next.called
+      ? next(e)
+      : {
+          deny:
+            `cc-ghostty: could not open a pane or tab (${next.error.message ?? next.error.kind}); ` +
+            'ask the user how to proceed.',
+        },
   )
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
