@@ -121,6 +121,11 @@ question. The choice is kept with the conversation (`$.state`, declared in
 `types/ghostty.d.ts`): a reload of the plugin, a resume or a restore keep it too. Tool
 calls made together on one repository share one question.
 
+Ask for the work in another tab afterwards ("do it in a new tab", "send it to the api
+tab") and that wins: Claude passes `where` to `hand_over`, which skips the question and
+forgets "Keep working here" for that repository, so the next change to it from this
+session asks again.
+
 The question (Claude Code's own dialog, each option saying what it leads to) offers,
 depending on what runs:
 

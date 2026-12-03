@@ -53,6 +53,7 @@ const GUIDANCE = (root: string) =>
     `This session belongs to ${root}.`,
     `When the user asks you to change code or run a task in another repository, call the ${TOOL} tool with that repository's path and a self-contained prompt for the session that will do it, instead of doing it here.`,
     'The tool asks the user whether to send the task to a Claude tab already open on that repository, open a new tab, or keep working here; follow its answer.',
+    'When the user said where the work should go ("in a new tab", "in the api tab"), pass it as `where`, even if they chose to keep working here before: what they ask now wins.',
     'Reading another repository for reference does not need it.',
   ].join('\n')
 
@@ -116,6 +117,13 @@ async function keepHere($: EngineInterface, root: string, now?: number): Promise
   const { value = {} } = await $.state.get(KEPT_HERE)
   const at = now ?? (await $.clock.now())
   await $.state.set(KEPT_HERE, { ...value, [root]: at }, { lasts: 'transcript' })
+}
+
+async function forgetKeptHere($: EngineInterface, root: string): Promise<void> {
+  const { value = {} } = await $.state.get(KEPT_HERE)
+  if (!(root in value)) return
+  const { [root]: _forgotten, ...others } = value
+  await $.state.set(KEPT_HERE, others, { lasts: 'transcript' })
 }
 
 /** Questions on their way, by repository: tool calls made together ask once. */
@@ -225,11 +233,18 @@ async function choose(
   }
 }
 
-/** Asks where the task goes; resolves where it went, or undefined to keep it here. */
+/** Where the user said a task goes, as the hand_over tool takes it. */
+type HandOverWhere = 'new-tab' | 'open-tab'
+
+const HAND_OVER_WHERE: readonly HandOverWhere[] = ['new-tab', 'open-tab']
+
+/** Asks where the task goes, unless the user said (`where`); resolves where it went,
+ * or undefined to keep it here. */
 async function handOver(
   $: EngineInterface,
   target: Route & { root: string },
   prompt: string,
+  where?: HandOverWhere,
 ): Promise<string | undefined> {
   const here = await currentRoot($)
   const repo = basename(target.root)
@@ -254,12 +269,17 @@ async function handOver(
     label: NEW_TAB,
     description: `A new Claude session on ${repo}, named after it, starts in a Ghostty tab with the task as its first prompt.`,
   })
-  const choice = await choose(
-    $,
-    `This is work on ${repo}, outside ${basename(here ?? '')}. Where should it be done?`,
-    'Hand-over',
-    options,
-  )
+  // An open tab asked for when none is open: the question says what can be done.
+  const said =
+    where === 'new-tab' ? NEW_TAB : where === 'open-tab' && sessions.length ? EXISTING_TAB : undefined
+  const choice =
+    said ??
+    (await choose(
+      $,
+      `This is work on ${repo}, outside ${basename(here ?? '')}. Where should it be done?`,
+      'Hand-over',
+      options,
+    ))
   if (choice === NEW_TAB) {
     await cli($, ['open-tab', target.root, '--prompt', prompt])
     return `a new Ghostty tab on ${target.root}`
@@ -411,6 +431,13 @@ export const register: Register = (on, options) => {
             type: 'string',
             description: 'Self-contained instructions for the session that will do the work.',
           },
+          where: {
+            type: 'string',
+            enum: [...HAND_OVER_WHERE],
+            description:
+              'Only when the user said where the work should go: a new tab, or the Claude tab already ' +
+              'open on that repository. It skips the question.',
+          },
         },
         required: ['repo_path', 'prompt'],
       },
@@ -462,10 +489,15 @@ export const register: Register = (on, options) => {
    }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
-    const input = e as unknown as { repo_path: string; prompt: string }
+    const input = e as unknown as { repo_path: string; prompt: string; where?: unknown }
     const target = await route($, await resolvePath($, input.repo_path))
     if (!target.root) return { result: `${input.repo_path} is not inside a git repository.` }
-    const went = await handOverOnce($, { ...target, root: target.root }, input.prompt)
+    const where = HAND_OVER_WHERE.find(w => w === input.where)
+    // What the user asks for wins over a "Keep working here" they gave before.
+    if (where) await forgetKeptHere($, target.root).catch(() => undefined)
+    const went = where
+      ? await handOver($, { ...target, root: target.root }, input.prompt, where)
+      : await handOverOnce($, { ...target, root: target.root }, input.prompt)
     if (!went) {
       return { result: 'The user wants this done here, in this session. Go ahead with it.' }
     }
