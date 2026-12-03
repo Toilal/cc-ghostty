@@ -17,6 +17,8 @@ crashes, the laptop reboots, or you simply call it a day, and they are all gone.
 cc-ghostty brings them back in seconds, after a crash, the next morning or on Monday,
 and keeps every session on the repository it belongs to.
 
+*An unofficial plugin, not affiliated with the Ghostty project.*
+
 ## Features
 
 ### 🔁 Pick up where you left off: after a crash, the next morning, on Monday
