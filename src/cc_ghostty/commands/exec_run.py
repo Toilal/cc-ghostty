@@ -24,6 +24,10 @@ def _claude_session(child_pid: int) -> claude.LiveSession | None:
     return None
 
 
+def _leave_to_the_command(signum: int, frame: FrameType | None) -> None:
+    del signum, frame
+
+
 def _follow_claude(record: runs.RunRecord, child: subprocess.Popen[bytes]) -> None:
     """Keep the record on the session running in the tab (its id changes on
     `/clear`)."""
@@ -64,8 +68,9 @@ def run(args: argparse.Namespace) -> int:
     # Before the record says the tab runs: a signal from then on is recorded.
     for signum in (signal.SIGHUP, signal.SIGTERM):
         signal.signal(signum, interrupted)
-    # Ctrl-C is for the command, in the same process group.
-    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    # Ctrl-C is for the command, in the same process group. Caught rather than
+    # ignored: an ignored signal stays ignored in the command, across exec.
+    signal.signal(signal.SIGINT, _leave_to_the_command)
     record.pid = os.getpid()
     record.proc_start = procs.proc_start(record.pid)
     record.ghostty_surface_id = os.environ.get("GHOSTTY_SURFACE_ID")
