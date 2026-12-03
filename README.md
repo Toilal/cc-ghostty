@@ -71,8 +71,8 @@ touched:
 > **Keep working here** · **Send to an open tab** · **Open a new tab**
 
 Send the task to the Claude tab already open on that repository and it comes to the
-front, or start a fresh session in a new tab. Your sessions stay focused, and so do
-their contexts.
+front, or start a fresh session in a new tab. Keep working here and it stops asking
+about that repository. Your sessions stay focused, and so do their contexts.
 
 Every new session is named after its repository as it starts (`api`, then `api2`…),
 so tabs, `/resume` and `cc-ghostty ps` tell them apart at a glance. Resumed and

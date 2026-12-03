@@ -26,7 +26,9 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   `$.clock.after` timer since the start hook may not run commands), unless it starts
   with a conversation (resumed) or in a tab cc-ghostty opened (`CC_GHOSTTY_RUN_ID`); the `hand_over`
   tool and a system-prompt section, plus a `tool.call` guard asking before
-  Edit/Write/NotebookEdit/Bash touch another repository; the `run_in_terminal` tool, a
+  Edit/Write/NotebookEdit/Bash touch another repository ("Keep working here" is kept
+  per repository in `$.state`, whose contract is `types/ghostty.d.ts`, until an hour
+  without touching it); the `run_in_terminal` tool, a
   system-prompt section and a `Bash` guard offering a pane or tab for commands that
   keep running or need a human. It delegates all machine work to `bin/cc-ghostty`
   (`route`, `open-tab`, `split`, `focus`) through `$.process.run`.

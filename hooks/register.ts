@@ -96,7 +96,49 @@ const unquoted = (command: string) => command.replace(/'[^']*'|"(?:\\.|[^"\\])*"
 /** Commands the user chose to run here: not offered a pane again. */
 const runHere = new Set<string>()
 let sessionRoot: Promise<string | null> | undefined
-const keptHere = new Set<string>()
+
+const KEPT_HERE = { plugin: 'ghostty', key: 'keptHere' } as const
+/** How long "Keep working here" holds for a repository this session leaves alone. */
+const KEEP_HERE_MS = 60 * 60 * 1000
+
+/** Whether the user chose to work on `root` from this session and touched it within
+ * KEEP_HERE_MS; touching it renews the choice. */
+async function keepsHere($: EngineInterface, root: string): Promise<boolean> {
+  const { value = {} } = await $.state.get(KEPT_HERE)
+  const now = await $.clock.now()
+  const touched = value[root]
+  if (touched === undefined || now - touched > KEEP_HERE_MS) return false
+  await keepHere($, root, now)
+  return true
+}
+
+async function keepHere($: EngineInterface, root: string, now?: number): Promise<void> {
+  const { value = {} } = await $.state.get(KEPT_HERE)
+  const at = now ?? (await $.clock.now())
+  await $.state.set(KEPT_HERE, { ...value, [root]: at }, { lasts: 'transcript' })
+}
+
+/** Questions on their way, by repository: tool calls made together ask once. */
+const asking = new Map<string, Promise<string | undefined>>()
+
+/** Asks where work on `target` goes, unless the user chose this session for it
+ * lately; resolves where it went, or undefined to do it here. */
+function handOverOnce(
+  $: EngineInterface,
+  target: Route & { root: string },
+  prompt: string,
+): Promise<string | undefined> {
+  const pending = asking.get(target.root)
+  if (pending) return pending
+  const answer = (async () => {
+    if (await keepsHere($, target.root).catch(() => false)) return undefined
+    const went = await handOver($, target, prompt)
+    if (!went) await keepHere($, target.root).catch(() => undefined)
+    return went
+  })().finally(() => asking.delete(target.root))
+  asking.set(target.root, answer)
+  return answer
+}
 
 async function cli($: EngineInterface, args: string[]): Promise<string> {
   const ran = await $.process.run(['python3', `${$.plugin.root}/bin/cc-ghostty`, ...args], {
@@ -423,9 +465,8 @@ export const register: Register = (on, options) => {
     const input = e as unknown as { repo_path: string; prompt: string }
     const target = await route($, await resolvePath($, input.repo_path))
     if (!target.root) return { result: `${input.repo_path} is not inside a git repository.` }
-    const went = await handOver($, { ...target, root: target.root }, input.prompt)
+    const went = await handOverOnce($, { ...target, root: target.root }, input.prompt)
     if (!went) {
-      keptHere.add(target.root)
       return { result: 'The user wants this done here, in this session. Go ahead with it.' }
     }
     return { result: `Handed over to ${went}. Do not do that work here.` }
@@ -488,14 +529,11 @@ export const register: Register = (on, options) => {
     if (here && (path === here || path.startsWith(`${here}/`))) return next(e)
 
     const target = await route($, path)
-    if (!target.root || target.root === here || keptHere.has(target.root)) return next(e)
+    if (!target.root || target.root === here) return next(e)
 
     const prompt = lastPrompt ?? `Continue this in ${target.root}.`
-    const went = await handOver($, { ...target, root: target.root }, prompt)
-    if (!went) {
-      keptHere.add(target.root)
-      return next(e)
-    }
+    const went = await handOverOnce($, { ...target, root: target.root }, prompt)
+    if (!went) return next(e)
     return {
       deny:
         `cc-ghostty: the user handed the work on ${target.root} over to ${went}, with their last prompt. ` +
