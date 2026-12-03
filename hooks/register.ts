@@ -33,7 +33,7 @@ const RUN_GUIDANCE = [
 /** Commands that keep running, are watched or need a human: offered a pane or a tab
  * when Claude runs them with Bash. */
 const WATCHED_COMMAND = new RegExp(
-  '(?:^|&&|;|\\|\\||\\|)\\s*(?:' +
+  '(?:^|&&|;|\\|\\||\\|)\\s*(?:\\w+=\\S*\\s+)*(?:' +
     [
       '(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?(?:dev|start|serve|watch)\\b',
       '(?:npx\\s+)?(?:vite(?!\\s+build)|nodemon|next\\s+dev|ng\\s+serve)\\b',
@@ -89,6 +89,10 @@ function tabLabels(sessions: readonly TabSession[]): string[] {
 }
 
 let lastPrompt: string | undefined
+/** The command without what its quotes hold: a pattern searched for (`grep 'npm run
+ * dev'`) is not a command run. */
+const unquoted = (command: string) => command.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "''")
+
 /** Commands the user chose to run here: not offered a pane again. */
 const runHere = new Set<string>()
 let sessionRoot: Promise<string | null> | undefined
@@ -317,7 +321,7 @@ export const register: Register = on => {
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
     const command = (e as unknown as { command?: unknown }).command
-    if (typeof command !== 'string' || runHere.has(command) || !WATCHED_COMMAND.test(command)) {
+    if (typeof command !== 'string' || runHere.has(command) || !WATCHED_COMMAND.test(unquoted(command))) {
       return next(e)
     }
     if (!(await insideGhostty($))) return next(e)
