@@ -33,7 +33,7 @@ const RUN_GUIDANCE = [
 /** Commands that keep running, are watched or need a human: offered a pane or a tab
  * when Claude runs them with Bash. */
 const WATCHED_COMMAND = new RegExp(
-  '(?:^|&&|;|\\|\\||\\|)\\s*(?:' +
+  '(?:^|&&|;|\\|\\||\\|)\\s*(?:\\w+=\\S*\\s+)*(?:' +
     [
       '(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?(?:dev|start|serve|watch)\\b',
       '(?:npx\\s+)?(?:vite(?!\\s+build)|nodemon|next\\s+dev|ng\\s+serve)\\b',
@@ -89,6 +89,10 @@ function tabLabels(sessions: readonly TabSession[]): string[] {
 }
 
 let lastPrompt: string | undefined
+/** The command without what its quotes hold: a pattern searched for (`grep 'npm run
+ * dev'`) is not a command run. */
+const unquoted = (command: string) => command.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "''")
+
 /** Commands the user chose to run here: not offered a pane again. */
 const runHere = new Set<string>()
 let sessionRoot: Promise<string | null> | undefined
@@ -146,6 +150,30 @@ async function rename($: EngineInterface, naming: Promise<string>, attempt = 0):
   }
 }
 
+type Choice = { label: string; description: string }
+
+// $.ui.ask takes labels only: its AskUserQuestion call gets their descriptions here.
+const described = new Map<string, Choice[]>()
+
+/** Asks in Claude Code's own question dialog, each option saying what it leads to;
+ * resolves the label picked, or undefined when nobody answered. */
+async function choose(
+  $: EngineInterface,
+  question: string,
+  header: string,
+  options: Choice[],
+): Promise<string | undefined> {
+  described.set(question, options)
+  try {
+    const answer = await $.ui.ask(question, { options: options.map(o => o.label), header })
+    return options.some(o => o.label === answer) ? answer : undefined
+  } catch {
+    return undefined
+  } finally {
+    described.delete(question)
+  }
+}
+
 /** Asks where the task goes; resolves where it went, or undefined to keep it here. */
 async function handOver(
   $: EngineInterface,
@@ -153,10 +181,33 @@ async function handOver(
   prompt: string,
 ): Promise<string | undefined> {
   const here = await currentRoot($)
-  const options = target.sessions.length ? [EXISTING_TAB, NEW_TAB, STAY] : [NEW_TAB, STAY]
-  const choice = await $.ui.ask(
-    `This is work on ${basename(target.root)}, outside ${basename(here ?? '')}. Where should it run?`,
-    { options, header: 'cc-ghostty' },
+  const repo = basename(target.root)
+  const sessions = target.sessions.slice(0, 4)
+  const labels = tabLabels(sessions)
+  const options: Choice[] = [
+    {
+      label: STAY,
+      description: `Claude makes the change from this session, as it would without cc-ghostty.`,
+    },
+  ]
+  if (sessions.length) {
+    options.push({
+      label: EXISTING_TAB,
+      description:
+        sessions.length === 1
+          ? `The Claude session open on ${repo} (${labels[0]}) gets the task, and its tab comes to the front.`
+          : `Pick one of the ${sessions.length} Claude sessions open on ${repo}: it gets the task, and its tab comes to the front.`,
+    })
+  }
+  options.push({
+    label: NEW_TAB,
+    description: `A new Claude session on ${repo}, named after it, starts in a Ghostty tab with the task as its first prompt.`,
+  })
+  const choice = await choose(
+    $,
+    `This is work on ${repo}, outside ${basename(here ?? '')}. Where should it be done?`,
+    'Hand-over',
+    options,
   )
   if (choice === NEW_TAB) {
     await cli($, ['open-tab', target.root, '--prompt', prompt])
@@ -164,12 +215,22 @@ async function handOver(
   }
   if (choice !== EXISTING_TAB) return undefined
 
-  const sessions = target.sessions.slice(0, 4)
-  const labels = tabLabels(sessions)
   const picked =
     sessions.length === 1
       ? sessions[0]
-      : sessions[labels.indexOf(await $.ui.ask('Which tab?', { options: labels, header: 'cc-ghostty' }))]
+      : sessions[
+          labels.indexOf(
+            (await choose(
+              $,
+              `Which Claude session on ${repo} should get the task?`,
+              'Tab',
+              sessions.map((s, i) => ({
+                label: labels[i] ?? s.session_id,
+                description: `${s.account ?? 'default account'}, in ${s.cwd}`,
+              })),
+            )) ?? '',
+          )
+        ]
   if (!picked) return undefined
 
   const from = here ? ` from the Claude session on ${here}` : ''
@@ -187,32 +248,87 @@ async function insideGhostty($: EngineInterface): Promise<boolean> {
   return Boolean(await $.env.get('GHOSTTY_SURFACE_ID'))
 }
 
-/** Asks where the command runs; resolves where it went, or undefined to run it here. */
+/** Where `run_commands` (the plugin option) sends a command to watch or answer. */
+type RunTarget = 'ask' | 'here' | 'tab' | `pane-${'right' | 'down' | 'left' | 'up'}`
+
+const RUN_TARGETS: readonly RunTarget[] = ['ask', 'here', 'tab', 'pane-right', 'pane-down', 'pane-left', 'pane-up']
+
+const PANE_SIDES = { right: 'on the right', down: 'below', left: 'on the left', up: 'above' }
+
+let runTarget: RunTarget = 'ask'
+
+/** Where the command runs: the option's choice, else the user's. */
+async function pickRunTarget($: EngineInterface, command: string): Promise<RunTarget> {
+  if (runTarget !== 'ask') return runTarget
+  const choice = await choose($, `Where should \`${command}\` run?`, 'Command', [
+    {
+      label: RUN_HERE,
+      description: 'Claude runs it in this session, as usual: it reads the output, and keeps a long-running command in the background.',
+    },
+    {
+      label: PANE_RIGHT,
+      description: 'A Ghostty pane beside this session runs it: you watch it and answer it there, and Claude goes on without its output.',
+    },
+    {
+      label: PANE_BELOW,
+      description: 'The same, in a Ghostty pane under this session.',
+    },
+    {
+      label: RUN_NEW_TAB,
+      description: 'A Ghostty tab of its own, named after the command, runs it. Like the panes, it comes back after a crash.',
+    },
+  ])
+  if (choice === PANE_RIGHT) return 'pane-right'
+  if (choice === PANE_BELOW) return 'pane-down'
+  if (choice === RUN_NEW_TAB) return 'tab'
+  return 'here'
+}
+
+/** Runs the command where the option or the user says; resolves where it went, or
+ * undefined to run it here. */
 async function runInTerminal(
   $: EngineInterface,
   command: string,
   name?: string,
   directory?: string,
 ): Promise<string | undefined> {
-  const choice = await $.ui.ask(`Where should this command run?\n${command}`, {
-    options: [PANE_RIGHT, PANE_BELOW, RUN_NEW_TAB, RUN_HERE],
-    header: 'cc-ghostty',
-  })
+  const target = await pickRunTarget($, command)
+  if (target === 'here' || target === 'ask') return undefined
   const dir = directory ? await resolvePath($, directory) : await $.session.cwd()
   const named = name ? ['--name', name] : []
-  if (choice === PANE_RIGHT || choice === PANE_BELOW) {
-    const side = choice === PANE_RIGHT ? 'right' : 'down'
-    await cli($, ['split', side, dir, '--run', command, ...named])
-    return `a Ghostty pane ${choice === PANE_RIGHT ? 'on the right' : 'below'}`
-  }
-  if (choice === RUN_NEW_TAB) {
+  if (target === 'tab') {
     await cli($, ['open-tab', dir, '--run', command, ...named])
     return 'a new Ghostty tab'
   }
-  return undefined
+  const side = target.slice('pane-'.length) as keyof typeof PANE_SIDES
+  await cli($, ['split', side, dir, '--run', command, ...named])
+  return `a Ghostty pane ${PANE_SIDES[side]}`
 }
 
-export const register: Register = on => {
+async function registerRunTool($: EngineInterface): Promise<void> {
+  await $.tool.register({
+    name: RUN_TOOL_NAME,
+    description:
+      'Run a command that keeps running, that the user will want to watch, or that ' +
+      'needs a human (a dev server, logs, a login, an interactive tool) in a Ghostty ' +
+      'pane or tab, after asking the user where. Use it instead of Bash for such commands.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        command: { type: 'string', description: 'The shell command to run.' },
+        name: { type: 'string', description: 'A short name for its tab or pane (default: the command).' },
+        directory: { type: 'string', description: 'Where it runs (default: the current directory).' },
+      },
+      required: ['command'],
+    },
+    isDeferred: false,
+  })
+}
+
+export const register: Register = (on, options) => {
+  const configured = (options as Record<string, unknown> | undefined)?.run_commands
+  runTarget = RUN_TARGETS.find(t => t === configured) ?? 'ask'
+
   on('session.start', async ($, e, next) => {
     // Named as early as possible: the name is worked out while the session starts,
     // and `/rename` runs the moment the session takes commands.
@@ -239,23 +355,7 @@ export const register: Register = on => {
       },
       isDeferred: false,
     })
-    await $.tool.register({
-      name: RUN_TOOL_NAME,
-      description:
-        'Run a command that keeps running, that the user will want to watch, or that ' +
-        'needs a human (a dev server, logs, a login, an interactive tool) in a Ghostty ' +
-        'pane or tab, after asking the user where. Use it instead of Bash for such commands.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          command: { type: 'string', description: 'The shell command to run.' },
-          name: { type: 'string', description: 'A short name for its tab or pane (default: the command).' },
-          directory: { type: 'string', description: 'Where it runs (default: the current directory).' },
-        },
-        required: ['command'],
-      },
-      isDeferred: false,
-    })
+    if (runTarget !== 'here') await registerRunTool($)
     return next(e)
   })
 
@@ -276,11 +376,28 @@ export const register: Register = on => {
   on('prompt.compose', async ($, e, next) => {
     const composed = await next(e)
     const root = await currentRoot($).catch(() => null)
-    const ghostty = await insideGhostty($).catch(() => false)
+    const offersPanes = runTarget !== 'here' && (await insideGhostty($).catch(() => false))
     const sections = [...composed.sections]
     if (root) sections.push({ id: 'ghostty:hand-over', text: GUIDANCE(root), scope: 'session' as const })
-    if (ghostty) sections.push({ id: 'ghostty:run', text: RUN_GUIDANCE, scope: 'session' as const })
+    if (offersPanes) sections.push({ id: 'ghostty:run', text: RUN_GUIDANCE, scope: 'session' as const })
     return { sections }
+  })
+
+  on('tool.call', { tool: 'AskUserQuestion' }, ($, e, next) => {
+    const asked = e as unknown as { questions?: { question: string; options?: { label: string }[] }[] }
+    if (!asked.questions?.some(q => described.has(q.question))) return next(e)
+    const questions = asked.questions.map(q => {
+      const choices = described.get(q.question)
+      if (!choices) return q
+      return {
+        ...q,
+        options: (q.options ?? []).map(o => ({
+          ...o,
+          description: choices.find(c => c.label === o.label)?.description ?? '',
+        })),
+      }
+    })
+    return next({ ...e, questions } as typeof e)
   })
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
@@ -311,13 +428,24 @@ export const register: Register = on => {
       result: `Started in ${went}; the user watches it there. Do not run it again here, and do not wait for it.`,
     }
   }).catch(($, e, next) =>
-    next.called ? next(e) : { deny: 'cc-ghostty: could not open a pane or tab; ask the user how to proceed.' },
+    next.called
+      ? next(e)
+      : {
+          deny:
+            `cc-ghostty: could not open a pane or tab (${next.error.message ?? next.error.kind}); ` +
+            'ask the user how to proceed.',
+        },
   )
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
     const command = (e as unknown as { command?: unknown }).command
-    if (typeof command !== 'string' || runHere.has(command) || !WATCHED_COMMAND.test(command)) {
+    if (
+      runTarget === 'here' ||
+      typeof command !== 'string' ||
+      runHere.has(command) ||
+      !WATCHED_COMMAND.test(unquoted(command))
+    ) {
       return next(e)
     }
     if (!(await insideGhostty($))) return next(e)

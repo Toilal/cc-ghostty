@@ -9,13 +9,34 @@
   "homepage": "https://github.com/Toilal/cc-ghostty",
   "repository": "https://github.com/Toilal/cc-ghostty",
   "license": "MIT",
-  "keywords": ["ghostty", "terminal", "session", "restore", "tabs"],
+  "keywords": [
+    "ghostty",
+    "terminal",
+    "session",
+    "restore",
+    "tabs"
+  ],
   "userConfig": {
     "same_account": {
       "type": "boolean",
       "title": "Open new sessions on this session's account",
       "description": "Claude sessions that cc-ghostty opens (tabs, windows, panes, hand-over) start on the account of the session opening them. Off: claude picks the account as in a new terminal (claude-switch: from the directory). Restoring always reopens a session on its own account.",
       "default": false
+    },
+    "run_commands": {
+      "type": "string",
+      "title": "Where commands to watch or answer run",
+      "description": "Commands that keep running, that you will watch, or that need you (a dev server, logs, a login): ask each time, run them here as without the plugin, in a pane of this session (pane-right, pane-down, pane-left, pane-up) or in a new tab.",
+      "options": [
+        "ask",
+        "here",
+        "pane-right",
+        "pane-down",
+        "pane-left",
+        "pane-up",
+        "tab"
+      ],
+      "default": "ask"
     }
   }
 }

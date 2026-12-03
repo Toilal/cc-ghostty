@@ -38,6 +38,18 @@ def test_a_command_that_exits_ends_deliberately(isolated_home: Path) -> None:
     assert not ended.interrupted
 
 
+def test_ctrl_c_reaches_the_command(isolated_home: Path) -> None:
+    probe = (
+        "import signal; open('sigint', 'w')"
+        ".write(str(signal.getsignal(signal.SIGINT) is signal.SIG_IGN))"
+    )
+    record = runs.create("command", isolated_home, f'python3 -c "{probe}"', "probe")
+
+    _launch(record).wait(10)
+
+    assert (isolated_home / "sigint").read_text() == "False"
+
+
 def test_a_signal_leaves_the_tab_restorable(isolated_home: Path) -> None:
     record = runs.create("command", isolated_home, "sleep 30", "server")
     process = _launch(record)
