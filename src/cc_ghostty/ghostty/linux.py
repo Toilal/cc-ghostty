@@ -179,6 +179,11 @@ def _caller_surface() -> str | None:
     return procs.environ_var(claude_pid, "GHOSTTY_SURFACE_ID") if claude_pid else None
 
 
+def _caller_tab_title(surface: str) -> str | None:
+    caller = next((s for s in sessions.live() if s.ghostty_surface_id == surface), None)
+    return layout.tab_title(caller) if caller else None
+
+
 def _known_tab_surface(title: str) -> str | None:
     """The surface of the tab titled `title` when it is one cc-ghostty can tell by
     title (a named Claude session, a command tab): neither D-Bus nor the
@@ -318,6 +323,20 @@ class LinuxBackend:
             # A window with one tab may show no tab bar: its title is the tab's.
             layout.append(titles or [str(window.get("title") or "")])
         return layout
+
+    def caller_window_tabs(self) -> int | None:
+        surface = _caller_surface()
+        if surface is None:
+            return None
+        windows = self.layout()
+        if len(windows) == 1:
+            return len(windows[0])
+        title = _caller_tab_title(surface)
+        if not title:
+            return None
+        key = layout.title_key(title)
+        holding = [w for w in windows for t in w if layout.title_key(t) == key]
+        return len(holding[0]) if len(holding) == 1 else None
 
     def present_surface(self, surface_id: str) -> None:
         _gdbus_activate(

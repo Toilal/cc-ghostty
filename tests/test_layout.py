@@ -1,5 +1,6 @@
 import io
 import json
+import subprocess
 import time
 from pathlib import Path
 
@@ -17,9 +18,13 @@ def _session(session_id: str, name: str | None) -> Session:
 class LayoutBackend:
     name = "fake"
 
-    def __init__(self, titles: list[list[str]]) -> None:
+    def __init__(
+        self, titles: list[list[str]], caller_window_tabs: int | None = None
+    ) -> None:
         self.titles = titles
+        self.tabs_beside_caller = caller_window_tabs
         self.opened: list[tuple[list[str], str]] = []
+        self.focused_caller = False
 
     def available(self) -> bool:
         return True
@@ -29,6 +34,13 @@ class LayoutBackend:
 
     def open_tabs(self, commands: list[str], target: str) -> None:
         self.opened.append((list(commands), target))
+
+    def caller_window_tabs(self) -> int | None:
+        return self.tabs_beside_caller
+
+    def focus_caller(self) -> bool:
+        self.focused_caller = True
+        return True
 
 
 def test_title_key_drops_claude_glyphs() -> None:
@@ -84,7 +96,7 @@ def test_arrange_without_snapshot_keeps_one_window(isolated_home: Path) -> None:
     assert layout.arrange(["a", "b"], lambda s: s) == [["a", "b"]]
 
 
-def test_restore_reopens_each_window_in_order(
+def _interrupted_in_two_windows(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
     now = time.time()
@@ -99,20 +111,97 @@ def test_restore_reopens_each_window_in_order(
             end_reason="other",
         ).save()
     _save([["s3", "s1"], ["s2"]], now - 30)
-    backend = LayoutBackend([])
-    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
     monkeypatch.setattr(restore.claude, "executable", lambda: "claude")
 
-    assert main(["restore"]) == 0
 
+def _opened_sessions(backend: LayoutBackend) -> list[tuple[list[str | None], str]]:
     def session_of(command: str) -> str | None:
         found = [r for r in runs.all_records() if r.run_id in command]
         return found[0].session_id if len(found) == 1 else None
 
-    assert [
-        ([session_of(c) for c in cmds], target) for cmds, target in backend.opened
-    ] == [(["s3", "s1"], "new-window"), (["s2"], "new-window")]
+    return [([session_of(c) for c in cmds], target) for cmds, target in backend.opened]
+
+
+@pytest.mark.parametrize("caller_window_tabs", [None, 2])
+def test_restore_reopens_each_window_in_order(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_home: Path,
+    caller_window_tabs: int | None,
+) -> None:
+    _interrupted_in_two_windows(monkeypatch, isolated_home)
+    backend = LayoutBackend([], caller_window_tabs)
+    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
+
+    assert main(["restore"]) == 0
+
+    assert _opened_sessions(backend) == [
+        (["s3", "s1"], "new-window"),
+        (["s2"], "new-window"),
+    ]
+    assert not backend.focused_caller
     assert all("--resume" in r.command for r in runs.all_records())
+
+
+def test_restore_fills_a_window_holding_only_the_caller(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_home: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _interrupted_in_two_windows(monkeypatch, isolated_home)
+    backend = LayoutBackend([], caller_window_tabs=1)
+    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
+
+    assert main(["restore"]) == 0
+
+    assert _opened_sessions(backend) == [
+        (["s3", "s1"], "current-window"),
+        (["s2"], "new-window"),
+    ]
+    assert backend.focused_caller
+    assert capsys.readouterr().out.strip() == (
+        "Restoring 2 tab(s) in the current Ghostty window, "
+        "1 tab(s) in 1 new Ghostty window(s)."
+    )
+
+
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        ("new-window", [(["s3", "s1"], "new-window"), (["s2"], "new-window")]),
+        ("current-window", [(["s3", "s1", "s2"], "current-window")]),
+    ],
+)
+def test_restore_explicit_target_wins(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_home: Path,
+    target: str,
+    expected: list[tuple[list[str], str]],
+) -> None:
+    _interrupted_in_two_windows(monkeypatch, isolated_home)
+    backend = LayoutBackend([], caller_window_tabs=1)
+    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
+
+    assert main(["restore", "--target", target]) == 0
+
+    assert _opened_sessions(backend) == expected
+    assert not backend.focused_caller
+
+
+def test_restore_keeps_new_windows_when_the_caller_window_cannot_be_read(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    _interrupted_in_two_windows(monkeypatch, isolated_home)
+    backend = LayoutBackend([])
+
+    def unreadable() -> int | None:
+        raise subprocess.TimeoutExpired("osascript", 30)
+
+    monkeypatch.setattr(backend, "caller_window_tabs", unreadable)
+    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
+
+    assert main(["restore"]) == 0
+
+    assert [target for _, target in backend.opened] == ["new-window", "new-window"]
 
 
 def test_stop_hook_snapshots_in_the_background(

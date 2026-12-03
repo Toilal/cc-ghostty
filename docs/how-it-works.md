@@ -56,7 +56,13 @@ by title: Claude Code shows the session's name, else its conversation title. The
 
 `restore` follows the snapshot holding most of the sessions to restore (a session
 opened after the crash may have taken a newer one): one new window per window they
-were in, tabs in their order. Sessions no snapshot knows go last. `cc-ghostty snapshot
+were in, tabs in their order. Sessions no snapshot knows go last. When the window
+`restore` runs from holds only the tab running it (the window opened after a reboot
+to ask Claude for the restore), that window takes the first window's tabs instead of
+staying empty beside a new one; the others still get new windows. `--target` forces
+either way. Where that window's tabs cannot be counted (outside Ghostty, no
+accessibility tree on Linux, a tab cc-ghostty cannot tell by its title), new windows
+it is. `cc-ghostty snapshot
 --show` prints the last snapshot.
 
 ### Sessions started before the plugin was installed
@@ -76,12 +82,16 @@ accounts (`~/.claude-switch/accounts/*`) are found on their own.
 
 ## Naming sessions
 
-When an interactive session starts, the mod names it after its repository (else its
-directory), numbered when another running session has the name: `api`, `api2`… (the
+When you start a new interactive session yourself, in a tab you opened, the mod names
+it after its repository (else its directory), numbered when another running session has the name: `api`, `api2`… (the
 same rule as `open-tab`). It works the name out while the session starts and queues
 `/rename` right away, which Claude Code applies as soon as the session is ready; until
 then the tab shows Claude Code's default name (`<directory>-<hex>`), which is replaced.
-A name of your own (`claude --name`, `/rename`, a resumed named session) is kept.
+A name of your own (`claude --name`, `/rename`) is kept, and so is a resumed
+session's, named or not: the mod leaves alone a session that starts with a
+conversation (`claude --resume`, `--continue`, `restore`). Sessions in the tabs
+cc-ghostty opens are named when it opens them (`claude --name`), or resumed: the
+launcher sets `CC_GHOSTTY_RUN_ID` for their command, and the mod leaves them alone too.
 `CC_GHOSTTY_AUTO_NAME=0` in the environment turns it off.
 
 ## Account of new sessions

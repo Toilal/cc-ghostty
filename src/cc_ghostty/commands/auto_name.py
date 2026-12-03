@@ -3,7 +3,7 @@ import os
 import re
 from pathlib import Path
 
-from cc_ghostty import delegate, procs, repos, sessions
+from cc_ghostty import delegate, procs, repos, runs, sessions
 
 
 def is_default_name(name: str, cwd: str) -> bool:
@@ -12,13 +12,22 @@ def is_default_name(name: str, cwd: str) -> bool:
     return re.fullmatch(rf"{re.escape(Path(cwd).name)}-[0-9a-f]+", name) is not None
 
 
+def _in_a_tab_cc_ghostty_opened(claude_pid: int | None) -> bool:
+    if os.environ.get(runs.RUN_ID_ENV):
+        return True
+    return bool(claude_pid and procs.environ_var(claude_pid, runs.RUN_ID_ENV))
+
+
 def suggested_name(cwd: str | None = None) -> str | None:
     """The name for this Claude session: its repository's (else its directory's),
     numbered when taken; None when it already has a name of its own (not Claude
-    Code's default one)."""
+    Code's default one) or runs in a tab cc-ghostty opened (named or resumed
+    there)."""
     if os.environ.get("CC_GHOSTTY_AUTO_NAME") == "0":
         return None
     own_pid = procs.find_claude_pid()
+    if _in_a_tab_cc_ghostty_opened(own_pid):
+        return None
     live = sessions.live()
     own = next((s for s in live if s.pid == own_pid), None)
     if own is not None and own.name and not is_default_name(own.name, own.cwd):

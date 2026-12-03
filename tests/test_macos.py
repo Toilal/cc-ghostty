@@ -101,3 +101,32 @@ def test_focus_finds_then_focuses_by_id(osascript_calls: list[dict[str, Any]]) -
     assert macos.MacOSBackend().focus(_session("api", "/src/api"))
 
     assert osascript_calls[-1]["argv"][2:] == ["focus", "11"]
+
+
+@pytest.mark.parametrize(("count", "expected"), [("1", 1), ("3", 3), ("", None)])
+def test_caller_window_tabs_counts_the_tabs_of_the_callers_window(
+    monkeypatch: pytest.MonkeyPatch, count: str, expected: int | None
+) -> None:
+    monkeypatch.setattr(macos.procs, "find_claude_pid", lambda: 1)
+    monkeypatch.setattr(macos.sessions, "live", lambda: [_session("api2", "/src/api")])
+    calls: list[list[str]] = []
+
+    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(argv)
+        stdout = LISTING if kwargs["input"] == macos.LIST_TERMINALS else count
+        return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(macos.subprocess, "run", fake_run)
+
+    assert macos.MacOSBackend().caller_window_tabs() == expected
+    assert calls[-1][2:] == ["12"]
+
+
+def test_caller_window_tabs_without_a_caller_session(
+    osascript_calls: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(macos.procs, "find_claude_pid", lambda: None)
+    monkeypatch.setattr(macos.sessions, "live", list)
+
+    assert macos.MacOSBackend().caller_window_tabs() is None
+    assert osascript_calls == []

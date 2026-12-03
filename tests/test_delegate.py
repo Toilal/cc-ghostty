@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import delegate, procs, registry, repos
+from cc_ghostty import delegate, procs, registry, repos, runs
 
 
 def _make_repo(path: Path) -> Path:
@@ -113,6 +113,24 @@ def test_auto_name_keeps_an_existing_name(
     repo = _make_repo(isolated_home / "api")
     _write_live_session(isolated_home / ".claude", "me", repo, name="mine")
     monkeypatch.setattr(procs, "find_claude_pid", os.getpid)
+
+    assert suggested_name() is None
+
+
+def test_auto_name_leaves_a_session_in_a_tab_cc_ghostty_opened(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    from cc_ghostty.commands.auto_name import suggested_name
+
+    repo = _make_repo(isolated_home / "api")
+    _write_live_session(isolated_home / ".claude", "me", repo)
+    monkeypatch.setattr(procs, "find_claude_pid", os.getpid)
+    assert suggested_name() == "api"
+    monkeypatch.setattr(
+        procs,
+        "environ_var",
+        lambda pid, name: "r1" if name == runs.RUN_ID_ENV else None,
+    )
 
     assert suggested_name() is None
 

@@ -1,5 +1,6 @@
 import argparse
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -33,6 +34,25 @@ def _print_line(candidate: restore.Candidate) -> str:
     return restore.resume_command(candidate)
 
 
+def _caller_window_alone(terminal: ghostty.Backend) -> bool:
+    """Whether the window this runs from holds only the tab that runs it, as a
+    window opened after a reboot to ask for the restore does."""
+    try:
+        return terminal.caller_window_tabs() == 1
+    except (OSError, subprocess.SubprocessError, ghostty.Unsupported):
+        return False
+
+
+def _report(here: int, elsewhere: list[list[str]]) -> str:
+    parts = []
+    if here:
+        parts.append(f"{here} tab(s) in the current Ghostty window")
+    if elsewhere:
+        count = sum(len(w) for w in elsewhere)
+        parts.append(f"{count} tab(s) in {len(elsewhere)} new Ghostty window(s)")
+    return f"Restoring {', '.join(parts)}."
+
+
 def run(args: argparse.Namespace) -> int:
     candidates = []
     for c in _selection.candidates(args):
@@ -52,7 +72,7 @@ def run(args: argparse.Namespace) -> int:
     # Their windows and tab order, as the last snapshots before the crash had them.
     windows = layout.arrange(candidates, lambda c: c.session_id)
     terminal = ghostty.backend()
-    target = args.target
+    target = args.target or "new-window"
     if target != "print" and not terminal.available():
         print("Ghostty cannot be driven here: printing the commands.", file=sys.stderr)
         target = "print"
@@ -61,11 +81,17 @@ def run(args: argparse.Namespace) -> int:
         print("\n".join(_print_line(c) for c in layout.flatten(windows)))
         return 0
     commands = [[runs.tab_command(_record_for(c)) for c in w] for w in windows]
+    here: list[str] = []
+    elsewhere = commands
     if target == "current-window":
-        terminal.open_tabs(layout.flatten(commands), target)
-    else:
-        for window in commands:
-            terminal.open_tabs(window, target)
-    count = sum(len(w) for w in commands)
-    print(f"Restoring {count} tab(s) in {len(commands)} Ghostty window(s).")
+        here, elsewhere = layout.flatten(commands), []
+    elif args.target is None and _caller_window_alone(terminal):
+        # The window that asked gets the first window's tabs, the others new ones.
+        here, elsewhere = commands[0], commands[1:]
+        terminal.focus_caller()
+    if here:
+        terminal.open_tabs(here, "current-window")
+    for window in elsewhere:
+        terminal.open_tabs(window, "new-window")
+    print(_report(len(here), elsewhere))
     return 0

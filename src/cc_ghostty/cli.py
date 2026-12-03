@@ -200,7 +200,8 @@ def build_parser() -> argparse.ArgumentParser:
     restore.add_argument(
         "--target",
         choices=["new-window", "current-window", "print"],
-        default="new-window",
+        help="where the tabs open (default: the current window when it holds only "
+        "the tab running this, else one new window per window they were in)",
     )
     restore.add_argument(
         "--dry-run",

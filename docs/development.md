@@ -8,7 +8,7 @@ uv run pytest
 
 Pre-commit runs ruff (lint and format), mypy (strict) and commitizen (Conventional
 Commits). `claude plugin validate .` checks the manifest, the hooks and the mod the way
-Claude Code reads them. See [`CLAUDE.md`](../CLAUDE.md) for the code layout and its
+Claude Code reads them. See [`.claude/CLAUDE.md`](../.claude/CLAUDE.md) for the code layout and its
 constraints.
 
 ## Integration tests

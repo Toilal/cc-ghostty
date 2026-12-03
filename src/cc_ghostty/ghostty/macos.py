@@ -122,6 +122,23 @@ on run argv
 end run
 """
 
+WINDOW_TAB_COUNT = """
+on run argv
+    tell application "Ghostty"
+        repeat with w in windows
+            repeat with t in tabs of w
+                repeat with term in terminals of t
+                    if (id of term as text) is (item 1 of argv) then
+                        return count of tabs of w
+                    end if
+                end repeat
+            end repeat
+        end repeat
+    end tell
+    return ""
+end run
+"""
+
 # `focus` alone selects the terminal but leaves its window behind the front one.
 ON_TERMINAL = """
 on run argv
@@ -262,6 +279,13 @@ class MacOSBackend:
     def focus_caller(self) -> bool:
         caller = self._caller_terminal()
         return caller is not None and osascript(ON_TERMINAL, "focus", caller.id) == "ok"
+
+    def caller_window_tabs(self) -> int | None:
+        caller = self._caller_terminal()
+        if caller is None:
+            return None
+        count = osascript(WINDOW_TAB_COUNT, caller.id)
+        return int(count) if count.isdigit() else None
 
     def focus(self, session: Session) -> bool:
         return self._on_terminal("focus", session)
