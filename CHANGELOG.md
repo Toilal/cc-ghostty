@@ -2,6 +2,25 @@
 
 <!-- version list -->
 
+## v0.5.0 (2026-12-03)
+
+### Bug Fixes
+
+- **hand-over**: Let a request for another tab win over "Keep working here"
+  ([`8882816`](https://github.com/Toilal/cc-ghostty/commit/888281687bb4228504d01230dd22442a27533168))
+
+### Features
+
+- Run on Python 3.9, the python3 macOS ships
+  ([`08adaeb`](https://github.com/Toilal/cc-ghostty/commit/08adaeb8f72ea69fa43880906a0399102f9215c9))
+
+- **hand-over**: Remember "Keep working here" per repository for an hour
+  ([`994e811`](https://github.com/Toilal/cc-ghostty/commit/994e8113db5b0a7c0b13aac3982a85b2b423a3e4))
+
+- **hand-over**: The session that gets a task keeps the one that handed it over posted
+  ([`252acc0`](https://github.com/Toilal/cc-ghostty/commit/252acc0aefe14456a7252c256495943ad8c69bdc))
+
+
 ## v0.4.0 (2026-12-03)
 
 ### Bug Fixes
