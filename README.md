@@ -1,5 +1,7 @@
 # cc-ghostty
 
+<img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/.claude-plugin/icon.png" alt="cc-ghostty icon" width="128" align="right">
+
 **Your Claude Code sessions, at home in [Ghostty](https://ghostty.org).**
 
 [![PyPI](https://img.shields.io/pypi/v/cc-ghostty)](https://pypi.org/project/cc-ghostty/)
