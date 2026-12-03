@@ -100,7 +100,9 @@ const keptHere = new Set<string>()
 
 async function cli($: EngineInterface, args: string[]): Promise<string> {
   const ran = await $.process.run(['python3', `${$.plugin.root}/bin/cc-ghostty`, ...args], {
-    timeoutMs: 15_000,
+    // Above the CLI's own worst case: a split waits up to 10 s for its pane, and reads
+    // the accessibility tree (15 s at most) twice.
+    timeoutMs: 60_000,
   })
   if (ran.exitCode !== 0) throw new Error(ran.stderr.trim() || `cc-ghostty ${args[0]} failed`)
   return ran.stdout
