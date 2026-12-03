@@ -17,7 +17,7 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
 
 ## Layout
 
-- `.claude-plugin/` — plugin manifest and a single-plugin marketplace (`source: "./"`).
+- `.claude-plugin/` — plugin manifest and a single-plugin marketplace (the plugin from `main` over HTTPS: a `github` source clones over SSH).
 - `hooks/hooks.json` — `SessionStart` / `Stop` / `SessionEnd` call
   `bin/cc-ghostty hook …` (the first two also snapshot the layout, detached), and
   `modules` loads the mod `hooks/register.ts`.
