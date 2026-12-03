@@ -10,6 +10,8 @@ prints a JSON list of windows: `{"title", "active", "tabs"}`, in creation order 
 order of Ghostty's `/com/mitchellh/ghostty/window/N` objects).
 """
 
+from __future__ import annotations
+
 import json
 import sys
 from typing import Any

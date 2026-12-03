@@ -12,6 +12,8 @@ A pane splits `beside` the tab's own terminal (`tab`), the pane opened before it
 the previous pane's (`right` and `previous` for the first).
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import sys

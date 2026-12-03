@@ -15,6 +15,8 @@ enough to start. And a pane running a command takes a config file Ghostty includ
 for the split's instant it sets `command` to a one-shot script.
 """
 
+from __future__ import annotations
+
 import fcntl
 import json
 import os
@@ -157,7 +159,7 @@ def active_window_path() -> str:
             "cannot tell which Ghostty window is active: install PyGObject for the "
             "system Python (python3-gi, gir1.2-atspi-2.0)"
         )
-    for path, window in zip(paths, windows, strict=True):
+    for path, window in zip(paths, windows):
         if window.get("active"):
             return path
     raise Unsupported("no Ghostty window is active")

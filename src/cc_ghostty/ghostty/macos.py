@@ -5,6 +5,8 @@ into the script text. macOS asks once (Automation permission) before a process m
 control Ghostty; `macos-applescript = false` in Ghostty's config turns it off.
 """
 
+from __future__ import annotations
+
 import os
 import shlex
 import shutil

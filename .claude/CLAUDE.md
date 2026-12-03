@@ -107,7 +107,10 @@ it needs and never import `cc_ghostty.commands` from library modules.
 ## Constraints
 
 - **Standard library only** at runtime (`dependencies = []`): the plugin's hooks run
-  `bin/cc-ghostty` with the system `python3`, with no install step. Python ≥ 3.11.
+  `bin/cc-ghostty` with the system `python3`, with no install step. Python ≥ 3.9, the
+  `python3` macOS ships: every module starts with `from __future__ import annotations`
+  (ruff adds it), and no 3.10+ API (`zip(strict=)`, `match`…); the CI runs the tests
+  on 3.9.
 - **A hook must never break a Claude session**: `commands/hook.py` swallows every error
   and exits 0. Keep it fast (the hooks have a 10 s timeout).
 - **Tests never touch the real machine**: the autouse `isolated_home` fixture points

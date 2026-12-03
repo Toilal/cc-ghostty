@@ -4,6 +4,8 @@ Claude Code deletes its own `<config>/sessions/<pid>.json` entry when it is kill
 so the plugin keeps an independent record that survives the process.
 """
 
+from __future__ import annotations
+
 import functools
 import json
 import os
@@ -82,7 +84,7 @@ class SessionRecord:
         tmp.replace(path)
 
     @classmethod
-    def load(cls, path: Path) -> "SessionRecord | None":
+    def load(cls, path: Path) -> SessionRecord | None:
         try:
             data = json.loads(path.read_text())
         except (OSError, ValueError):

@@ -7,6 +7,8 @@ macOS: the Ghostty app of the machine, driven through AppleScript (CI runners on
 Sessions are played by `fake_claude.py`, found first on PATH as `claude`.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import shutil
@@ -138,11 +140,7 @@ def color_share(screenshot: Path, color: str) -> float:
     image = Image.open(screenshot).convert("RGB")
     image.thumbnail((400, 400))
     pixels = list(image.get_flattened_data())
-    close = sum(
-        1
-        for p in pixels
-        if all(abs(a - b) <= 12 for a, b in zip(p, wanted, strict=True))
-    )
+    close = sum(1 for p in pixels if all(abs(a - b) <= 12 for a, b in zip(p, wanted)))
     return close / len(pixels)
 
 

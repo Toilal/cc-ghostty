@@ -120,8 +120,8 @@ uv tool install cc-ghostty    # or: pipx install cc-ghostty
 ```
 
 **Requirements:** a recent Claude Code (2.1.332+, for the mod that names sessions and
-hands work over), Python 3.11+ as `python3` (standard library only; on macOS, Apple's
-`python3` is too old: `brew install python`), and
+hands work over), Python 3.9+ as `python3` (standard library only; on macOS, the one that
+comes with the Xcode Command Line Tools is enough), and
 
 - **Linux:** Ghostty 1.4+ (GTK) and `gdbus`; for restoring tabs in their windows and
   order, the accessibility bus and PyGObject (`python3-gi`, `gir1.2-atspi-2.0`, already

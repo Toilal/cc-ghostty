@@ -1,5 +1,7 @@
 """Which repository a path belongs to, worktrees counted with their main repository."""
 
+from __future__ import annotations
+
 from pathlib import Path
 
 
