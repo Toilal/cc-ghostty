@@ -113,7 +113,9 @@ A mod (Claude Code function hooks, `hooks/register.ts`) adds:
 - a `hand_over` tool and a short system-prompt section, so Claude offers the hand-over
   when you ask for work in another repository;
 - a guard on `Edit`, `Write`, `NotebookEdit` and `Bash` (`cd`, `git -C`, `pushd`): when
-  one is about to touch another repository, it asks first.
+  one is about to touch another repository, it asks first. A repository in a
+  temporary directory (`/tmp`, `$TMPDIR`: a session's scratchpad, a clone made there
+  to read or try something) is left alone.
 
 Answer "Keep working here" and neither asks again for that repository in this session,
 until an hour goes by without the session touching it; another repository gets its own

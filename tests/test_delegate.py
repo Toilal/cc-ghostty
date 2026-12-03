@@ -94,6 +94,18 @@ def test_route_excludes_own_session(
     assert delegate.route(str(repo)).sessions == []
 
 
+def test_route_tells_a_repository_in_a_temporary_directory(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    scratchpad = isolated_home / "tmp" / "claude-1000" / "scratchpad"
+    clone = _make_repo(scratchpad / "pts")
+    project = _make_repo(isolated_home / "projects" / "api")
+    monkeypatch.setattr(repos, "temp_dirs", lambda: [(isolated_home / "tmp").resolve()])
+
+    assert delegate.route(str(clone / "data")).temporary
+    assert not delegate.route(str(project)).temporary
+
+
 def test_auto_name_after_the_repository_numbered_when_taken(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:

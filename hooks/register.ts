@@ -8,7 +8,8 @@ type TabSession = {
   ghostty_surface_id: string | null
 }
 
-type Route = { root: string | null; sessions: TabSession[] }
+/** `temporary`: the repository lies in a temporary directory (a scratchpad). */
+type Route = { root: string | null; sessions: TabSession[]; temporary: boolean }
 
 const TOOL_NAME = 'hand_over'
 const TOOL = 'mcp__ghostty__hand_over'
@@ -617,7 +618,8 @@ export const register: Register = (on, options) => {
     if (here && (path === here || path.startsWith(`${here}/`))) return next(e)
 
     const target = await route($, path)
-    if (!target.root || target.root === here) return next(e)
+    // A clone in a scratchpad is read or tried out, not a project to hand over.
+    if (!target.root || target.root === here || target.temporary) return next(e)
 
     const prompt = lastPrompt ?? `Continue this in ${target.root}.`
     const went = await handOverOnce($, { ...target, root: target.root }, prompt)
