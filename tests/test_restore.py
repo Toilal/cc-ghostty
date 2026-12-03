@@ -1,0 +1,265 @@
+import json
+import os
+import time
+from datetime import datetime
+
+from cc_ghostty import claude, procs, registry, restore, runs
+from cc_ghostty.cli import main
+from tests.conftest import write_account, write_transcript
+
+DEAD_PID = 2**22 + 1
+
+
+def _dead_record(session_id, cwd, config_dir=None, **kwargs):
+    record = registry.SessionRecord(
+        session_id=session_id,
+        cwd=cwd,
+        config_dir=config_dir,
+        claude_pid=DEAD_PID,
+        **kwargs,
+    )
+    record.save()
+    return record
+
+
+def test_from_registry_keeps_killed_sessions_only(isolated_home):
+    claude_dir = isolated_home / ".claude"
+    now = time.time()
+    write_transcript(claude_dir, "killed", "/repo", title="api", mtime=now)
+    _dead_record("killed", "/repo")
+    _dead_record("exited", "/repo", ended_at=now, end_reason="prompt_input_exit")
+
+    candidates = restore.from_registry(since=now - 60)
+
+    assert [(c.session_id, c.title) for c in candidates] == [("killed", "api")]
+
+
+def test_from_registry_skips_sessions_live_in_claude_registry(isolated_home):
+    import json
+    import os
+
+    sessions = isolated_home / ".claude" / "sessions"
+    sessions.mkdir(parents=True)
+    (sessions / f"{os.getpid()}.json").write_text(
+        json.dumps({"pid": os.getpid(), "sessionId": "s1"})
+    )
+    _dead_record("s1", "/repo", ended_at=time.time(), end_reason="other")
+
+    assert restore.from_registry(since=0) == []
+
+
+def test_from_transcripts_ignores_non_interactive_sessions(isolated_home):
+    claude_dir = isolated_home / ".claude"
+    write_transcript(claude_dir, "interactive", "/repo")
+    write_transcript(claude_dir, "probe", "/tmp/probe", entrypoint="sdk-cli")
+
+    candidates = restore.from_transcripts(since=0, config_dirs=[None])
+
+    assert [c.session_id for c in candidates] == ["interactive"]
+
+
+def test_last_batch_keeps_sessions_interrupted_together():
+    def candidate(session_id, at):
+        return restore.Candidate(
+            session_id=session_id, cwd="/", config_dir=None, interrupted_at=at
+        )
+
+    batch = restore.last_batch(
+        [candidate("early", 1000), candidate("a", 5000), candidate("b", 5030)],
+        window=120,
+    )
+
+    assert [c.session_id for c in batch] == ["a", "b"]
+
+
+def test_filter_account_matches_email_substring(isolated_home, tmp_path):
+    work_dir = tmp_path / "work"
+    write_account(isolated_home / ".claude.json", "me@gmail.com")
+    write_account(work_dir / ".claude.json", "me@company.com")
+    personal = restore.Candidate("p", "/", None, 0)
+    work = restore.Candidate("w", "/", str(work_dir), 0)
+
+    assert restore.filter_account([personal, work], "company.com") == [work]
+
+
+def test_resume_command_selects_account():
+    with_dir = restore.Candidate("abc", "/my repo", "/cfg/work", 0)
+    default = restore.Candidate("def", "/repo", None, 0)
+
+    assert restore.resume_command(with_dir) == (
+        "cd '/my repo' && export CLAUDE_CONFIG_DIR=/cfg/work && claude --resume abc"
+    )
+    assert "unset CLAUDE_CONFIG_DIR" in restore.resume_command(default)
+
+
+ALIVE = {"ghostty_pid": os.getpid(), "ghostty_start": procs.proc_start(os.getpid())}
+CRASHED = {"ghostty_pid": DEAD_PID, "ghostty_start": "1"}
+
+
+def _signalled(home, session_id, ended_ago, ghostty):
+    write_transcript(home / ".claude", session_id, "/repo", mtime=time.time())
+    return _dead_record(
+        session_id,
+        "/repo",
+        ended_at=time.time() - ended_ago,
+        end_reason=registry.SIGNALLED,
+        **ghostty,
+    )
+
+
+def test_a_tab_closed_in_a_running_ghostty_is_not_restored(isolated_home):
+    _signalled(isolated_home, "closed-tab", 60, ALIVE)
+    _signalled(isolated_home, "crashed", 60, CRASHED)
+
+    runs.settle_closed_tabs()
+
+    assert registry.get("closed-tab").end_reason == registry.TAB_CLOSED
+    assert [c.session_id for c in restore.from_registry(since=0)] == ["crashed"]
+    closed = restore.from_registry(since=0, closed=True)
+    assert [c.session_id for c in closed] == ["closed-tab"]
+
+
+def test_a_fresh_signalled_end_waits_out_a_shutdown(isolated_home):
+    _signalled(isolated_home, "just-ended", 1, ALIVE)
+
+    runs.settle_closed_tabs()
+
+    assert registry.get("just-ended").end_reason == registry.SIGNALLED
+
+
+def test_a_command_tab_closed_in_a_running_ghostty(isolated_home):
+    record = runs.create("command", isolated_home, "npm run dev", "dev")
+    record.ended_at, record.end_reason = time.time() - 60, runs.INTERRUPTED
+    record.ghostty_pid, record.ghostty_start = ALIVE.values()
+    record.save()
+
+    runs.settle_closed_tabs()
+
+    assert not runs.get(record.run_id).interrupted
+    assert restore.from_runs(since=0) == []
+    assert [c.run_id for c in restore.from_runs(since=0, closed=True)] == [
+        record.run_id
+    ]
+
+
+def test_terminal_of_finds_the_ghostty_ancestor(monkeypatch):
+    tree = {
+        30: procs.ProcInfo(parent=20, comm="claude", start="3"),
+        20: procs.ProcInfo(parent=10, comm="bash", start="2"),
+        10: procs.ProcInfo(parent=1, comm="ghostty", start="1"),
+    }
+    monkeypatch.setattr(procs, "info", tree.get)
+    monkeypatch.setattr(procs, "_parent_pid", lambda pid: tree[pid].parent)
+
+    assert procs.terminal_of(30) == (10, "1")
+    assert procs.terminal_of(10) is None
+
+
+def _write_conversation(path, entries):
+    path.write_text("\n".join(json.dumps(e) for e in entries) + "\n")
+
+
+def test_read_activity_keeps_the_last_prompt_and_reply(tmp_path):
+    path = tmp_path / "s.jsonl"
+    _write_conversation(
+        path,
+        [
+            {"type": "user", "timestamp": "2026-12-02T16:00:00Z",
+             "message": {"content": "fix the login"}},
+            {"type": "assistant", "timestamp": "2026-12-02T16:01:00Z",
+             "message": {"content": [{"type": "text", "text": "Fixed."}]}},
+            {"type": "user", "timestamp": "2026-12-02T16:02:00Z",
+             "message": {"content": "<command-name>/clear</command-name>"}},
+            {"type": "user", "isMeta": True, "timestamp": "2026-12-02T16:03:00Z",
+             "message": {"content": "a reminder"}},
+            {"type": "assistant", "isSidechain": True,
+             "timestamp": "2026-12-02T17:00:00Z",
+             "message": {"content": [{"type": "text", "text": "subagent"}]}},
+        ],
+    )  # fmt: skip
+
+    activity = claude.read_activity(path)
+
+    assert activity.last_prompt == "fix the login"
+    assert activity.last_reply == "Fixed."
+    assert (
+        activity.last_active
+        == datetime.fromisoformat("2026-12-02T16:03:00Z").timestamp()
+    )
+
+
+def test_summary_of_a_command_tab_is_its_interruption(isolated_home):
+    candidate = restore.Candidate("run:abc", "/repo", None, interrupted_at=1000.0)
+
+    assert restore.summary(candidate) == restore.Summary(1000.0)
+
+
+def test_long_idle_looks_at_the_latest_session():
+    now = 10_000.0
+    recent = restore.Summary(now - 600)
+    old = restore.Summary(now - 7200)
+
+    assert restore.long_idle([old], now)
+    assert not restore.long_idle([old, recent], now)
+    assert not restore.long_idle([], now)
+
+
+def _interrupted_conversation(isolated_home, idle_seconds):
+    stamp = datetime.fromtimestamp(time.time() - idle_seconds).astimezone()
+    path = write_transcript(isolated_home / ".claude", "s1", "/repo")
+    _write_conversation(
+        path,
+        [{"type": "user", "cwd": "/repo", "timestamp": stamp.isoformat(),
+          "message": {"content": "ship the release"}}],
+    )  # fmt: skip
+    _dead_record("s1", "/repo", ended_at=time.time() - 60, end_reason="other")
+
+
+def test_list_summarizes_sessions_idle_for_long(isolated_home, capsys):
+    _interrupted_conversation(isolated_home, idle_seconds=5 * 3600)
+
+    main(["list"])
+
+    assert "asked: ship the release" in capsys.readouterr().out
+
+
+def test_list_skips_the_summary_after_a_crash(isolated_home, capsys):
+    _interrupted_conversation(isolated_home, idle_seconds=120)
+
+    main(["list"])
+    assert "asked:" not in capsys.readouterr().out
+    main(["list", "--summary"])
+    assert "asked: ship the release" in capsys.readouterr().out
+
+
+def test_list_no_summary_wins(isolated_home, capsys):
+    _interrupted_conversation(isolated_home, idle_seconds=5 * 3600)
+
+    main(["list", "--no-summary", "--json"])
+
+    assert "summary" not in json.loads(capsys.readouterr().out)[0]
+
+
+def test_settle_waits_then_records_the_closed_tabs(isolated_home, monkeypatch):
+    _signalled(isolated_home, "closed-tab", 60, ALIVE)
+    waited = []
+    monkeypatch.setattr("time.sleep", waited.append)
+
+    main(["settle"])
+
+    assert waited
+    assert waited[0] > registry.SETTLE_DELAY_SECONDS
+    assert registry.get("closed-tab").end_reason == registry.TAB_CLOSED
+
+
+def test_a_signalled_session_end_settles_later(isolated_home, monkeypatch):
+    import io
+
+    _dead_record("s1", "/repo")
+    settled = []
+    monkeypatch.setattr(runs, "settle_later", lambda: settled.append(True))
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"session_id": "s1"})))
+
+    main(["hook", "session-end"])
+
+    assert settled == [True]

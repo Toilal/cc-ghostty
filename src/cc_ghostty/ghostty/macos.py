@@ -1,0 +1,277 @@
+"""Ghostty on macOS: its AppleScript dictionary (Ghostty 1.3+).
+
+Scripts take their values as `osascript` arguments (`on run argv`), never spliced
+into the script text. macOS asks once (Automation permission) before a process may
+control Ghostty; `macos-applescript = false` in Ghostty's config turns it off.
+"""
+
+import os
+import shlex
+import shutil
+import subprocess
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+from cc_ghostty import procs, sessions
+from cc_ghostty.ghostty import Beside, SplitDirection, Target
+from cc_ghostty.sessions import Session
+
+APP_PATHS = (
+    Path("/Applications/Ghostty.app"),
+    Path.home() / "Applications/Ghostty.app",
+)
+TIMEOUT_SECONDS = 30
+
+OPEN_TABS = """
+on run argv
+    tell application "Ghostty"
+        set targetWindow to missing value
+        if (item 1 of argv) is "current-window" and (count of windows) > 0 then
+            set targetWindow to front window
+        end if
+        repeat with i from 2 to count of argv
+            set cfg to new surface configuration
+            set command of cfg to item i of argv
+            if targetWindow is missing value then
+                set targetWindow to new window with configuration cfg
+            else
+                new tab in targetWindow with configuration cfg
+            end if
+        end repeat
+        activate
+    end tell
+end run
+"""
+
+SPLIT = """
+on run argv
+    tell application "Ghostty"
+        set cfg to new surface configuration
+        set command of cfg to item 2 of argv
+        set previous to focused terminal of selected tab of front window
+        set current to previous
+        repeat with term in terminals
+            if (id of term as text) is (item 3 of argv) then
+                set current to contents of term
+            end if
+        end repeat
+        set wanted to item 1 of argv
+        if wanted is "right" then
+            split current direction right with configuration cfg
+        else if wanted is "left" then
+            split current direction left with configuration cfg
+        else if wanted is "down" then
+            split current direction down with configuration cfg
+        else
+            split current direction up with configuration cfg
+        end if
+        if (id of previous as text) is not (id of current as text) then focus previous
+    end tell
+end run
+"""
+
+ON_TERMINAL_ACTION = """
+on run argv
+    tell application "Ghostty"
+        repeat with term in terminals
+            if (id of term as text) is (item 1 of argv) then
+                perform action (item 2 of argv) on term
+                return "ok"
+            end if
+        end repeat
+    end tell
+    return ""
+end run
+"""
+
+LIST_TERMINALS = """
+on run argv
+    set sep to character id 9
+    set out to ""
+    tell application "Ghostty"
+        repeat with w in windows
+            repeat with t in tabs of w
+                repeat with term in terminals of t
+                    set out to out & (id of term as text) & sep & (name of term) ¬
+                        & sep & (working directory of term) & linefeed
+                end repeat
+            end repeat
+        end repeat
+    end tell
+    return out
+end run
+"""
+
+LAYOUT = """
+on run argv
+    set sep to character id 9
+    set out to ""
+    tell application "Ghostty"
+        set w to 0
+        repeat with win in windows
+            set w to w + 1
+            repeat with t in tabs of win
+                repeat with term in terminals of t
+                    set out to out & w & sep & (name of term) & linefeed
+                end repeat
+            end repeat
+        end repeat
+    end tell
+    return out
+end run
+"""
+
+# `focus` alone selects the terminal but leaves its window behind the front one.
+ON_TERMINAL = """
+on run argv
+    tell application "Ghostty"
+        if (item 1 of argv) is "focus" then
+            repeat with w in windows
+                repeat with t in tabs of w
+                    repeat with term in terminals of t
+                        if (id of term as text) is (item 2 of argv) then
+                            activate window w
+                            select tab t
+                            focus term
+                            activate
+                            return "ok"
+                        end if
+                    end repeat
+                end repeat
+            end repeat
+        else
+            repeat with term in terminals
+                if (id of term as text) is (item 2 of argv) then
+                    close term
+                    return "ok"
+                end if
+            end repeat
+        end if
+    end tell
+    return ""
+end run
+"""
+
+
+@dataclass(frozen=True)
+class Terminal:
+    id: str
+    name: str
+    working_directory: str
+
+    @property
+    def title(self) -> str:
+        return _bare(self.name)
+
+
+def _bare(name: str) -> str:
+    """A name without the glyph in front: Claude Code's status (✳, ◐…) or a command
+    tab's ▶."""
+    return name.lstrip().lstrip(_GLYPHS).strip()
+
+
+_GLYPHS = "✳◐◓◑◒·✻✽✶✢*⠂⠐▶ "
+
+
+def osascript(script: str, *args: str) -> str:
+    done = subprocess.run(
+        ["osascript", "-", *args],
+        input=script,
+        capture_output=True,
+        text=True,
+        timeout=TIMEOUT_SECONDS,
+        check=True,
+    )
+    return done.stdout.strip()
+
+
+def parse_terminals(listing: str) -> list[Terminal]:
+    terminals = []
+    for line in listing.splitlines():
+        parts = line.split("\t")
+        if len(parts) == 3:
+            terminals.append(Terminal(*parts))
+    return terminals
+
+
+def _same_dir(a: str, b: str) -> bool:
+    return bool(a) and bool(b) and os.path.realpath(a) == os.path.realpath(b)
+
+
+def find_terminal(terminals: Sequence[Terminal], session: Session) -> Terminal | None:
+    """The terminal showing `session`: by its name in the title, else the only
+    terminal in its directory."""
+    if session.name:
+        named = [t for t in terminals if t.title == _bare(session.name)]
+        if len(named) == 1:
+            return named[0]
+    in_dir = [t for t in terminals if _same_dir(t.working_directory, session.cwd)]
+    return in_dir[0] if len(in_dir) == 1 else None
+
+
+def _shell_command(command: str) -> str:
+    return shlex.join([os.environ.get("SHELL") or "/bin/zsh", "-lc", command])
+
+
+class MacOSBackend:
+    name = "Ghostty (macOS, AppleScript)"
+
+    def available(self) -> bool:
+        return shutil.which("osascript") is not None and any(
+            p.exists() for p in APP_PATHS
+        )
+
+    def open_tabs(self, commands: Sequence[str], target: Target) -> None:
+        osascript(OPEN_TABS, target, *(_shell_command(c) for c in commands))
+
+    def split(
+        self, command: str, direction: SplitDirection, beside: Beside | None = None
+    ) -> None:
+        """Splits `beside`, else the caller's terminal, else the focused one, and
+        gives the focus back to the terminal that had it."""
+        caller = self._titled(beside.title) if beside else self._caller_terminal()
+        osascript(
+            SPLIT, direction, _shell_command(command), caller.id if caller else ""
+        )
+
+    def equalize_splits(self, beside: Beside) -> bool:
+        terminal = self._titled(beside.title)
+        if terminal is None:
+            return False
+        return osascript(ON_TERMINAL_ACTION, terminal.id, "equalize_splits") == "ok"
+
+    def _titled(self, title: str) -> Terminal | None:
+        found = [t for t in self.terminals() if t.title == title]
+        return found[0] if len(found) == 1 else None
+
+    def _caller_terminal(self) -> Terminal | None:
+        claude_pid = procs.find_claude_pid()
+        caller = next((s for s in sessions.live() if s.pid == claude_pid), None)
+        return find_terminal(self.terminals(), caller) if caller else None
+
+    def terminals(self) -> list[Terminal]:
+        return parse_terminals(osascript(LIST_TERMINALS))
+
+    def _on_terminal(self, action: str, session: Session) -> bool:
+        terminal = find_terminal(self.terminals(), session)
+        if terminal is None:
+            return False
+        return osascript(ON_TERMINAL, action, terminal.id) == "ok"
+
+    def focus_caller(self) -> bool:
+        caller = self._caller_terminal()
+        return caller is not None and osascript(ON_TERMINAL, "focus", caller.id) == "ok"
+
+    def focus(self, session: Session) -> bool:
+        return self._on_terminal("focus", session)
+
+    def layout(self) -> list[list[str]]:
+        windows: dict[str, list[str]] = {}
+        for line in osascript(LAYOUT).splitlines():
+            window, _, name = line.partition("\t")
+            windows.setdefault(window, []).append(name)
+        return list(windows.values())
+
+    def close(self, session: Session) -> bool:
+        return self._on_terminal("close", session)

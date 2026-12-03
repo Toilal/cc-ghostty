@@ -1,0 +1,239 @@
+"""Sessions recorded by the plugin's SessionStart / SessionEnd hooks.
+
+Claude Code deletes its own `<config>/sessions/<pid>.json` entry when it is killed,
+so the plugin keeps an independent record that survives the process.
+"""
+
+import functools
+import json
+import os
+import sys
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+from cc_ghostty import procs
+
+# SessionEnd reasons meaning the user chose to leave, plus `cc-ghostty close` and a tab
+# or window closed in Ghostty. "other" covers signals (SIGHUP, SIGTERM): restorable
+# until Ghostty turns out to have outlived it (`settle_closed_tabs`).
+SIGNALLED = "other"
+CLOSED = "closed"
+TAB_CLOSED = "tab-closed"
+CLOSED_END_REASONS = frozenset({CLOSED, TAB_CLOSED})
+DELIBERATE_END_REASONS = frozenset(
+    {"clear", "logout", "prompt_input_exit", *CLOSED_END_REASONS}
+)
+# Ghostty must outlive a signalled end by this much for it to count as a closed tab: a
+# shutdown signals Claude and Ghostty at about the same time.
+SETTLE_DELAY_SECONDS = 10.0
+# Claude Code passes the plugin's `userConfig` values to hooks only, as
+# CLAUDE_PLUGIN_OPTION_<KEY>: the hooks record them for the session's other processes.
+PLUGIN_OPTION_PREFIX = "CLAUDE_PLUGIN_OPTION_"
+
+
+def state_dir() -> Path:
+    if base := os.environ.get("XDG_STATE_HOME"):
+        return Path(base) / "cc-ghostty"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "cc-ghostty"
+    return Path.home() / ".local" / "state" / "cc-ghostty"
+
+
+def sessions_dir() -> Path:
+    return state_dir() / "sessions"
+
+
+@dataclass
+class SessionRecord:
+    session_id: str
+    cwd: str
+    transcript_path: str | None = None
+    config_dir: str | None = None
+    claude_pid: int | None = None
+    proc_start: str | None = None
+    ghostty_surface_id: str | None = None
+    terminal: str | None = None
+    ghostty_pid: int | None = None
+    ghostty_start: str | None = None
+    started_at: float = field(default_factory=time.time)
+    ended_at: float | None = None
+    end_reason: str | None = None
+    plugin_options: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def running(self) -> bool:
+        return (
+            self.ended_at is None
+            and self.claude_pid is not None
+            and procs.is_alive(self.claude_pid, self.proc_start)
+        )
+
+    @property
+    def deliberately_ended(self) -> bool:
+        return self.end_reason in DELIBERATE_END_REASONS
+
+    def save(self) -> None:
+        path = sessions_dir() / f"{self.session_id}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(asdict(self), indent=2))
+        tmp.replace(path)
+
+    @classmethod
+    def load(cls, path: Path) -> "SessionRecord | None":
+        try:
+            data = json.loads(path.read_text())
+        except (OSError, ValueError):
+            return None
+        known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+        try:
+            return cls(**known)
+        except TypeError:
+            return None
+
+
+def get(session_id: str) -> SessionRecord | None:
+    return SessionRecord.load(sessions_dir() / f"{session_id}.json")
+
+
+def all_records() -> list[SessionRecord]:
+    directory = sessions_dir()
+    if not directory.is_dir():
+        return []
+    records = (SessionRecord.load(p) for p in directory.glob("*.json"))
+    return [r for r in records if r is not None]
+
+
+def is_interactive_session() -> bool:
+    return not os.environ.get("CLAUDE_CODE_ENTRYPOINT", "cli").startswith("sdk")
+
+
+def plugin_options() -> dict[str, str]:
+    """The plugin's options as this hook process received them, by lowercase key."""
+    return {
+        name.removeprefix(PLUGIN_OPTION_PREFIX).lower(): value
+        for name, value in os.environ.items()
+        if name.startswith(PLUGIN_OPTION_PREFIX)
+    }
+
+
+def own_record() -> SessionRecord | None:
+    """The record of the Claude session this process runs under, if any."""
+    claude_pid = procs.find_claude_pid()
+    if claude_pid is None:
+        return None
+    mine = [r for r in all_records() if r.claude_pid == claude_pid and r.running]
+    return max(mine, key=lambda r: r.started_at, default=None)
+
+
+def record_start(hook_input: dict[str, Any]) -> SessionRecord | None:
+    if not is_interactive_session():
+        return None
+    claude_pid = procs.find_claude_pid()
+    ghostty = procs.terminal_of(claude_pid or os.getpid())
+    record = SessionRecord(
+        session_id=hook_input["session_id"],
+        cwd=hook_input.get("cwd") or os.getcwd(),
+        transcript_path=hook_input.get("transcript_path"),
+        config_dir=os.environ.get("CLAUDE_CONFIG_DIR") or None,
+        claude_pid=claude_pid,
+        proc_start=procs.proc_start(claude_pid) if claude_pid else None,
+        ghostty_surface_id=os.environ.get("GHOSTTY_SURFACE_ID"),
+        terminal=os.environ.get("TERM_PROGRAM"),
+        ghostty_pid=ghostty[0] if ghostty else None,
+        ghostty_start=ghostty[1] if ghostty else None,
+        plugin_options=plugin_options(),
+    )
+    record.save()
+    return record
+
+
+def record_turn(hook_input: dict[str, Any]) -> None:
+    """Keep up with options changed during the session (`/plugin configure`), and
+    record a session the plugin was loaded into after it started (no start hook)."""
+    session_id = hook_input.get("session_id")
+    if not session_id:
+        return
+    record = get(session_id)
+    if record is None:
+        record_start(hook_input)
+        return
+    options = plugin_options()
+    if record.plugin_options != options:
+        record.plugin_options = options
+        record.save()
+
+
+def record_end(hook_input: dict[str, Any]) -> SessionRecord | None:
+    record = get(hook_input["session_id"])
+    if record is None:
+        return None
+    if record.end_reason == CLOSED:
+        return record
+    record.ended_at = time.time()
+    record.end_reason = hook_input.get("reason") or SIGNALLED
+    record.save()
+    return record
+
+
+@functools.cache
+def _ghostty_alive(pid: int, start: str) -> bool:
+    """Cached: the records of one crash share a Ghostty, and `ps` is slow on macOS."""
+    return procs.is_alive(pid, start)
+
+
+def outlived_by_ghostty(
+    ended_at: float | None,
+    ghostty_pid: int | None,
+    ghostty_start: str | None,
+    min_age: float,
+) -> bool:
+    """Whether the Ghostty a tab ran in still runs, `min_age` after the tab ended by a
+    signal: the user closed the tab or its window, Ghostty did not crash."""
+    return (
+        ended_at is not None
+        and time.time() - ended_at >= min_age
+        and ghostty_pid is not None
+        and ghostty_start is not None
+        and _ghostty_alive(ghostty_pid, ghostty_start)
+    )
+
+
+def settle_closed_tabs(min_age: float = SETTLE_DELAY_SECONDS) -> None:
+    """Record as closed the sessions whose tab was closed in a running Ghostty."""
+    for record in all_records():
+        if record.end_reason == SIGNALLED and outlived_by_ghostty(
+            record.ended_at, record.ghostty_pid, record.ghostty_start, min_age
+        ):
+            record.end_reason = TAB_CLOSED
+            record.save()
+
+
+def mark_closed(
+    session_id: str, cwd: str, config_dir: str | None, claude_pid: int | None
+) -> SessionRecord:
+    """Record a session as deliberately closed, before its process is signalled."""
+    record = get(session_id) or SessionRecord(
+        session_id=session_id,
+        cwd=cwd,
+        config_dir=config_dir,
+        claude_pid=claude_pid,
+        proc_start=procs.proc_start(claude_pid) if claude_pid else None,
+    )
+    record.ended_at = time.time()
+    record.end_reason = CLOSED
+    record.save()
+    return record
+
+
+def prune(max_age_seconds: float) -> int:
+    cutoff = time.time() - max_age_seconds
+    removed = 0
+    for record in all_records():
+        last_seen = record.ended_at or record.started_at
+        if last_seen < cutoff and not record.running:
+            (sessions_dir() / f"{record.session_id}.json").unlink(missing_ok=True)
+            removed += 1
+    return removed

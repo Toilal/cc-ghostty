@@ -1,0 +1,141 @@
+import io
+import json
+import time
+from pathlib import Path
+
+import pytest
+
+from cc_ghostty import layout, registry, restore, runs
+from cc_ghostty.cli import main
+from cc_ghostty.sessions import Session
+
+
+def _session(session_id: str, name: str | None) -> Session:
+    return Session(session_id, 1, "/repo", name, None, None, "/repo", None)
+
+
+class LayoutBackend:
+    name = "fake"
+
+    def __init__(self, titles: list[list[str]]) -> None:
+        self.titles = titles
+        self.opened: list[tuple[list[str], str]] = []
+
+    def available(self) -> bool:
+        return True
+
+    def layout(self) -> list[list[str]]:
+        return self.titles
+
+    def open_tabs(self, commands: list[str], target: str) -> None:
+        self.opened.append((list(commands), target))
+
+
+def test_title_key_drops_claude_glyphs() -> None:
+    assert layout.title_key("✳ api2") == "api2"
+    assert layout.title_key("◐ api") == "api"
+    assert layout.title_key("~/src") == "~/src"
+
+
+def test_match_by_name_and_drop_unknown_or_ambiguous() -> None:
+    live = [_session("a", "api"), _session("b", "web"), _session("c", "web")]
+
+    windows = layout.match([["✳ api", "~", "✳ web"], ["vim"]], live)
+
+    assert windows == [["a"]]
+
+
+def test_take_saves_only_changes(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    live = [_session("a", "api"), _session("b", "web")]
+    monkeypatch.setattr(layout.sessions, "live", lambda: live)
+    backend = LayoutBackend([["✳ web", "✳ api"]])
+
+    first = layout.take(backend)  # type: ignore[arg-type]
+    layout.take(backend)  # type: ignore[arg-type]
+
+    assert first is not None
+    assert first.windows == [["b", "a"]]
+    assert len(layout.snapshots()) == 1
+
+
+def _save(windows: list[list[str]], taken_at: float) -> None:
+    directory = layout.snapshots_dir()
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"{int(taken_at * 1e9)}.json").write_text(
+        json.dumps({"taken_at": taken_at, "windows": windows})
+    )
+
+
+def test_arrange_follows_the_snapshot_holding_most_sessions(
+    isolated_home: Path,
+) -> None:
+    now = time.time()
+    _save([["b", "a"], ["x", "c"]], now - 60)
+    _save([["z"]], now)
+
+    groups = layout.arrange(["a", "b", "c", "new"], lambda s: s)
+
+    assert groups == [["b", "a"], ["c", "new"]]
+
+
+def test_arrange_without_snapshot_keeps_one_window(isolated_home: Path) -> None:
+    assert layout.arrange(["a", "b"], lambda s: s) == [["a", "b"]]
+
+
+def test_restore_reopens_each_window_in_order(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    now = time.time()
+    for n, session_id in enumerate(["s1", "s2", "s3"]):
+        repo = isolated_home / session_id
+        repo.mkdir()
+        registry.SessionRecord(
+            session_id=session_id,
+            cwd=str(repo),
+            started_at=now - 60,
+            ended_at=now - 10 + n,
+            end_reason="other",
+        ).save()
+    _save([["s3", "s1"], ["s2"]], now - 30)
+    backend = LayoutBackend([])
+    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
+    monkeypatch.setattr(restore.claude, "executable", lambda: "claude")
+
+    assert main(["restore"]) == 0
+
+    def session_of(command: str) -> str | None:
+        found = [r for r in runs.all_records() if r.run_id in command]
+        return found[0].session_id if len(found) == 1 else None
+
+    assert [
+        ([session_of(c) for c in cmds], target) for cmds, target in backend.opened
+    ] == [(["s3", "s1"], "new-window"), (["s2"], "new-window")]
+    assert all("--resume" in r.command for r in runs.all_records())
+
+
+def test_stop_hook_snapshots_in_the_background(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[float] = []
+    monkeypatch.setattr(layout, "snapshot_soon", lambda *a: calls.append(1) or True)
+    monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
+
+    assert main(["hook", "stop"]) == 0
+
+    assert calls == [1]
+
+
+def test_snapshot_soon_is_rate_limited(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    spawned: list[list[str]] = []
+    monkeypatch.setattr(
+        layout.subprocess, "Popen", lambda argv, **kw: spawned.append(argv)
+    )
+
+    assert layout.snapshot_soon()
+    assert not layout.snapshot_soon()
+    assert len(spawned) == 1
+    assert spawned[0][-1].endswith("main(['snapshot']))")

@@ -1,0 +1,68 @@
+"""Hand a task over to another Claude session, in a new or an existing Ghostty tab."""
+
+import os
+import shlex
+from collections.abc import Iterable
+from dataclasses import dataclass
+from itertools import count
+from pathlib import Path
+
+from cc_ghostty import claude, procs, registry, repos, sessions
+
+
+@dataclass
+class Route:
+    root: str | None
+    sessions: list[sessions.Session]
+
+
+def route(path: str) -> Route:
+    """The repository holding `path` and the other sessions running in it."""
+    root = repos.repo_root(path)
+    if root is None:
+        return Route(root=None, sessions=[])
+    own_pid = procs.find_claude_pid()
+    found = [s for s in sessions.live() if s.repo == str(root) and s.pid != own_pid]
+    return Route(root=str(root), sessions=found)
+
+
+def unique_session_name(base: str, taken: Iterable[str | None]) -> str:
+    """`base`, or `base2`, `base3`… when a running session already has that name."""
+    names = set(taken)
+    if base not in names:
+        return base
+    return next(f"{base}{n}" for n in count(2) if f"{base}{n}" not in names)
+
+
+def session_name_for(directory: Path) -> str:
+    root = repos.repo_root(directory) or directory
+    return unique_session_name(root.name, (s.name for s in sessions.live()))
+
+
+def claude_command(name: str | None = None, prompt: str | None = None) -> str:
+    """The shell command starting a new Claude session (run in its directory).
+
+    The new tab gets Ghostty's environment, not this one: `claude` picks its account
+    as it would in a fresh shell (claude-switch's wrapper: from the directory), unless
+    `keeps_account()` pins it to this process's account.
+    """
+    args = [claude.executable()]
+    if name:
+        args += ["--name", name]
+    if prompt:
+        args.append(prompt)
+    command = shlex.join(args)
+    if keeps_account():
+        account = claude.account_env(os.environ.get("CLAUDE_CONFIG_DIR"))
+        return f"{account} && {command}"
+    return command
+
+
+def keeps_account() -> bool:
+    """Whether new sessions start on this process's account: CC_GHOSTTY_SAME_ACCOUNT
+    (1 or 0) when set, else the plugin's `same_account` option for this session."""
+    if (forced := os.environ.get("CC_GHOSTTY_SAME_ACCOUNT")) is not None:
+        return forced == "1"
+    record = registry.own_record()
+    option = record.plugin_options.get("same_account") if record else None
+    return option in ("true", "1")

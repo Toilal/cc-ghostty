@@ -1,0 +1,70 @@
+"""Interrupted (or closed) sessions and tabs picked by the options `list` and
+`restore` share."""
+
+import argparse
+import time
+from datetime import datetime
+
+from cc_ghostty import restore, runs
+
+
+def candidates(args: argparse.Namespace) -> list[restore.Candidate]:
+    since = restore.default_since(args.since)
+    # No shutdown race left to wait out: Ghostty outlived whatever ended before now.
+    runs.settle_closed_tabs(min_age=0)
+    if args.closed:
+        found = restore.merge(
+            restore.from_runs(since, closed=True),
+            restore.from_registry(since, closed=True),
+        )
+    elif args.scan:
+        found = restore.merge(
+            restore.from_runs(since),
+            restore.from_transcripts(since, restore.scan_config_dirs(args.config_dir)),
+        )
+    else:
+        found = restore.merge(restore.from_runs(since), restore.from_registry(since))
+    found = restore.filter_account(found, args.account)
+    if not args.all:
+        found = restore.last_batch(found)
+    return sorted(found, key=lambda c: c.interrupted_at)
+
+
+def summaries(
+    args: argparse.Namespace, candidates: list[restore.Candidate]
+) -> dict[str, restore.Summary] | None:
+    """Per session id, as `--summary` asks, else when they stopped long ago."""
+    if args.summary is False or not candidates:
+        return None
+    found = {c.session_id: restore.summary(c) for c in candidates}
+    return found if args.summary or restore.long_idle(found.values()) else None
+
+
+def format_time(timestamp: float) -> str:
+    moment = datetime.fromtimestamp(timestamp)
+    fmt = "%H:%M" if moment.date() == datetime.now().date() else "%Y-%m-%d %H:%M"
+    return moment.strftime(fmt)
+
+
+def _ago(timestamp: float) -> str:
+    minutes = max(0, int(time.time() - timestamp) // 60)
+    if minutes < 60:
+        return f"{minutes} min ago"
+    hours = minutes // 60
+    return f"{hours} h ago" if hours < 48 else f"{hours // 24} days ago"
+
+
+def _excerpt(text: str, limit: int = 240) -> str:
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
+
+
+def summary_lines(summary: restore.Summary) -> list[str]:
+    lines = [
+        f"last active: {format_time(summary.last_active)} ({_ago(summary.last_active)})"
+    ]
+    if summary.last_prompt:
+        lines.append(f"asked: {_excerpt(summary.last_prompt)}")
+    if summary.last_reply:
+        lines.append(f"replied: {_excerpt(summary.last_reply)}")
+    return lines

@@ -1,0 +1,101 @@
+# Development
+
+```sh
+uv sync
+uv run pre-commit install
+uv run pytest
+```
+
+Pre-commit runs ruff (lint and format), mypy (strict) and commitizen (Conventional
+Commits). `claude plugin validate .` checks the manifest, the hooks and the mod the way
+Claude Code reads them. See [`CLAUDE.md`](../CLAUDE.md) for the code layout and its
+constraints.
+
+## Integration tests
+
+`tests/integration/` drives a real Ghostty: it opens tabs, restores sessions, focuses
+and closes them, splits panes (macOS), and checks the result on screen. Claude is
+played by `fake_claude.py`, which registers like Claude Code and paints its terminal
+in a color the test picks: screenshots then show which session is where.
+
+They run in CI against the latest Ghostty release (workflow `integration`, on every
+push, pull request and nightly):
+
+- **Linux**: the latest release built from its source tarball for a baseline CPU
+  (cached per version; the snap cannot run on GitHub's runners and the AppImage's
+  own Mesa cannot draw on Xvfb), drawn by Xvfb with Mesa's software OpenGL; AT-SPI
+  reads the windows' tabs.
+- **macOS**: the `ghostty` Homebrew cask, driven through AppleScript; the job writes
+  Apple Events grants to the runner's TCC databases, since nobody can answer macOS's
+  Automation prompt there.
+
+Screenshots and Ghostty's log are uploaded as artifacts of each run. Locally (Linux),
+with Ghostty, Xvfb and `python3-gi` installed:
+
+```sh
+CC_GHOSTTY_INTEGRATION=1 dbus-run-session -- uv run pytest tests/integration
+```
+
+`dbus-run-session` gives the tests a private session bus, so they never reach the
+Ghostty of your desktop (the fixture refuses to run if a Ghostty already owns the bus).
+On macOS they only run in CI: they drive the machine's Ghostty.
+
+## Running your working copy as the plugin
+
+Link the clone into the `skills/` folder of your Claude config dir (`~/.claude`, or
+`$CLAUDE_CONFIG_DIR` if you set it):
+
+```sh
+ln -s "$PWD" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cc-ghostty"
+claude plugin list    # shows ghostty@skills-dir, Status: ✔ loaded
+```
+
+Claude Code loads a plugin found there straight from the folder, with no copy into its
+plugin cache, as `ghostty@skills-dir`, hooks and mod included:
+
+- Python changes apply at the next call: hooks and the mod run `bin/cc-ghostty` from
+  the clone;
+- the mod (`hooks/register.ts`) reloads when you save it;
+- `hooks/hooks.json`, `skills/` and `plugin.json` changes apply to new sessions (or
+  after `/reload-plugins`).
+
+Uninstall a `/plugin install`ed copy first so the two don't both run. To remove the
+dev install, delete the link: `rm "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cc-ghostty"`.
+
+## Branches and releases
+
+`develop` is the default branch: work lands there, and contributions target it. `main`
+only receives releases, through a pull request from `develop` opened and merged by the
+maintainer:
+
+```sh
+gh pr create --base main --head develop --title "release" --body ""
+gh pr merge --merge    # merge commit only: main and develop keep the same history
+```
+
+`main` is protected by a ruleset: pull request required (merge commit only), no force
+push or deletion, and these checks required: `main-guard` (the pull request comes from
+the owner, from this repository's `develop`), `lint`, `commitizen` and the tests. Its
+only bypass is the release deploy key.
+
+The merge pushes `main`, which runs the CI, then its `release` job, with
+[python-semantic-release](https://python-semantic-release.readthedocs.io):
+
+1. computes the next version from the Conventional Commits since the last tag (`fix` →
+   patch, `feat` → minor, `!` or `BREAKING CHANGE` → major; still `0.x` for now), and
+   stops there when nothing is releasable;
+2. writes it to `pyproject.toml`, `src/cc_ghostty/__init__.py` and
+   `.claude-plugin/plugin.json`, updates `CHANGELOG.md` and `uv.lock`, commits
+   `chore(release): release vX.Y.Z` and tags `vX.Y.Z`, pushed over SSH with the
+   `RELEASE_DEPLOY_KEY` deploy key (secret of the `pypi` environment, limited to
+   `main`);
+3. publishes the package to [PyPI](https://pypi.org/project/cc-ghostty/) (Trusted
+   Publishing) and creates the GitHub release;
+4. merges `main` back into `develop`.
+
+The marketplace (`.claude-plugin/marketplace.json`, read from `develop`, the default
+branch) installs the plugin from `main`: users get releases, never `develop`. The
+plugin's version matters to Claude Code too: it caches an installed plugin by the
+`version` of `plugin.json`, so users only get a change once a release bumps it. They
+then update with `/plugin marketplace update cc-ghostty` and
+`/plugin update ghostty@cc-ghostty` (or turn on the marketplace's auto-update).

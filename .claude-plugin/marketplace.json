@@ -1,0 +1,21 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "cc-ghostty",
+  "description": "Claude Code integration for the Ghostty terminal.",
+  "owner": {
+    "name": "Toilal",
+    "url": "https://github.com/Toilal"
+  },
+  "plugins": [
+    {
+      "name": "ghostty",
+      "description": "Your Claude Code sessions, at home in Ghostty: bring them back after a crash, the next morning or on Monday, in their tabs and windows; one session per repository; tabs, panes and dev servers from one prompt.",
+      "source": {
+        "source": "github",
+        "repo": "Toilal/cc-ghostty",
+        "ref": "main"
+      },
+      "category": "productivity"
+    }
+  ]
+}

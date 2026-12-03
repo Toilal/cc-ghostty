@@ -1,0 +1,53 @@
+import argparse
+import json
+from dataclasses import asdict
+from pathlib import Path
+
+from cc_ghostty import procs, repos, runs, sessions
+from cc_ghostty.commands._pick import as_session
+
+
+def _where(session: sessions.Session) -> str:
+    if session.repo is None:
+        return session.cwd
+    name = Path(session.repo).name
+    cwd = Path(session.cwd).resolve() if session.cwd else Path(session.repo)
+    sub = cwd.relative_to(session.repo) if cwd.is_relative_to(session.repo) else cwd
+    return name if sub == Path() else f"{name}/{sub}"
+
+
+def run(args: argparse.Namespace) -> int:
+    found = [(s, "claude") for s in sessions.live()]
+    if not args.account:
+        found += [(as_session(r), "command") for r in runs.live("command")]
+    if args.repo:
+        root = repos.repo_root(args.repo)
+        found = [(s, k) for s, k in found if root and s.repo == str(root)]
+    if args.account:
+        found = [(s, k) for s, k in found if s.account and args.account in s.account]
+    if args.json:
+        print(json.dumps([{**asdict(s), "kind": k} for s, k in found], indent=2))
+        return 0
+    if not found:
+        print("No running Claude session or cc-ghostty tab.")
+        return 0
+
+    own_pid = procs.find_claude_pid()
+    rows = [
+        (
+            "*" if s.pid == own_pid else " ",
+            s.name or "-",
+            s.account or ("-" if kind == "command" else "?"),
+            "yes" if s.in_ghostty else "-",
+            str(s.pid),
+            "command" if kind == "command" else s.session_id[:8],
+            _where(s),
+        )
+        for s, kind in found
+    ]
+    header = (" ", "NAME", "ACCOUNT", "GHOSTTY", "PID", "SESSION", "WHERE")
+    widths = [max(len(r[i]) for r in [header, *rows]) for i in range(len(header) - 1)]
+    for row in [header, *rows]:
+        cells = [cell.ljust(width) for cell, width in zip(row, widths, strict=False)]
+        print("  ".join([*cells, row[-1]]).rstrip())
+    return 0

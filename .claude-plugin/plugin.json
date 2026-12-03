@@ -1,0 +1,21 @@
+{
+  "name": "ghostty",
+  "version": "0.1.0",
+  "description": "Your Claude Code sessions, at home in Ghostty: bring them back after a crash, the next morning or on Monday, in their tabs and windows; one session per repository; tabs, panes and dev servers from one prompt.",
+  "author": {
+    "name": "Toilal",
+    "url": "https://github.com/Toilal"
+  },
+  "homepage": "https://github.com/Toilal/cc-ghostty",
+  "repository": "https://github.com/Toilal/cc-ghostty",
+  "license": "MIT",
+  "keywords": ["ghostty", "terminal", "session", "restore", "tabs"],
+  "userConfig": {
+    "same_account": {
+      "type": "boolean",
+      "title": "Open new sessions on this session's account",
+      "description": "Claude sessions that cc-ghostty opens (tabs, windows, panes, hand-over) start on the account of the session opening them. Off: claude picks the account as in a new terminal (claude-switch: from the directory). Restoring always reopens a session on its own account.",
+      "default": false
+    }
+  }
+}
