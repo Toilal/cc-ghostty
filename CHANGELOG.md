@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.3.1 (2026-12-03)
+
+### Bug Fixes
+
+- Give the plugin an icon, drawn by demo/icon/build.py
+  ([`8bbbb66`](https://github.com/Toilal/cc-ghostty/commit/8bbbb66fbac8193365af4614a58f27f4507e24a7))
+
+
 ## v0.3.0 (2026-12-03)
 
 ### Bug Fixes
