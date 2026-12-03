@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.3.2 (2026-12-03)
+
+### Bug Fixes
+
+- Let a prompt or a question through when the mod fails on it
+  ([`5ef0bec`](https://github.com/Toilal/cc-ghostty/commit/5ef0bec0af4f5963aabc65b29cffa1d4f9403890))
+
+
 ## v0.3.1 (2026-12-03)
 
 ### Bug Fixes

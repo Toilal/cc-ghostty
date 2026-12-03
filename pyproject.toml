@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cc-ghostty"
-version = "0.3.1"
+version = "0.3.2"
 description = "Claude Code in Ghostty: restore crashed sessions as tabs, one repository per session"
 readme = "README.md"
 license = "MIT"
