@@ -74,8 +74,9 @@ Send the task to the Claude tab already open on that repository and it comes to 
 front, or start a fresh session in a new tab. Your sessions stay focused, and so do
 their contexts.
 
-Every session is named after its repository as it starts (`api`, then `api2`…), so
-tabs, `/resume` and `cc-ghostty ps` tell them apart at a glance.
+Every new session is named after its repository as it starts (`api`, then `api2`…),
+so tabs, `/resume` and `cc-ghostty ps` tell them apart at a glance. Resumed and
+restored sessions keep their own name.
 
 ### 🗂️ All your sessions, one command away
 
@@ -144,7 +145,8 @@ nothing anywhere.
   first two also start a background snapshot of Ghostty's windows and tab titles, at
   most every 20 seconds. A hook never fails a session: errors are swallowed.
 - **The mod** (`hooks/register.ts`, loaded by `hooks/hooks.json`):
-  - names each new session after its repository, by running `/rename`;
+  - names each new session you start yourself after its repository, by running
+    `/rename` (resumed and restored sessions keep theirs);
   - adds two tools, `hand_over` and `run_in_terminal`, and tells Claude when to use
     them in two sections of the system prompt;
   - asks you before Edit, Write, NotebookEdit or Bash touches another repository, and

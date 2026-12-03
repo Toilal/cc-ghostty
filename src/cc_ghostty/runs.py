@@ -197,6 +197,10 @@ def settle_closed_tabs(min_age: float = registry.SETTLE_DELAY_SECONDS) -> None:
             record.save()
 
 
+# Set for the command a tab cc-ghostty opened runs: its Claude session is named by
+# cc-ghostty, or resumed, and keeps that name.
+RUN_ID_ENV = "CC_GHOSTTY_RUN_ID"
+
 # Where the launcher finds the record: a tab does not always get the environment of
 # the process that opened it (Ghostty on macOS gives its own).
 _STATE_ENV = ("HOME", "XDG_STATE_HOME")

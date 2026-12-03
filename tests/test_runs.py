@@ -38,6 +38,18 @@ def test_a_command_that_exits_ends_deliberately(isolated_home: Path) -> None:
     assert not ended.interrupted
 
 
+def test_the_command_knows_it_runs_in_a_tab_cc_ghostty_opened(
+    isolated_home: Path,
+) -> None:
+    record = runs.create(
+        "command", isolated_home, f'echo "${runs.RUN_ID_ENV}" > run-id', "probe"
+    )
+
+    _launch(record).wait(10)
+
+    assert (isolated_home / "run-id").read_text().strip() == record.run_id
+
+
 def test_ctrl_c_reaches_the_command(isolated_home: Path) -> None:
     probe = (
         "import signal; open('sigint', 'w')"

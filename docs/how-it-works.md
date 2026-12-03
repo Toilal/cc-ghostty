@@ -82,12 +82,16 @@ accounts (`~/.claude-switch/accounts/*`) are found on their own.
 
 ## Naming sessions
 
-When an interactive session starts, the mod names it after its repository (else its
-directory), numbered when another running session has the name: `api`, `api2`… (the
+When you start a new interactive session yourself, in a tab you opened, the mod names
+it after its repository (else its directory), numbered when another running session has the name: `api`, `api2`… (the
 same rule as `open-tab`). It works the name out while the session starts and queues
 `/rename` right away, which Claude Code applies as soon as the session is ready; until
 then the tab shows Claude Code's default name (`<directory>-<hex>`), which is replaced.
-A name of your own (`claude --name`, `/rename`, a resumed named session) is kept.
+A name of your own (`claude --name`, `/rename`) is kept, and so is a resumed
+session's, named or not: the mod leaves alone a session that starts with a
+conversation (`claude --resume`, `--continue`, `restore`). Sessions in the tabs
+cc-ghostty opens are named when it opens them (`claude --name`), or resumed: the
+launcher sets `CC_GHOSTTY_RUN_ID` for their command, and the mod leaves them alone too.
 `CC_GHOSTTY_AUTO_NAME=0` in the environment turns it off.
 
 ## Account of new sessions

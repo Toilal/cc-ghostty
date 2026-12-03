@@ -138,6 +138,13 @@ async function suggestedName($: EngineInterface): Promise<string> {
   return (await cli($, ['auto-name'])).trim()
 }
 
+/** Whether the session starts with no conversation: not a resumed one, whose name
+ * (or lack of one) is the user's. */
+async function startsAfresh($: EngineInterface): Promise<boolean> {
+  const messages = await $.session.messages({ last: 1 })
+  return !('deny' in messages) && messages.length === 0
+}
+
 /** Runs `/rename` as soon as the session takes commands (not while it starts). */
 async function rename($: EngineInterface, naming: Promise<string>, attempt = 0): Promise<void> {
   const name = await naming
@@ -343,7 +350,9 @@ export const register: Register = (on, options) => {
     // Named as early as possible: the name is worked out while the session starts,
     // and `/rename` runs the moment the session takes commands.
     if (e.isInteractive) {
-      const naming = suggestedName($).catch(() => '')
+      const naming = startsAfresh($)
+        .then(fresh => (fresh ? suggestedName($) : ''))
+        .catch(() => '')
       $.clock.after(0, () => void rename($, naming))
     }
     await $.tool.register({

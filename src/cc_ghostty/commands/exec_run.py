@@ -86,7 +86,10 @@ def run(args: argparse.Namespace) -> int:
         os.chdir(record.cwd)
     except OSError as error:
         print(f"cc-ghostty: {error}", file=sys.stderr)
-    child = subprocess.Popen([shell, "-lc", record.command])
+    child = subprocess.Popen(
+        [shell, "-lc", record.command],
+        env={**os.environ, runs.RUN_ID_ENV: record.run_id},
+    )
     started.append(child)
 
     if record.kind == "claude":
