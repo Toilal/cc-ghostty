@@ -65,6 +65,12 @@ def _transcript_title(session: sessions.Session) -> str | None:
     return claude.read_transcript(path).title if path else None
 
 
+def tab_title(session: sessions.Session) -> str | None:
+    """The title Claude Code gives a session's tab: its name, else its conversation
+    title."""
+    return session.name or _transcript_title(session)
+
+
 def match(
     titles: Sequence[Sequence[str]],
     live: Sequence[sessions.Session],

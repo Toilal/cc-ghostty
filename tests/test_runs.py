@@ -81,6 +81,9 @@ def test_restore_restarts_a_command_tab(
         def open_tabs(self, commands: list[str], target: str) -> None:
             opened.append(list(commands))
 
+        def caller_window_tabs(self) -> int | None:
+            return None
+
     monkeypatch.setattr("cc_ghostty.ghostty.backend", Backend)
 
     assert main(["restore"]) == 0

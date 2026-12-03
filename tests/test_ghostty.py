@@ -1,4 +1,7 @@
+import pytest
+
 from cc_ghostty.ghostty import linux as ghostty
+from cc_ghostty.sessions import Session
 
 
 def test_bootstrap_focuses_once_then_opens_siblings_and_execs_first(monkeypatch):
@@ -29,3 +32,38 @@ def test_bootstrap_signals_once_siblings_are_open(monkeypatch, tmp_path):
         i for i, line in enumerate(script) if line.startswith("ghostty +new-tab")
     )
     assert script[-1] == "exec /bin/bash -lc first"
+
+
+def _windows(*tabs: list[str]) -> list[dict[str, object]]:
+    return [{"title": t[0] if t else "", "active": False, "tabs": t} for t in tabs]
+
+
+def _caller(monkeypatch, name: str | None) -> None:
+    monkeypatch.setenv("GHOSTTY_SURFACE_ID", "0x10")
+    caller = Session("s", 1, "/src", name, None, None, "/src", "0x10")
+    monkeypatch.setattr(ghostty.sessions, "live", lambda: [caller])
+
+
+@pytest.mark.parametrize(
+    ("windows", "expected"),
+    [
+        ([{"title": "✳ api", "active": True, "tabs": []}], 1),
+        (_windows(["✳ web", "✳ db"], ["◐ api"]), 1),
+        (_windows(["✳ web"], ["✳ db", "◐ api", "~"]), 3),
+        (_windows(["✳ api"], ["✳ api", "~"]), None),
+        (_windows(["✳ web"], ["✳ db"]), None),
+        (None, None),
+    ],
+)
+def test_caller_window_tabs_finds_the_callers_window(monkeypatch, windows, expected):
+    _caller(monkeypatch, "api")
+    monkeypatch.setattr(ghostty, "accessible_windows", lambda: windows)
+
+    assert ghostty.LinuxBackend().caller_window_tabs() == expected
+
+
+def test_caller_window_tabs_outside_ghostty(monkeypatch):
+    monkeypatch.setattr(ghostty.procs, "find_claude_pid", lambda: None)
+    monkeypatch.setattr(ghostty, "accessible_windows", lambda: _windows(["✳ api"]))
+
+    assert ghostty.LinuxBackend().caller_window_tabs() is None

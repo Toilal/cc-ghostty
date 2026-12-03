@@ -56,7 +56,13 @@ by title: Claude Code shows the session's name, else its conversation title. The
 
 `restore` follows the snapshot holding most of the sessions to restore (a session
 opened after the crash may have taken a newer one): one new window per window they
-were in, tabs in their order. Sessions no snapshot knows go last. `cc-ghostty snapshot
+were in, tabs in their order. Sessions no snapshot knows go last. When the window
+`restore` runs from holds only the tab running it (the window opened after a reboot
+to ask Claude for the restore), that window takes the first window's tabs instead of
+staying empty beside a new one; the others still get new windows. `--target` forces
+either way. Where that window's tabs cannot be counted (outside Ghostty, no
+accessibility tree on Linux, a tab cc-ghostty cannot tell by its title), new windows
+it is. `cc-ghostty snapshot
 --show` prints the last snapshot.
 
 ### Sessions started before the plugin was installed

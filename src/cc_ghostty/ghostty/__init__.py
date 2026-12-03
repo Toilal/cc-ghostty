@@ -51,6 +51,10 @@ class Backend(Protocol):
         """Bring back the terminal this process runs in (or its Claude session's);
         False when there is none."""
 
+    def caller_window_tabs(self) -> int | None:
+        """How many tabs the window this process runs in (or its Claude session's)
+        holds; None when it cannot be told."""
+
     def focus(self, session: Session) -> bool:
         """Bring a session's terminal to the front; False when it is not found."""
 

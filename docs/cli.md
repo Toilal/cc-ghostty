@@ -81,11 +81,12 @@ command (`/ghostty:<skill> [arguments]`).
 
 ```sh
 cc-ghostty list                       # interrupted sessions of the last batch
-cc-ghostty restore                    # reopen them as tabs in a new Ghostty window
+cc-ghostty restore                    # reopen them as tabs, in their windows
 cc-ghostty restore --account work.com # only sessions of a Claude account (email match)
 cc-ghostty restore --all              # every interrupted session of the last 24 hours
 cc-ghostty restore --since 72 --all   # ... of the last 72 hours
-cc-ghostty restore --target current-window
+cc-ghostty restore --target current-window  # all in the current window
+cc-ghostty restore --target new-window      # all in new windows
 cc-ghostty restore --dry-run          # print the commands only
 cc-ghostty list --scan                # sessions started before the plugin was installed
 cc-ghostty restore --closed           # reopen the last tab or window closed on purpose

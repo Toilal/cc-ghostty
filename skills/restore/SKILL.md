@@ -50,8 +50,11 @@ The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty` (written `cc-ghostty` 
    ```
 
    Each comes back in its window, in its tab's place, resumed where it stopped (same
-   conversation, directory and Claude account). `--target current-window` puts them in
-   the current window instead.
+   conversation, directory and Claude account). Their windows are new ones, except
+   when this session's window holds no other tab (one opened after a reboot to ask
+   for the restore): that window takes the first window's tabs. `--target
+   current-window` puts them all in the current window, `--target new-window` all in
+   new windows: pass one only when the user asks.
 
-5. Report in one line how many came back and in how many windows. Sessions whose
-   directory is gone are skipped (the command says so): mention them.
+5. Report in one line how many came back and where, as the command prints it.
+   Sessions whose directory is gone are skipped (the command says so): mention them.
