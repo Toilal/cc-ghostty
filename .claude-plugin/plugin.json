@@ -24,6 +24,17 @@
       "description": "Claude sessions that cc-ghostty opens (tabs, windows, panes, hand-over) start on the account of the session opening them. Off: claude picks the account as in a new terminal (claude-switch: from the directory). Restoring always reopens a session on its own account.",
       "default": false
     },
+    "notify": {
+      "type": "string",
+      "title": "Ring a session's tab when it waits for you",
+      "description": "Ghostty marks the tab with a 🔔 until you visit it: when the session asks a question or a permission and when its turn is over (all), only for questions and permissions (questions), or never (off).",
+      "options": [
+        "all",
+        "questions",
+        "off"
+      ],
+      "default": "all"
+    },
     "run_commands": {
       "type": "string",
       "title": "Where commands to watch or answer run",

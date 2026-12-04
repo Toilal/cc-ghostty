@@ -7,10 +7,11 @@ has `--help`.
 ## Sessions
 
 ```sh
-cc-ghostty ps                         # running sessions: name, account, tab, repository
+cc-ghostty ps                         # running sessions: name, account, state, tab, repository
 cc-ghostty ps --repo ~/src/api --json # only one repository's, as JSON
 cc-ghostty ps --account work.com      # only one Claude account's (email match)
 cc-ghostty focus api2                 # bring a session's tab to the front (name or id)
+cc-ghostty next                       # ... the next one waiting for you: a question first
 cc-ghostty close api2                 # close its tab; not offered by restore afterwards
 cc-ghostty close api2 --keep-shell    # stop Claude only, keep the tab and its shell
 cc-ghostty open-tab ~/src/api --prompt "fix the login test"   # new tab, session "api"
@@ -38,6 +39,13 @@ cc-ghostty split down --run "docker compose logs -f" --name logs
 which `ps`, `focus` and `close` then know it by. Every tab cc-ghostty opens, Claude or
 command, is remembered and restored after a crash; a command that ended by itself
 (or with Ctrl-C) is not restarted.
+
+`ps` shows each session's STATE: `working`, `waiting` (a question or a permission to
+answer) or `done` (its turn is over), `-` for a session started before the plugin
+was loaded. `next` brings to the front the tab of the session that has waited longest
+for an answer, else the one whose turn ended first. With the CLI installed (`uv tool
+install cc-ghostty`), bind it to a desktop keyboard shortcut (GNOME: Settings,
+Keyboard, Custom Shortcuts): Ghostty's own keybindings cannot run a command.
 
 An `open-tabs` plan is a list of tabs, or `{"window": true, "tabs": [...]}` to open
 them in a new window:
@@ -74,7 +82,7 @@ command (`/ghostty:<skill> [arguments]`).
 | `tab` | "open project `<project>` in a new tab", "run npm run dev in a tab" | `open-tab` (finds the project's directory) |
 | `window` | "open project `<project>` in a new window" | `open-tab --window` |
 | `split` | "run the app in a pane on the right", "run the tests below" | `split --run` (works out the project's run command) |
-| `sessions` | "what's running in my tabs", "go to the api tab", "close the dev server" | `ps`, `focus`, `close` |
+| `sessions` | "what's running in my tabs", "go to the api tab", "which session waits for me?", "close the dev server" | `ps`, `focus`, `next`, `close` |
 | `doctor` | "cc-ghostty doesn't work", "set up panes" | `doctor`, `setup` |
 
 ## Restoring
@@ -111,5 +119,6 @@ cc-ghostty setup     # Linux: let split open panes (one include line in Ghostty'
 
 ## Internal
 
-`hook` (the plugin's `SessionStart` / `SessionEnd` hooks) and `route` (used by the mod
-to find a repository's sessions) are not meant to be run by hand.
+`hook` (the plugin's hooks), `route` (used by the mod to find a repository's sessions)
+and `signal` (the mod recording that a session asks a question or works again) are
+not meant to be run by hand.

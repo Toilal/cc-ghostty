@@ -79,11 +79,23 @@ Every new session is named after its repository as it starts (`api`, then `api2`
 so tabs, `/resume` and `cc-ghostty ps` tell them apart at a glance. Resumed and
 restored sessions keep their own name.
 
+### 🔔 See which session waits for you
+
+A session that finishes its turn, asks you a question or needs a permission rings its
+Ghostty tab: a 🔔 shows in the tab's title until you visit it, and the window asks for
+attention. No sound unless you turned Ghostty's bell audio on. `cc-ghostty ps` shows
+which sessions work and which wait, and `cc-ghostty next` takes you to the one that
+has waited longest, questions first.
+
+The `notify` plugin option chooses what rings: `all` (the default), `questions` (only
+questions and permissions, not finished turns) or `off`.
+
 ### 🗂️ All your sessions, one command away
 
 ```sh
-cc-ghostty ps                 # every running session: name, account, repository
+cc-ghostty ps                 # every running session: name, account, state, repository
 cc-ghostty focus api          # jump to its tab
+cc-ghostty next               # jump to the session waiting for you
 cc-ghostty close api2         # close its tab for good
 cc-ghostty split right ~/api  # a new session in a pane on the right
 cc-ghostty split down --run "npm run dev"   # or any command: a dev server, logs…
@@ -141,11 +153,13 @@ Outside Ghostty, restore prints the commands to run instead of opening tabs.
 Everything stays on your machine: cc-ghostty makes no network request and sends
 nothing anywhere.
 
-- **Hooks.** `SessionStart`, `Stop` and `SessionEnd` run
+- **Hooks.** `SessionStart`, `Stop`, `Notification` and `SessionEnd` run
   `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty hook …`, which records the session (id,
   directory, `CLAUDE_CONFIG_DIR`, Claude's pid, Ghostty tab) and how it ended. The
   first two also start a background snapshot of Ghostty's windows and tab titles, at
-  most every 20 seconds. A hook never fails a session: errors are swallowed.
+  most every 20 seconds. `Stop` (a finished turn) and `Notification` (a permission to
+  give) record that the session waits and ring its tab's bell, writing the BEL
+  character to its terminal. A hook never fails a session: errors are swallowed.
 - **The mod** (`hooks/register.ts`, loaded by `hooks/hooks.json`):
   - names each new session you start yourself after its repository, by running
     `/rename` (resumed and restored sessions keep theirs);
@@ -156,6 +170,8 @@ nothing anywhere.
     (reading one is not asked about), and
     before Bash runs a command that keeps running or needs you (a dev server, a
     login); it never blocks a tool call when it fails;
+  - records when a question is asked and when you answer or send a prompt, ringing
+    the tab's bell for the question;
   - keeps your last prompt in memory, to hand it over to the Claude session you pick
     (`$.session.send`, local);
   - runs `bin/cc-ghostty` for the machine work (finding sessions, opening tabs, panes).
@@ -163,7 +179,7 @@ nothing anywhere.
   transcripts of the sessions it lists or restores (titles, and the last prompt and
   reply for "where you stopped"), the account email in `.claude.json`, and the
   environment of Claude processes (their Ghostty tab, through `GHOSTTY_SURFACE_ID`).
-- **What it stores:** session, tab and layout records under
+- **What it stores:** session, tab, layout and session state records under
   `~/.local/state/cc-ghostty/`. Records older than 14 days are deleted, and only the
   last 50 layout snapshots are kept.
 - **What it runs:** `ghostty`, `gdbus` and the system `python3` (accessibility tree)

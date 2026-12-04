@@ -94,6 +94,34 @@ cc-ghostty opens are named when it opens them (`claude --name`), or resumed: the
 launcher sets `CC_GHOSTTY_RUN_ID` for their command, and the mod leaves them alone too.
 `CC_GHOSTTY_AUTO_NAME=0` in the environment turns it off.
 
+## Sessions waiting for you
+
+Each session's last state is a small file, `attention/<session id>.json` in the state
+directory: `working`, `waiting` or `done`, and since when.
+
+- The `Stop` hook records `done`: the turn is over, the session waits for a prompt.
+- The `Notification` hook records `waiting` when Claude Code asks for a permission;
+  its other notifications (the reminder after a minute without a prompt) are left
+  alone.
+- The mod records `waiting` when an `AskUserQuestion` dialog opens (Claude's questions
+  and the plugin's own: the hand-over, where to run a command), and `working` once it
+  is answered and on every prompt sent.
+- `SessionEnd` deletes the file.
+
+A permission prompt leaves no trace once answered, so `waiting` reads as `working`
+when the transcript moved on since. Sessions without a file (started before the plugin
+was loaded) show `-` in `ps`.
+
+On `waiting` and `done` (as the `notify` option says), cc-ghostty rings the session's
+bell: it writes BEL (`\a`) to the terminal Claude draws in, found from Claude's pid
+(`/proc/<pid>/fd/0` on Linux, `ps -o tty=` on macOS), only when the session runs in
+Ghostty. Ghostty's `bell-features` do the rest: `title` (a 🔔 in the tab's title until
+the tab is focused) and `attention` (the window's urgency hint, the dock icon bouncing
+on macOS) are on by default, `audio` and `system` off.
+
+`cc-ghostty next` walks the live sessions in Ghostty, other than its own: the oldest
+`waiting` first, then the oldest `done`, and focuses the first whose terminal it finds.
+
 ## Account of new sessions
 
 A tab, window or pane cc-ghostty opens runs in Ghostty's environment, not in the

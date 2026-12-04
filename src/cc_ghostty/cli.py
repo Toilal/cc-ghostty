@@ -119,6 +119,14 @@ def build_parser() -> argparse.ArgumentParser:
     focus = _add_command(sub, "focus", "bring a session's Ghostty tab to the front")
     _add_session_argument(focus)
 
+    _add_command(
+        sub,
+        "next",
+        "bring to the front the tab of the next session waiting for you: a question "
+        "or a permission first, then a finished turn",
+        "next_waiting",
+    )
+
     close = _add_command(sub, "close", "close a session's Ghostty tab")
     _add_session_argument(close)
     close.add_argument(
@@ -218,7 +226,18 @@ def build_parser() -> argparse.ArgumentParser:
     route.add_argument("path")
 
     hook = _add_command(sub, "hook", "entry point for Claude Code hooks")
-    hook.add_argument("event", choices=["session-start", "session-end", "stop"])
+    hook.add_argument(
+        "event", choices=["session-start", "session-end", "stop", "notification"]
+    )
+
+    signal = _add_command(
+        sub,
+        "signal",
+        "record whether this session works or waits, ringing its tab (run by the mod)",
+    )
+    signal.add_argument("state", choices=["working", "waiting", "done"])
+    signal.add_argument("--session", required=True, help="this session's id")
+    signal.add_argument("--bell", action="store_true", help="ring the session's tab")
 
     auto_name = _add_command(
         sub,
