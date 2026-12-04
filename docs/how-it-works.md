@@ -163,11 +163,15 @@ half second. With the `band` option at `always` (the default), every session dra
 its band above the prompt: a dot per session in its state's color (a heavy `⭘` in
 orange a question, a dotted `◌` in `success` green a finished turn, a heavy `⭘` in `error` red at work), the full one its own,
 then Back, the name of the session shown and Next (greyed out when no other session
-is open). `4` and `6`, or Ctrl or Alt with ← and →, in the empty prompt box move
-the band's pick in place, round the list (`7` to the first session, `9` to the
-last, `0` to the oldest question (`since` in the list), which the band
-offers in orange while another session asks one: `? NAME, NAME, NAME +N (press 0 to answer)`, the oldest question first,
-the names orange, the rest grey;
+is open). Ctrl+← and Ctrl+→ in the empty prompt box move the band's pick in
+place, round the list (Ctrl+Home or Alt+← to the first session, Ctrl+End or Alt+→
+to the last, Ctrl+↑ to the oldest question (`since` in the list), Ctrl+↓ resuming
+the switches); the `keyboard` option picks Shift (`shift-arrow`) or Alt
+(`alt-arrow`) instead, or the keypad (`pad`: 4, 6, 7, 9, 0, 5; `ctrl-pad`,
+`shift-pad`, `alt-pad` with that modifier), and the band names
+the keys it picked. The band offers the questions in orange while another session
+asks one: `? NAME, NAME, NAME +N (Ctrl ↑)`, the oldest question first, the names
+orange, the rest grey;
 `waiting to --answer`, `waiting/answering.json`: once that session goes to work, the
 watcher takes the user to the oldest question left, and once none is left back to
 the session the chain started from; a turn that ends instead (the question

@@ -38,13 +38,28 @@
     "band": {
       "type": "string",
       "title": "When to show the band of the sessions waiting for you",
-      "description": "A band above the prompt lists the sessions waiting for you, a question or a finished turn, and the ones you went through, to walk them (Back, Next; 4 and 6 or Ctrl ← → in the empty prompt box, round the list; 7 the first, 9 the last, 0 the oldest question): in every session all the time (always), as text at the right end of the line under the prompt, with no line of its own nor buttons to click, only the keys (hint), or for 30 seconds after an automatic switch, until you type (switches).",
+      "description": "A band above the prompt lists the sessions waiting for you, a question or a finished turn, and the ones you went through, to walk them (Back, Next; 4 and 6 or Ctrl+← → in the empty prompt box, round the list; 7 or Alt+← the first, 9 or Alt+→ the last, 0 or Ctrl+↑ the oldest question): in every session all the time (always), as text at the right end of the line under the prompt, with no line of its own nor buttons to click, only the keys (hint), or for 30 seconds after an automatic switch, until you type (switches).",
       "options": [
         "always",
         "hint",
         "switches"
       ],
       "default": "always"
+    },
+    "keyboard": {
+      "type": "string",
+      "title": "The keys that walk the band",
+      "description": "Which keys, typed in the empty prompt box, walk the band, and which ones it shows: the arrows with Ctrl (ctrl-arrow; Alt ← → too for the first and the last), Shift (shift-arrow) or Alt (alt-arrow), ← → before and after, ↑ the oldest question, ↓ the switches again, Home and End the first and the last, the digits typing as ever; or the numeric keypad's, alone (pad) or with Ctrl (ctrl-pad), Shift (shift-pad) or Alt (alt-pad): 4 and 6 before and after, 7 and 9 the first and the last, 0 the oldest question, 5 the switches again, the arrows left alone.",
+      "options": [
+        "ctrl-arrow",
+        "shift-arrow",
+        "alt-arrow",
+        "pad",
+        "ctrl-pad",
+        "shift-pad",
+        "alt-pad"
+      ],
+      "default": "ctrl-arrow"
     },
     "order": {
       "type": "string",

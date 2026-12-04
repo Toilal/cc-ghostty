@@ -954,3 +954,12 @@ def test_a_question_dismissed_in_the_chain_ends_it_there(desktop: Desktop) -> No
 
     assert desktop.focused_sessions == ["web", "docs"]
     assert waiting.read_answering() is None
+
+
+def test_going_back_by_hand_ends_the_chain(desktop: Desktop) -> None:
+    _record("web", attention.WAITING, at=0)
+    waiting.go(desktop, "id-web", "id-api", answer=True)
+
+    waiting.go(desktop, "id-api", "id-web")
+
+    assert waiting.read_answering() is None

@@ -34,7 +34,7 @@ test('the countdown runs right of the button it switches to, on every surface', 
     expect((await ui.find({ type: 'Text', text: /\[ghostty\]/ }))?.text).toBe('[ghostty] ')
     expect(await ui.find({ type: 'Button', key: 'forward' })).toBeTruthy()
     expect((await ui.find({ type: 'Text', text: /4s/ }))?.text).toBe(' ⠋ 4s')
-    expect((await ui.find({ type: 'Text', text: /web ▶ 6/ }))?.props.color).toBe('#DB7758')
+    expect((await ui.find({ type: 'Text', text: /web ▶ \(Ctrl →\)/ }))?.props.color).toBe('#DB7758')
     expect((await ui.find({ type: 'Text', text: /any key stays/ }))?.text).toBe(
       'web waits for your answer · any key stays',
     )
@@ -66,7 +66,7 @@ test('the band walks the round back and forth', async ($, on) => {
     expect((await dots(ui)).text).toBe('○●○')
     expect(await ui.find({ type: 'Button', key: 'back' })).toBeTruthy()
     expect(await ui.find({ type: 'Button', key: 'forward' })).toBeTruthy()
-    expect((await ui.find({ type: 'Text', text: /empty prompt/ }))?.text).toBe('4 6 or Ctrl ← → in an empty prompt')
+    expect((await ui.find({ type: 'Text', text: /empty prompt/ }))?.text).toBe('in an empty prompt')
     await ui.unmount()
   }
 })
@@ -77,7 +77,7 @@ test('the band goes round: Back from the first session takes to the last', async
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
 
-  expect((await ui.find({ type: 'Button', key: 'back' }))?.props.label).toBe('[4 ◀ docs]')
+  expect((await ui.find({ type: 'Button', key: 'back' }))?.props.label).toBe('[(Ctrl ←) ◀ docs]')
   await ui.unmount()
 })
 
@@ -131,7 +131,7 @@ test('the band keeps its buttons and shortens its note to fit one row', async ($
   await ui.unmount()
 
   ui = await mount(85)
-  expect((await ui.find({ type: 'Text', text: /empty prompt/ }))?.text).toBe('4 6 or Ctrl ← → in an empty prompt')
+  expect((await ui.find({ type: 'Text', text: /empty prompt/ }))?.text).toBe('in an empty prompt')
   await ui.unmount()
 
   ui = await mount(40)
@@ -171,11 +171,11 @@ test('band hint: the round goes at the right end of the prompt footer, the band 
   }))
   const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
   expect((await dots(footer)).text).toBe('○●○')
-  expect((await footer.find({ type: 'Text', text: /◀/ }))?.text).toBe('4 ◀ api')
+  expect((await footer.find({ type: 'Text', text: /◀/ }))?.text).toBe('(Ctrl ←) ◀ api')
   expect((await footer.find({ type: 'Text', text: /^  web  $/ }))?.text).toBe('  web  ')
   expect((await footer.find({ type: 'Text', text: /◀/ }))?.props.dimColor).toBe(true)
   const target = await footer.find({ type: 'Text', text: /▶/ })
-  expect(target?.text).toBe('docs ▶ 6 ⠋ 3s')
+  expect(target?.text).toBe('docs ▶ (Ctrl →) ⠋ 3s')
   expect(target?.props.color).toBe('#DB7758')
   expect(await footer.find({ type: 'Text', text: /↻/ })).toBeFalsy()
   await footer.unmount()
@@ -192,9 +192,9 @@ test('band hint: Back and Next keep their place, greyed out, while nothing waits
   const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
 
   expect((await footer.find({ type: 'Text', text: /nothing waits/ }))?.props.dimColor).toBe(true)
-  expect((await footer.find({ type: 'Text', text: /◀/ }))?.text).toBe('4 ◀ Back')
+  expect((await footer.find({ type: 'Text', text: /◀/ }))?.text).toBe('(Ctrl ←) ◀ Back')
   expect((await footer.find({ type: 'Text', text: /◀/ }))?.props.color).toBe('subtle')
-  expect((await footer.find({ type: 'Text', text: /▶/ }))?.text).toBe('Next ▶ 6')
+  expect((await footer.find({ type: 'Text', text: /▶/ }))?.text).toBe('Next ▶ (Ctrl →)')
   expect((await footer.find({ type: 'Text', text: /▶/ }))?.props.color).toBe('subtle')
   await footer.unmount()
 })
@@ -206,7 +206,7 @@ test('each dot takes its state\'s color, a session at work one to go to too', { 
   const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
 
   expect(await dots(footer)).toEqual({ text: '⭘⭘●', colors: ['#FF8C00', 'error', 'success'] })
-  expect((await footer.find({ type: 'Text', text: /◀/ }))?.text).toBe('4 ◀ web')
+  expect((await footer.find({ type: 'Text', text: /◀/ }))?.text).toBe('(Ctrl ←) ◀ web')
   await footer.unmount()
 })
 
@@ -218,8 +218,8 @@ test('a question elsewhere shows 0 to reach it in the footer', { options: { band
   const hint = await footer.find({ type: 'Text', text: /^\? / })
   expect(hint?.text).toBe('? api')
   expect(hint?.props.color).toBe('#FF8C00')
-  const press = await footer.find({ type: 'Text', text: /press 0/ })
-  expect(press?.text).toBe(' (press 0 to answer)  ')
+  const press = await footer.find({ type: 'Text', text: /^ \(Ctrl/ })
+  expect(press?.text).toBe(' (Ctrl ↑)  ')
   expect(press?.props.dimColor).toBe(true)
   await footer.unmount()
 })
@@ -257,7 +257,7 @@ test('no 0 while the question is the session shown', { options: { band: 'hint' }
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
 
   const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
-  expect(await footer.find({ type: 'Text', text: /press 0/ })).toBeFalsy()
+  expect(await footer.find({ type: 'Text', text: /^ \(Ctrl/ })).toBeFalsy()
   await footer.unmount()
 })
 
@@ -270,4 +270,47 @@ test('without a band, 4 and 6 type as ever', async ($, on) => {
   const edited = await $.prompt.edit({ text: '', cursor: 0, start: 0, end: 0, inputText: '6', key: { key: '6' } })
 
   expect(edited.text).toBe('6')
+})
+
+const ASKED = { names: ['api', 'web', 'docs'], states: ['waiting', 'done', 'done'], since: [1, 0, 0], index: 1, movedAt: 1, byHand: false }
+
+async function footerKeys($: Parameters<Parameters<typeof test>[2]>[0]) {
+  const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
+  const found = [
+    (await footer.find({ type: 'Text', text: /◀/ }))?.text,
+    (await footer.find({ type: 'Text', text: /▶/ }))?.text,
+    (await footer.find({ type: 'Text', text: /^ \(/ }))?.text,
+  ]
+  await footer.unmount()
+  return found
+}
+
+test('keyboard pad names the keypad keys only', { options: { band: 'hint', keyboard: 'pad' } }, async ($, on) => {
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: ASKED } : {} }))
+
+  expect(await footerKeys($)).toEqual(['(4) ◀ api', 'docs ▶ (6)', ' (0)  '])
+})
+
+test('keyboard ctrl-arrow names the arrows only', { options: { band: 'hint', keyboard: 'ctrl-arrow' } }, async ($, on) => {
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: ASKED } : {} }))
+
+  expect(await footerKeys($)).toEqual(['(Ctrl ←) ◀ api', 'docs ▶ (Ctrl →)', ' (Ctrl ↑)  '])
+})
+
+test('keyboard alt-arrow names Alt', { options: { band: 'hint', keyboard: 'alt-arrow' } }, async ($, on) => {
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: ASKED } : {} }))
+
+  expect(await footerKeys($)).toEqual(['(Alt ←) ◀ api', 'docs ▶ (Alt →)', ' (Alt ↑)  '])
+})
+
+test('keyboard shift-arrow names Shift', { options: { band: 'hint', keyboard: 'shift-arrow' } }, async ($, on) => {
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: ASKED } : {} }))
+
+  expect(await footerKeys($)).toEqual(['(Shift ←) ◀ api', 'docs ▶ (Shift →)', ' (Shift ↑)  '])
+})
+
+test('keyboard ctrl-pad names Ctrl with the keypad keys', { options: { band: 'hint', keyboard: 'ctrl-pad' } }, async ($, on) => {
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: ASKED } : {} }))
+
+  expect(await footerKeys($)).toEqual(['(Ctrl 4) ◀ api', 'docs ▶ (Ctrl 6)', ' (Ctrl 0)  '])
 })

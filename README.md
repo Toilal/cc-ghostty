@@ -99,13 +99,29 @@ permissions, then finished turns, each the longest waiting first, then the other
 or by when they started (`oldest`, `newest`). Each dot takes its session's color (a heavy orange `⭘` a question, a dotted green `◌` a finished
 turn, nothing going on, a heavy red `⭘` at work, busy):
 
-> ↻ [ghostty] ○●○ **[4 ◀ api]** **[docs ▶ 6]** &nbsp;&nbsp; *4 6 or Ctrl ← → in an empty prompt*
+> ↻ [ghostty] ○●○ **[(Ctrl ←) ◀ api]** web **[docs ▶ (Ctrl →)]** &nbsp;&nbsp; *in an empty prompt*
 
 Its buttons take you to the session before or after, and the dots show where you
-stand. `4` and `6` (the numeric keypad's arrows, or the digits), or Ctrl or Alt with ←
-and →, typed in the empty prompt box, pick the session before or after, round the list (`7` the
-first, `9` the last, `0` the oldest question, which the band
-offers in orange before its dots, `? api, web (press 0 to answer)`, the oldest first, three
+stand. Typed in the empty prompt box, the arrows with Ctrl pick a session, or the
+keys the `keyboard` option says:
+
+| `ctrl-arrow` (default) | `shift-arrow`, `alt-arrow` | `pad`, `ctrl-pad`, `shift-pad`, `alt-pad` | Picks |
+|---|---|---|---|
+| Ctrl+← Ctrl+→ | Shift or Alt with ← → | `4` `6` | the session before or after, round the list |
+| Ctrl+Home Ctrl+End, Alt+← Alt+→ | Shift or Alt with Home, End | `7` `9` | the first or the last |
+| Ctrl+↑ | Shift or Alt with ↑ | `0` | the oldest question |
+| Ctrl+↓ | Shift or Alt with ↓ | `5` | the automatic switches again |
+
+With `ctrl-pad`, `shift-pad` or `alt-pad`, the keypad's keys need that modifier. The
+band names the keys of the option's choice; the others type as ever. Ghostty binds
+Alt with the digits to its tabs (`goto_tab`) and Ctrl+0 to `reset_font_size`, and with
+Num Lock on, Shift turns the keypad's digits into arrows: unbind or pick another
+choice if these do not reach Claude Code. Ghostty binds Shift with the arrows to `adjust_selection` and Shift
+with Home and End to scrolling: with `shift-arrow`, unbind them in Ghostty's config
+if they do not reach Claude Code (`keybind = shift+arrow_left=unbind`, …). Ctrl+Alt with the arrows never
+reaches Claude Code: Ghostty moves between panes with
+it, GNOME between workspaces. The band offers the questions in orange before its dots
+(`? api, web (Ctrl ↑)`, the oldest first, three
 named at most then `+N`, while one waits; once
 you answer it, you go on to the next oldest one, and back where you were once
 none is left, while a question you dismiss, or chat
@@ -114,7 +130,7 @@ shown between the two buttons; hold one down to run along the list, and the tab
 comes to the front once you let go. One typed as the band goes away is dropped, not
 typed. Back and Next are greyed out when no other session is open. The `band` plugin
 option set to `hint` puts it, as text, at the right end of the line under the prompt
-(`4 ◀ api  web  docs ▶ 6`, its dots on the row below, where Claude Code shows its modes, Back and Next greyed out
+(`(Ctrl ←) ◀ api  web  docs ▶ (Ctrl →)`, its dots on the row below, where Claude Code shows its modes, Back and Next greyed out
 the same way): no line of its own, no buttons, the
 keys walk it; set to `switches`, it shows only around an automatic switch.
 
@@ -124,7 +140,7 @@ Turn on `auto_switch` (`all`, or `questions` for questions and permissions only;
 by default) and, once you stop typing for a few seconds (`auto_switch_delay`, 3), the
 band counts down to the next session waiting for you, then takes you there:
 
-> ↻ [ghostty] ●○ [4 ◀ Back] **[web ▶ 6]** ⠋ 5s &nbsp;&nbsp; *web waits for your answer · any key stays*
+> ↻ [ghostty] ●○ [(Ctrl ←) ◀ Back] api **[web ▶ (Ctrl →)]** ⠋ 5s &nbsp;&nbsp; *web waits for your answer · any key stays*
 
 Any key or a mouse move calls it off, and a draft in the prompt keeps you where
 you are. It never leaves a session that asks you something, never switches while
