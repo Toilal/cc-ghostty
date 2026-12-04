@@ -1,16 +1,16 @@
 """Records a take of the demo, played by script in a GNOME Shell of its own.
 
 The shell runs headless on a private session bus, with a virtual monitor: the take
-never touches the desktop, and every take has the same size. Mutter's RemoteDesktop
-API types into it, its ScreenCast API streams the monitor to PipeWire, which
-GStreamer encodes to a file.
+never touches the desktop. Mutter's RemoteDesktop API types into it, its ScreenCast
+API streams Ghostty's window to PipeWire, which GStreamer encodes; ffmpeg then crops
+the take to the window (the stream is the monitor's size).
 
 Claude runs on the account of a claude-switch profile of its own (`--profile`), with
-a HOME of its own (`out/home`): its sessions, cc-ghostty's records and the workspace
-(`~/cc-ghostty`) stay apart from the user's, whose sessions would show on the band and
-take the names the demo's should get.
+a HOME of its own (`/tmp/cc-ghostty-demo`): its sessions, cc-ghostty's records and the
+workspace (`~/cc-ghostty`) stay apart from the user's, whose sessions would show on the
+band and take the names the demo's should get.
 
-Run with the system Python (it needs PyGObject): `python3 record.py out/take.webm`.
+Run with the system Python (it needs PyGObject): `python3 record.py out/take.mp4`.
 """
 
 from __future__ import annotations
@@ -29,10 +29,26 @@ from gi.repository import Gio, GLib
 
 DEMO = Path(__file__).resolve().parent.parent
 REPO = DEMO.parent
-HOME = DEMO / "video" / "out" / "home"
+# Out of the user's home: Claude shows the paths it works in, which then tell nothing
+# of the user.
+HOME = Path("/tmp/cc-ghostty-demo")
 WORKSPACE = HOME / "cc-ghostty"
 PROJECTS = ("api", "web", "design")
 PROFILES = Path.home() / ".claude-switch" / "accounts"
+PANE_CONFIG = HOME / ".local" / "state" / "cc-ghostty" / "ghostty-pane.conf"
+
+PROMPT = "Open each project in its own tab, with its dev server in a pane on the right."
+
+# GNOME Shell lists its windows (the id the ScreenCast of one window takes) to its
+# portals only, known by their bus name: on the private bus, the recorder takes one
+# (the GTK portal itself cannot start there, with no X display).
+INTROSPECT_ALLOWED_NAME = "org.freedesktop.impl.portal.desktop.gtk"
+
+# Set in the demo HOME's dconf: windows centered, no animation to film.
+GNOME_SETTINGS = (
+    ("org.gnome.mutter", "center-new-windows", "true"),
+    ("org.gnome.desktop.interface", "enable-animations", "false"),
+)
 CC_GHOSTTY = [sys.executable, str(REPO / "bin" / "cc-ghostty")]
 
 PRIVATE_BUS_ENV = "CC_GHOSTTY_DEMO_BUS"
@@ -75,7 +91,6 @@ def demo_env() -> dict[str, str]:
         PATH=os.pathsep.join(d for d in path if ".claude-switch" not in d),
         CLAUDE_CONFIG_DIR=str(profile),
         XDG_CURRENT_DESKTOP="GNOME",
-        GSETTINGS_BACKEND="memory",
         WAYLAND_DISPLAY=WAYLAND_DISPLAY,
         GDK_BACKEND="wayland",
     )
@@ -127,9 +142,20 @@ def ensure_profile(name: str) -> Path:
 
 
 def prepare() -> None:
-    """The workspace built anew, and the profile set to start in it with no question:
-    onboarding done, the workspace trusted, cc-ghostty loaded from this repository."""
+    """The workspace and cc-ghostty's records built anew, Ghostty and GNOME set, and
+    the profile set to start in the workspace with no question: onboarding done, the
+    workspace trusted, cc-ghostty loaded from this repository."""
     HOME.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(PANE_CONFIG.parent, ignore_errors=True)
+    ghostty_config = HOME / ".config" / "ghostty" / "config"
+    ghostty_config.parent.mkdir(parents=True, exist_ok=True)
+    ghostty_config.write_text(
+        f"window-save-state = never\nconfig-file = ?{PANE_CONFIG}\n"
+    )
+    for schema, key, value in GNOME_SETTINGS:
+        subprocess.run(
+            ["gsettings", "set", schema, key, value], env=demo_env(), check=True
+        )
     subprocess.run(
         ["bash", str(DEMO / "setup.sh"), str(WORKSPACE)],
         env=demo_env(),
@@ -196,13 +222,21 @@ def wait_until(predicate, timeout: float, what: str, step: float = 0.2):  # type
 
 
 class Desktop:
-    """The headless shell, the keyboard into it and the recording of its monitor."""
+    """The headless shell, the keyboard into it and the recording of a window."""
 
     RD = "org.gnome.Mutter.RemoteDesktop"
     SC = "org.gnome.Mutter.ScreenCast"
 
     def __init__(self, size: tuple[int, int], log: Path) -> None:
         self.bus = Bus()
+        self.bus.call(
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "RequestName",
+            GLib.Variant("(su)", (INTROSPECT_ALLOWED_NAME, 4)),
+            "(u)",
+        )
         self.shell = subprocess.Popen(
             [
                 "gnome-shell",
@@ -226,46 +260,54 @@ class Desktop:
             None,
             "(o)",
         )
-        session_id = self.bus.call(
-            self.RD,
-            self.rd_session,
-            "org.freedesktop.DBus.Properties",
-            "Get",
-            GLib.Variant("(ss)", (f"{self.RD}.Session", "SessionId")),
-            "(v)",
-        )[0]
+        self.bus.call(self.RD, self.rd_session, f"{self.RD}.Session", "Start", None)
+        self.sc_session: str | None = None
+        self.recorder: subprocess.Popen[bytes] | None = None
+
+    def windows(self) -> dict[int, dict[str, object]]:
+        (found,) = self.bus.call(
+            "org.gnome.Shell",
+            "/org/gnome/Shell/Introspect",
+            "org.gnome.Shell.Introspect",
+            "GetWindows",
+            None,
+            "(a{ta{sv}})",
+        )
+        return dict(found)
+
+    def window_of(self, wm_class: str) -> int | None:
+        return next(
+            (
+                i
+                for i, w in self.windows().items()
+                if wm_class in str(w.get("wm-class"))
+            ),
+            None,
+        )
+
+    def record(self, window: int, output: Path, framerate: int) -> None:
+        """Streams `window` into `output`, until `stop`."""
         (self.sc_session,) = self.bus.call(
             self.SC,
             "/org/gnome/Mutter/ScreenCast",
             self.SC,
             "CreateSession",
-            GLib.Variant(
-                "(a{sv})",
-                ({"remote-desktop-session-id": GLib.Variant("s", session_id)},),
-            ),
+            GLib.Variant("(a{sv})", ({},)),
             "(o)",
         )
-        self.recorder: subprocess.Popen[bytes] | None = None
-
-    def monitor(self) -> str:
-        state = self.bus.call(
-            "org.gnome.Mutter.DisplayConfig",
-            "/org/gnome/Mutter/DisplayConfig",
-            "org.gnome.Mutter.DisplayConfig",
-            "GetCurrentState",
-            None,
-        )
-        return str(state[1][0][0][0])
-
-    def start(self, output: Path, framerate: int) -> None:
-        """Starts the input session and the stream of the monitor into `output`."""
         (stream,) = self.bus.call(
             self.SC,
             self.sc_session,
             f"{self.SC}.Session",
-            "RecordMonitor",
+            "RecordWindow",
             GLib.Variant(
-                "(sa{sv})", (self.monitor(), {"cursor-mode": GLib.Variant("u", 0)})
+                "(a{sv})",
+                (
+                    {
+                        "window-id": GLib.Variant("t", window),
+                        "cursor-mode": GLib.Variant("u", 0),
+                    },
+                ),
             ),
             "(o)",
         )
@@ -279,7 +321,7 @@ class Desktop:
             Gio.DBusSignalFlags.NONE,
             lambda *a: nodes.append(a[5].unpack()[0]),
         )
-        self.bus.call(self.RD, self.rd_session, f"{self.RD}.Session", "Start", None)
+        self.bus.call(self.SC, self.sc_session, f"{self.SC}.Session", "Start", None)
         context = GLib.MainContext.default()
 
         def added() -> bool:
@@ -323,6 +365,8 @@ class Desktop:
         if self.recorder is not None:
             self.recorder.send_signal(signal.SIGINT)
             self.recorder.wait(30)
+        if self.sc_session is not None:
+            self.bus.call(self.SC, self.sc_session, f"{self.SC}.Session", "Stop", None)
         self.bus.call(self.RD, self.rd_session, f"{self.RD}.Session", "Stop", None)
         self.shell.terminate()
         self.shell.wait(10)
@@ -337,7 +381,7 @@ class Desktop:
                 GLib.Variant("(ub)", (keysym, pressed)),
             )
 
-    def type(self, text: str, per_second: float = 18) -> None:
+    def type(self, text: str, per_second: float = 25) -> None:
         for char in text:
             self.key(KEY_RETURN if char == "\n" else ord(char))
             time.sleep(1 / per_second)
@@ -366,38 +410,105 @@ def state_of(session_id: object) -> object:
     return found["state"] if found else None
 
 
-def play(desktop: Desktop) -> None:
-    """The prototype's scenario: one prompt in one Claude session."""
+def play(desktop: Desktop, output: Path, framerate: int) -> None:
+    """The take of the video: from the main session, one prompt opens a tab per
+    project, each with its dev server in a pane on the right; the focus then comes
+    back to the main tab, on Claude's summary."""
     desktop.key(KEY_ESCAPE)
     started = time.time()
-    project = WORKSPACE
-    claude = claude_binary()
+    # As on a desktop: one Ghostty instance, owning its D-Bus name (cc-ghostty opens
+    # tabs and brings them to the front through it), which opens the window. Started
+    # with `-e`, Ghostty would own no name.
     subprocess.Popen(
-        [
-            "ghostty",
-            "--config-default-files=false",
-            "--maximize=true",
-            "--window-save-state=never",
-            f"--working-directory={project}",
-            "-e",
-            claude,
-        ],
+        ["ghostty", "--gtk-single-instance=true", "--initial-window=false"],
         env=demo_env(),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
-    session = wait_until(lambda: session_in(project, started), 60, "Claude")
-    time.sleep(3)
-    desktop.type("In one sentence, what does this project do?\n")
+    wait_until(lambda: desktop.bus.owned("com.mitchellh.ghostty"), 30, "Ghostty")
+    subprocess.run(
+        [
+            "ghostty",
+            "+new-window",
+            "-e",
+            "env",
+            f"--chdir={WORKSPACE}",
+            claude_binary(),
+        ],
+        env=demo_env(),
+        check=True,
+    )
+    window = wait_until(lambda: desktop.window_of("ghostty"), 30, "Ghostty's window")
+    session = wait_until(lambda: session_in(WORKSPACE, started), 60, "Claude")
+    wait_until(lambda: named(session), 30, "its name")
+    desktop.record(window, output, framerate)
+    time.sleep(2)
+    desktop.type(PROMPT)
+    time.sleep(1)
+    desktop.key(KEY_RETURN)
     wait_until(lambda: state_of(session["session_id"]) == "working", 30, "work")
-    wait_until(lambda: state_of(session["session_id"]) == "done", 120, "the answer")
+    wait_until(lambda: state_of(session["session_id"]) == "done", 600, "the summary")
     time.sleep(3)
+
+
+def crop_to_window(raw: Path, output: Path) -> None:
+    """`raw` cropped to what is not black in its last seconds (the window, whose
+    shadow the stream leaves black), into `output`."""
+    detected = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-sseof",
+            "-3",
+            "-i",
+            str(raw),
+            "-vf",
+            "cropdetect=round=2:reset=0",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stderr
+    crop = detected.rsplit("crop=", 1)[1].split()[0]
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(raw),
+            "-vf",
+            f"crop={crop}",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "slow",
+            "-crf",
+            "14",
+            "-pix_fmt",
+            "yuv420p",
+            str(output),
+        ],
+        check=True,
+    )
+
+
+def named(session: dict[str, object]) -> bool:
+    found = next(
+        (s for s in sessions() if s["session_id"] == session["session_id"]), None
+    )
+    return bool(found and found.get("name") == WORKSPACE.name)
 
 
 def main() -> int:
     global profile
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("output", type=Path, help="the recording (.webm)")
+    parser.add_argument("output", type=Path, help="the take (.mp4)")
     parser.add_argument("--size", default="1600x900", help="the monitor, WxH")
     parser.add_argument("--framerate", type=int, default=30)
     parser.add_argument(
@@ -426,11 +537,13 @@ def main() -> int:
     profile = ensure_profile(args.profile)
     prepare()
     desktop = Desktop((width, height), output.with_suffix(".shell.log"))
+    raw = output.with_suffix(".raw.webm")
     try:
-        desktop.start(output, args.framerate)
-        play(desktop)
+        play(desktop, raw, args.framerate)
     finally:
         desktop.stop()
+    crop_to_window(raw, output)
+    raw.unlink()
     print(f"Recorded {output}")
     return 0
 

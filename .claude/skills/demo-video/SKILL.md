@@ -22,7 +22,7 @@ with Pillow and numpy; `ffmpeg` and the Ubuntu fonts (`fonts-ubuntu`) are needed
 
 ## 1. Find the take
 
-`python3 demo/video/record.py demo/video/out/take.webm` records one by script (see
+`python3 demo/video/record.py demo/video/out/take.mp4` records one by script (see
 `demo/video/README.md`). Recordings by hand land in `~/Vidéos/Captures vidéo/`
 (`Capture vidéo du <date>.mp4`): take the newest, unless the user names one. `ffprobe` it: the window size and the duration.
 
