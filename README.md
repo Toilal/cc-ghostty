@@ -167,6 +167,9 @@ cc-ghostty split right ~/api  # a new session in a pane on the right
 cc-ghostty split down --run "npm run dev"   # or any command: a dev server, logs…
 ```
 
+Stop a command run this way (Ctrl-C) and its tab stays, a shell with the command in
+its history: Up brings it back, to run it again (bash and zsh).
+
 Or just ask Claude: *"open `<project>` in a new tab"*, *"run the app in a pane on the
 right"*, *"run the tests below"*, *"go to the api tab"*, *"close the dev server"*. The
 plugin's skills know the commands, so Claude never has to read their help.

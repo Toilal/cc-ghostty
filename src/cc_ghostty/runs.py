@@ -3,7 +3,8 @@ under control (`ps`, `focus`, `close`, `restore`).
 
 Such a tab runs `cc-ghostty exec-run <id>`, which records its process, titles the
 tab `▶ <name>` and runs the record's command. A Claude tab closes when Claude is
-quit; a command's tab, or a Claude one that failed, then becomes a plain shell. A
+quit; a command's tab, or a Claude one that failed, then becomes a plain shell (a
+command's with the command in its history, to run it again). A
 record is either:
 
 - `command`: a command of the user's (`open-tab --run`, `split --run`), restarted as

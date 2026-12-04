@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import subprocess
 import time
@@ -200,3 +201,47 @@ def test_find_prefers_the_tab_still_running_its_command(isolated_home: Path) -> 
     running = _open_tab(isolated_home, "web")
 
     assert [r.run_id for r in runs.find("web")] == [running.run_id]
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash")
+def test_a_command_tab_s_bash_has_the_command_in_its_history(
+    isolated_home: Path,
+) -> None:
+    from cc_ghostty.commands.exec_run import shell_with_history
+
+    (isolated_home / ".bash_history").write_text("echo before\n")
+    (isolated_home / ".bashrc").write_text("HISTFILE=$HOME/.bash_history\n")
+    argv, env = shell_with_history("/bin/bash", "npm run dev -- --port 3000")
+
+    done = subprocess.run(
+        [*argv, "-i"],
+        env=env,
+        input="history 3\nexit\n",
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+
+    listed = [line.split(None, 1)[1] for line in done.stdout.splitlines() if line]
+    assert listed == ["echo before", "npm run dev -- --port 3000", "history 3"]
+
+
+def test_a_command_tab_s_zsh_relays_to_the_user_s_rc_files(isolated_home: Path) -> None:
+    from cc_ghostty.commands import exec_run
+
+    argv, env = exec_run.shell_with_history("/usr/bin/zsh", "make serve")
+
+    assert argv == ["/usr/bin/zsh"]
+    assert env["CC_GHOSTTY_HISTORY"] == "make serve"
+    zdotdir = Path(env["ZDOTDIR"])
+    assert (zdotdir / ".zshrc").read_text() == exec_run.ZSHRC
+    assert env["CC_GHOSTTY_ZDOTDIR"] == ""
+
+
+def test_another_shell_is_left_as_is() -> None:
+    from cc_ghostty.commands.exec_run import shell_with_history
+
+    argv, env = shell_with_history("/usr/bin/fish", "make serve")
+
+    assert argv == ["/usr/bin/fish"]
+    assert "CC_GHOSTTY_HISTORY" not in env

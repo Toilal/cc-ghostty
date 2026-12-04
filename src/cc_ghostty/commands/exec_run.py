@@ -7,11 +7,72 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 from types import FrameType
 
-from cc_ghostty import claude, procs, runs, sessions
+from cc_ghostty import claude, procs, registry, runs, sessions
 
 FOLLOW_INTERVAL_SECONDS = 2.0
+
+HISTORY_ENV = "CC_GHOSTTY_HISTORY"
+ZDOTDIR_ENV = "CC_GHOSTTY_ZDOTDIR"
+
+# Run as the shell's rc file: the user's own, then the command in the history once
+# it is loaded, before the first prompt.
+BASHRC = f"""[ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
+__cc_ghostty_history() {{
+  [ -n "${{{HISTORY_ENV}-}}" ] && history -s "${HISTORY_ENV}"
+  unset {HISTORY_ENV}
+  PROMPT_COMMAND=${{PROMPT_COMMAND#__cc_ghostty_history;}}
+}}
+PROMPT_COMMAND="__cc_ghostty_history;${{PROMPT_COMMAND-}}"
+"""
+
+# zsh reads its rc files from ZDOTDIR: these relay to the user's.
+ZSHENV = f"""__cc_ghostty_zdotdir=$ZDOTDIR
+ZDOTDIR=${{{ZDOTDIR_ENV}:-$HOME}}
+[[ -f $ZDOTDIR/.zshenv ]] && . $ZDOTDIR/.zshenv
+ZDOTDIR=$__cc_ghostty_zdotdir
+"""
+ZSHRC = f"""ZDOTDIR=${{{ZDOTDIR_ENV}:-$HOME}}
+unset {ZDOTDIR_ENV} __cc_ghostty_zdotdir
+[[ -f $ZDOTDIR/.zshrc ]] && . $ZDOTDIR/.zshrc
+autoload -Uz add-zsh-hook
+__cc_ghostty_history() {{
+  [[ -n ${HISTORY_ENV} ]] && print -s -- "${HISTORY_ENV}"
+  unset {HISTORY_ENV}
+  add-zsh-hook -d precmd __cc_ghostty_history
+}}
+add-zsh-hook precmd __cc_ghostty_history
+"""
+
+
+def _write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists() or path.read_text() != text:
+        path.write_text(text)
+
+
+def shell_with_history(shell: str, command: str) -> tuple[list[str], dict[str, str]]:
+    """The interactive shell a command's tab becomes, `command` already in its
+    history: Up brings it back, to run it again (bash and zsh; another shell as is).
+    """
+    env = dict(os.environ)
+    directory = registry.state_dir() / "shell"
+    name = Path(shell).name
+    if name == "bash":
+        _write(directory / "bashrc", BASHRC)
+        env[HISTORY_ENV] = command
+        return [shell, "--rcfile", str(directory / "bashrc")], env
+    if name == "zsh":
+        zdotdir = directory / "zsh"
+        _write(zdotdir / ".zshenv", ZSHENV)
+        _write(zdotdir / ".zshrc", ZSHRC)
+        env[ZDOTDIR_ENV] = env.get("ZDOTDIR", "")
+        env["ZDOTDIR"] = str(zdotdir)
+        env[HISTORY_ENV] = command
+        return [shell], env
+    return [shell], env
 
 
 def _claude_session(child_pid: int) -> claude.LiveSession | None:
@@ -107,8 +168,11 @@ def run(args: argparse.Namespace) -> int:
         # Claude was quit (`/exit`): its tab goes with it.
         return 0
     # Over, nothing left to restore: the tab becomes a plain shell, so a command's
-    # output, or Claude's error, can still be read.
+    # output, or Claude's error, can still be read, and the command run again.
     for signum in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, signal.SIG_DFL)
+    if record.kind == "command":
+        argv, env = shell_with_history(shell, record.command)
+        os.execvpe(shell, argv, env)
     os.execvp(shell, [shell])
     return 0  # never reached: execvp replaces the process
