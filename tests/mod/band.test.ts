@@ -314,3 +314,45 @@ test('keyboard ctrl-pad names Ctrl with the keypad keys', { options: { band: 'hi
 
   expect(await footerKeys($)).toEqual(['(Ctrl 4) ◀ api', 'docs ▶ (Ctrl 6)', ' (Ctrl 0)  '])
 })
+
+const BUSY = { names: ['api', 'web', 'docs', 'ops'], states: ['working', 'done', 'working', 'working'], index: 2, movedAt: 1, byHand: false }
+
+test('the sessions at work are counted, with the key that cycles through them', { options: { band: 'hint' } }, async ($, on) => {
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: BUSY } : {} }))
+
+  const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
+  const count = await footer.find({ type: 'Text', text: /working$/ })
+  expect(count?.text).toBe('3 sessions working')
+  expect(count?.props.color).toBe('error')
+  expect((await footer.find({ type: 'Text', text: /↓/ }))?.text).toBe(' (Ctrl ↓)  ')
+  await footer.unmount()
+})
+
+test('with the keypad, 1 cycles through the sessions at work', { options: { keyboard: 'pad' } }, async ($, on) => {
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: BUSY } : {} }))
+
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await band.find({ type: 'Button', key: 'working' }))?.props.label).toBe('3 sessions working')
+  expect((await band.find({ type: 'Text', text: /^ \(1\)$/ }))?.text).toBe(' (1)')
+  await band.unmount()
+})
+
+test('the sessions at work come before the questions, a dot between', { options: { band: 'hint' } }, async ($, on) => {
+  const trail = { names: ['api', 'web', 'docs'], states: ['working', 'done', 'waiting'], since: [0, 0, 1], index: 1, movedAt: 1, byHand: false }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+
+  const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
+  const texts = (await footer.findAll({ type: 'Text' })).map(n => n.text)
+  const at = texts.indexOf('2 sessions working')
+  expect(texts.slice(at, at + 3)).toEqual(['2 sessions working', ' (Ctrl ↓) · ', '? docs'])
+  await footer.unmount()
+})
+
+test('no count of the sessions working below two', { options: { band: 'hint' } }, async ($, on) => {
+  const trail = { names: ['api', 'web'], states: ['working', 'done'], index: 1, movedAt: 1, byHand: false }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+
+  const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
+  expect(await footer.find({ type: 'Text', text: /working$/ })).toBeFalsy()
+  await footer.unmount()
+})

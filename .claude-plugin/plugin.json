@@ -49,7 +49,7 @@
     "keyboard": {
       "type": "string",
       "title": "The keys that walk the band",
-      "description": "Which keys, typed in the empty prompt box, walk the band, and which ones it shows: the arrows with Ctrl (ctrl-arrow; Alt ← → too for the first and the last), Shift (shift-arrow) or Alt (alt-arrow), ← → before and after, ↑ the oldest question, ↓ the switches again, Home and End the first and the last, the digits typing as ever; or the numeric keypad's, alone (pad) or with Ctrl (ctrl-pad), Shift (shift-pad) or Alt (alt-pad): 4 and 6 before and after, 7 and 9 the first and the last, 0 the oldest question, 5 the switches again, the arrows left alone.",
+      "description": "Which keys, typed in the empty prompt box, walk the band, and which ones it shows: the arrows with Ctrl (ctrl-arrow; Alt ← → too for the first and the last), Shift (shift-arrow) or Alt (alt-arrow), ← → before and after, ↑ the oldest question, ↓ the next session at work, Home and End the first and the last, the digits typing as ever; or the numeric keypad's, alone (pad) or with Ctrl (ctrl-pad), Shift (shift-pad) or Alt (alt-pad): 4 and 6 before and after, 7 and 9 the first and the last, 0 the oldest question, 1 the next session at work, 5 the switches again, the arrows left alone.",
       "options": [
         "ctrl-arrow",
         "shift-arrow",

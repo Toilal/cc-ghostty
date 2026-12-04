@@ -110,7 +110,8 @@ keys the `keyboard` option says:
 | Ctrl+← Ctrl+→ | Shift or Alt with ← → | `4` `6` | the session before or after, round the list |
 | Ctrl+Home Ctrl+End, Alt+← Alt+→ | Shift or Alt with Home, End | `7` `9` | the first or the last |
 | Ctrl+↑ | Shift or Alt with ↑ | `0` | the oldest question |
-| Ctrl+↓ | Shift or Alt with ↓ | `5` | the automatic switches again |
+| Ctrl+↓ | Shift or Alt with ↓ | `1` | the next busy session (at work or asking), round them: to follow your agents; the band counts them from two |
+|  |  | `5` | the automatic switches again (with the arrows, the band's ↻ Auto) |
 
 With `ctrl-pad`, `shift-pad` or `alt-pad`, the keypad's keys need that modifier. The
 band names the keys of the option's choice; the others type as ever. Ghostty binds

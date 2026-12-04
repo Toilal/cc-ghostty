@@ -313,9 +313,10 @@ function pickedIndex(t: Walked): number {
   return i >= 0 ? i : t.index
 }
 
-/** Moves the pick by `step`, round the list, or to its first or last session, or
- * to the oldest question. */
-function pick($: EngineInterface, step: -1 | 1 | 'first' | 'last' | 'question'): void {
+/** Moves the pick by `step`, round the list, to its first or last session, to the
+ * oldest question, or on to the next session at work, round the list: what the user
+ * follows once nothing waits for them. */
+function pick($: EngineInterface, step: -1 | 1 | 'first' | 'last' | 'question' | 'working'): void {
   const t = shownTrail
   if (t === null) return
   const n = t.names.length
@@ -323,6 +324,7 @@ function pick($: EngineInterface, step: -1 | 1 | 'first' | 'last' | 'question'):
     step === 'first' ? 0
     : step === 'last' ? n - 1
     : step === 'question' ? askingIndex(t)
+    : step === 'working' ? nextWorking(t)
     : (pickedIndex(t) + step + n) % n
   if (i < 0 || i >= n || i === pickedIndex(t)) return
   picked = t.sessions[i]
@@ -357,9 +359,9 @@ async function settle($: EngineInterface): Promise<void> {
  * slips past the band does nothing but type itself), or ← → ↑ ↓ Home End with one
  * modifier, which do nothing in an empty box. Ctrl+Alt with the arrows never comes:
  * Ghostty moves between panes with it, GNOME between workspaces. */
-type WalkStep = 'back' | 'forward' | 'first' | 'last' | 'question' | 'resume'
+type WalkStep = 'back' | 'forward' | 'first' | 'last' | 'question' | 'working' | 'resume'
 /** The numeric keypad's: 4 and 6 its arrows, 7 its Home, 9 its PgUp for the end,
- * 0 the first session asking a question. */
+ * 0 the oldest question, 1 the next session at work, 5 the switches again. */
 const WALK_DIGITS: Record<string, WalkStep> = {
   '4': 'back',
   '5': 'resume',
@@ -367,8 +369,9 @@ const WALK_DIGITS: Record<string, WalkStep> = {
   '7': 'first',
   '9': 'last',
   '0': 'question',
+  '1': 'working',
 }
-const WALK_ARROWS: Record<string, WalkStep> = { left: 'back', right: 'forward', up: 'question', down: 'resume', home: 'first', end: 'last' }
+const WALK_ARROWS: Record<string, WalkStep> = { left: 'back', right: 'forward', up: 'question', down: 'working', home: 'first', end: 'last' }
 /** With Ctrl walking, Alt ← → reach the ends, Home and End being far on a laptop. */
 const WALK_ALT_ENDS: Record<string, WalkStep> = { left: 'first', right: 'last' }
 const WALK_KEY_GRACE_MS = 1500
@@ -486,8 +489,8 @@ const QUESTION_COLOR = '#FF8C00'
 const pressZero = () => `(${keyName('0', '↑')})`
 const backKeys = () => `(${keyName('4', '←')})`
 const nextKeys = () => `(${keyName('6', '→')})`
-/** 5, or the modifier with ↓: resume the switches. */
-const resumeKeys = () => `(${keyName('5', '↓')})`
+/** The keypad's 5 resumes the switches; with the arrows, only the band's button. */
+const resumeKeys = () => (layout().pad ? `(${keyName('5', '')}) ` : '')
 
 /** What the band offers in orange, the questions waiting, and its grey key hint. */
 function offer(t: Walked): [string, string] | null {
@@ -524,6 +527,27 @@ function askingIndexes(t: Walked): number[] {
 
 function askingIndex(t: Walked): number {
   return askingIndexes(t)[0] ?? -1
+}
+
+/** A session busy with its task: at work, or asking a question about it. */
+const busy = (state: string | undefined) => state === 'working' || state === 'waiting'
+
+/** The next busy session after the one picked, round the list; -1 for none. */
+function nextWorking(t: Walked): number {
+  const n = t.names.length
+  const from = pickedIndex(t)
+  for (let k = 1; k < n; k++) {
+    const i = (from + k) % n
+    if (busy(t.states?.[i])) return i
+  }
+  return -1
+}
+
+/** `3 sessions working` and the key that cycles through them: every busy session,
+ * the one shown too; null below two, with nothing to cycle through. */
+function atWork(t: Walked): [string, string] | null {
+  const n = (t.states ?? []).filter(busy).length
+  return n >= 2 ? [`${n} sessions working`, `(${keyName('1', '↓')})`] : null
 }
 
 const MAX_QUESTIONS_NAMED = 3
@@ -566,7 +590,7 @@ function hintParts(trail: Walked | null, announced: Announced | null): HintPart[
     ...(announced !== null && !toBack && !toForth
       ? [{ text: `  → ${announced.toName}${counting}`, look: 'marked' as const }]
       : []),
-    ...(t.byHand && following !== undefined ? [{ text: `  ${resumeKeys()} Auto`, look: 'marked' as const }] : []),
+    ...(t.byHand && following !== undefined && layout().pad ? [{ text: `  ${resumeKeys()}Auto`, look: 'marked' as const }] : []),
   ]
 }
 
@@ -1051,20 +1075,32 @@ export const register: Register = (on, options) => {
     const countdown = announced === null ? [] : [h(Text, { color: ACCENT }, counting)]
     // Paused by walking, with a session waiting: where the countdown would run, a
     // button to switch again.
-    const resume = t.byHand && following !== undefined ? `${resumeKeys()} ↻ Auto` : ''
+    const resume = t.byHand && following !== undefined ? `${resumeKeys()}↻ Auto` : ''
     const resuming = resume ? [h(Text, {}, ' '), pressable('resume', resume, () => resumeAutoSwitch($), true)] : []
     const offered = offer(t)
     const answer = offered?.[0] ?? ''
     const press = offered?.[1] ?? ''
+    const working = atWork(t)
     const answering = answer
       ? [
-          h(Text, {}, ' '),
+          h(Text, { dimColor: true }, working ? ' · ' : '  '),
           h(
             Button,
             { key: 'question', label: answer, onPress: async () => pick($, 'question'), ...(terminal ? { plain: true as const } : {}) },
             h(Text, { color: QUESTION_COLOR }, answer),
           ),
           h(Text, { dimColor: true }, ` ${press}`),
+        ]
+      : []
+    const followingWork = working
+      ? [
+          h(Text, {}, '  '),
+          h(
+            Button,
+            { key: 'working', label: working[0], onPress: async () => pick($, 'working'), ...(terminal ? { plain: true as const } : {}) },
+            h(Text, { color: 'error' }, working[0]),
+          ),
+          h(Text, { dimColor: true }, ` ${working[1]}`),
         ]
       : []
     const notes =
@@ -1074,7 +1110,7 @@ export const register: Register = (on, options) => {
           ? ['in an empty prompt · auto_switch in /plugin, ghostty options', 'in an empty prompt']
           : [`${reason(announced)} · any key stays`, 'any key stays']
     return band(
-      where.length + back.length + forth.length + here.length + counting.length + (resume ? resume.length + 1 : 0) + (answer ? answer.length + press.length + 2 : 0),
+      where.length + back.length + forth.length + here.length + counting.length + (resume ? resume.length + 1 : 0) + (answer ? answer.length + press.length + 3 : 0) + (working ? working[0].length + working[1].length + 3 : 0),
       notes,
       ...(alone ? [h(Text, {}, where)] : [...dotTexts(t).map(([props, text]) => h(Text, props, text)), h(Text, {}, ' ')]),
       previous === undefined ? greyed(back) : pressable('back', back, () => walkTrail($, 'back'), toBack),
@@ -1083,6 +1119,7 @@ export const register: Register = (on, options) => {
       following === undefined ? greyed(forth) : pressable('forward', forth, () => walkTrail($, 'forward'), toForth),
       ...(toBack ? [] : countdown),
       ...resuming,
+      ...followingWork,
       ...answering,
     )
   }).catch(($, e, next) => next(e))
@@ -1103,12 +1140,14 @@ export const register: Register = (on, options) => {
     // change from one session to the next, the dots stay put. The question 0 goes to
     // comes before them.
     const offered = trail ? offer(trail) : null
+    const working = trail ? atWork(trail) : null
     const dots =
       trail !== null && trail.names.length > 1
         ? [
             h(
               Box,
               { flexDirection: 'row' },
+              ...(working ? [h(Text, { color: 'error' }, working[0]), h(Text, { dimColor: true }, ` ${working[1]}${offered ? ' · ' : '  '}`)] : []),
               ...(offered
                 ? [h(Text, { color: QUESTION_COLOR }, offered[0]), h(Text, { dimColor: true }, ` ${offered[1]}  `)]
                 : []),

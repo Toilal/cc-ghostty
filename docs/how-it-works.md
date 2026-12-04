@@ -168,8 +168,11 @@ orange a question, a dotted `◌` in `success` green a finished turn, a heavy `�
 then Back, the name of the session shown and Next (greyed out when no other session
 is open). Ctrl+← and Ctrl+→ in the empty prompt box move the band's pick in
 place, round the list (Ctrl+Home or Alt+← to the first session, Ctrl+End or Alt+→
-to the last, Ctrl+↑ to the oldest question (`since` in the list), Ctrl+↓ resuming
-the switches); the `keyboard` option picks Shift (`shift-arrow`) or Alt
+to the last, Ctrl+↑ to the oldest question (`since` in the list), Ctrl+↓ on to
+the next busy session (at work or asking a question), round them, which the band
+counts in red from two, the session shown included: `3 sessions working (Ctrl ↓)`;
+the keypad's 5 resumes the switches, the band's ↻ Auto with the arrows); the
+`keyboard` option picks Shift (`shift-arrow`) or Alt
 (`alt-arrow`) instead, or the keypad (`pad`: 4, 6, 7, 9, 0, 5; `ctrl-pad`,
 `shift-pad`, `alt-pad` with that modifier), and the band names
 the keys it picked. The band offers the questions in orange while another session
