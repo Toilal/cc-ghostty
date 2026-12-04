@@ -2,6 +2,34 @@
 
 <!-- version list -->
 
+## v0.7.0 (2026-12-04)
+
+### Bug Fixes
+
+- **ghostty**: Open a tab in the window of the session asking for it, not the focused one
+  ([`7444e64`](https://github.com/Toilal/cc-ghostty/commit/7444e645a26c237dc9941e0e2690e6009b742d0b))
+
+### Features
+
+- **runs**: Leave a stopped command in its tab's shell history, to run it again
+  ([`3acc233`](https://github.com/Toilal/cc-ghostty/commit/3acc2336711fe68754f9b29f4e5555338b36fa37))
+
+- **waiting**: Cycle through the busy sessions with ↓ or 1, counted on the band
+  ([`31d983d`](https://github.com/Toilal/cc-ghostty/commit/31d983d97e1e981b450d0d5d91f38bf1882e4863))
+
+- **waiting**: Draw the band as plainly as its hint: no brackets, the same colors
+  ([`12a4129`](https://github.com/Toilal/cc-ghostty/commit/12a412957ba67e268698bfc28194e9e5858c83e3))
+
+- **waiting**: Order the band as Ghostty's tabs, and go answer the questions with 0
+  ([`4bb3b8a`](https://github.com/Toilal/cc-ghostty/commit/4bb3b8afa6a837ae8cf2038fae7fd25dd6050f41))
+
+- **waiting**: Pick the keys that walk the band, and name them on it
+  ([`f1ce774`](https://github.com/Toilal/cc-ghostty/commit/f1ce77434fa2ea11ece55fb147ecdd3822255c64))
+
+- **waiting**: Walk the sessions in Ghostty from a band, with optional automatic switches
+  ([`efc1c63`](https://github.com/Toilal/cc-ghostty/commit/efc1c63d6cb1dc618e82e68a8cb468ebb570c51f))
+
+
 ## v0.6.0 (2026-12-04)
 
 ### Features
