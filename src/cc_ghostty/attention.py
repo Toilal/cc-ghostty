@@ -1,10 +1,13 @@
 """Whether a Claude session waits for its user, and the bell that says so on its tab.
 
-A session is `working`, `waiting` (a question or a permission to answer) or `done`
-(its turn is over, it waits for a prompt). The hooks and the mod record the last state
-of each session. Ringing its terminal's bell has Ghostty mark the tab (a 🔔 in its
-title, and the window's urgency hint: `bell-features` `title` and `attention`, on by
-default) until the user visits it.
+A session is `working`, `waiting` (a question, a permission or a dialog to answer) or
+`done` (its turn is over, it waits for a prompt), as Claude Code tells the mod
+(`session.state`), which records it here (`cc-ghostty signal`). Ringing its terminal's
+bell has Ghostty mark the tab (a 🔔 in its title, and the window's urgency hint:
+`bell-features` `title` and `attention`, on by default) until the user visits it.
+
+The sessions waiting or done form the queue of the band (module `waiting`); a session
+the user visited is `served` and leaves it until its state changes.
 """
 
 from __future__ import annotations
@@ -12,30 +15,31 @@ from __future__ import annotations
 import json
 import os
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from cc_ghostty import claude, procs, registry
+from cc_ghostty import procs, registry
 
 WORKING = "working"
 WAITING = "waiting"
 DONE = "done"
 STATES = (WORKING, WAITING, DONE)
 
-NOTIFY_OPTION = "notify"
-NOTIFY_ALL = "all"
-NOTIFY_QUESTIONS = "questions"
-NOTIFY_OFF = "off"
-NOTIFY_CHOICES = (NOTIFY_ALL, NOTIFY_QUESTIONS, NOTIFY_OFF)
+SETTING_ALL = "all"
+SETTING_QUESTIONS = "questions"
+SETTING_OFF = "off"
+SETTINGS = (SETTING_ALL, SETTING_QUESTIONS, SETTING_OFF)
 
-# A permission prompt leaves no trace once answered but the conversation going on.
-MOVED_ON_GRACE_SECONDS = 2.0
+DEFAULT_DELAY_SECONDS = 3.0
 
 
 @dataclass
 class Attention:
     state: str
-    at: float
+    at: float = field(default_factory=time.time)
+    auto_switch: str = SETTING_ALL
+    delay: float = DEFAULT_DELAY_SECONDS
+    served: bool = False
 
 
 def _dir() -> Path:
@@ -46,12 +50,30 @@ def _path(session_id: str) -> Path:
     return _dir() / f"{session_id}.json"
 
 
-def record(session_id: str, state: str) -> None:
+def _save(session_id: str, attention: Attention) -> None:
     path = _path(session_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"state": state, "at": time.time()}))
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(asdict(attention)))
     tmp.replace(path)
+
+
+def record(
+    session_id: str,
+    state: str,
+    auto_switch: str = SETTING_ALL,
+    delay: float = DEFAULT_DELAY_SECONDS,
+) -> Attention:
+    attention = Attention(state, auto_switch=auto_switch, delay=delay)
+    _save(session_id, attention)
+    return attention
+
+
+def mark_served(session_id: str, served: bool = True) -> None:
+    found = recorded(session_id)
+    if found and found.served != served:
+        found.served = served
+        _save(session_id, found)
 
 
 def forget(session_id: str) -> None:
@@ -59,55 +81,39 @@ def forget(session_id: str) -> None:
 
 
 def recorded(session_id: str) -> Attention | None:
+    """The session's last state, None when it never recorded one (it started before
+    the plugin was loaded)."""
     try:
         data = json.loads(_path(session_id).read_text())
-        return Attention(state=str(data["state"]), at=float(data["at"]))
+        return Attention(
+            state=str(data["state"]),
+            at=float(data["at"]),
+            auto_switch=setting(str(data.get("auto_switch", ""))),
+            delay=float(data.get("delay", DEFAULT_DELAY_SECONDS)),
+            served=bool(data.get("served", False)),
+        )
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
-def _moved_on(transcript: Path, since: float) -> bool:
-    try:
-        if transcript.stat().st_mtime <= since + MOVED_ON_GRACE_SECONDS:
-            return False
-    except OSError:
-        return False
-    last = claude.read_activity(transcript).last_active
-    return last is not None and last > since + MOVED_ON_GRACE_SECONDS
-
-
-def state_of(session_id: str, transcript: Path | None) -> Attention | None:
-    """The session's state, None when it never recorded one (it started before the
-    plugin was loaded)."""
-    found = recorded(session_id)
-    if (
-        found
-        and found.state == WAITING
-        and transcript
-        and _moved_on(transcript, found.at)
-    ):
-        return Attention(WORKING, found.at)
+def all_recorded() -> dict[str, Attention]:
+    found = {}
+    for path in _dir().glob("*.json"):
+        if attention := recorded(path.stem):
+            found[path.stem] = attention
     return found
 
 
-def of_session(session_id: str, config_dir: str | None) -> Attention | None:
-    """`state_of` a running session, its transcript found through its records."""
-    record = registry.get(session_id)
-    path = record.transcript_path if record and record.transcript_path else None
-    transcript = Path(path) if path else claude.find_transcript(config_dir, session_id)
-    return state_of(session_id, transcript)
+def setting(value: str) -> str:
+    """A `notify` or `auto_switch` option's value, `all` when unset or unknown."""
+    return value if value in SETTINGS else SETTING_ALL
 
 
-def notify_setting(options: dict[str, str]) -> str:
-    """The `notify` plugin option: which states ring the session's tab."""
-    value = options.get(NOTIFY_OPTION, "")
-    return value if value in NOTIFY_CHOICES else NOTIFY_ALL
-
-
-def rings(state: str, notify: str) -> bool:
+def applies(state: str, value: str) -> bool:
+    """Whether a `notify` or `auto_switch` setting covers a session in `state`."""
     if state == WAITING:
-        return notify in (NOTIFY_ALL, NOTIFY_QUESTIONS)
-    return state == DONE and notify == NOTIFY_ALL
+        return value in (SETTING_ALL, SETTING_QUESTIONS)
+    return state == DONE and value == SETTING_ALL
 
 
 def in_ghostty() -> bool:
@@ -135,19 +141,23 @@ def ring(claude_pid: int) -> bool:
     return True
 
 
-def signal(session_id: str, state: str, *, bell: bool) -> None:
-    """Record the session's state and, when `bell`, ring its tab."""
-    record(session_id, state)
-    if bell and in_ghostty() and (claude_pid := procs.find_claude_pid()):
+def signal(
+    session_id: str,
+    state: str,
+    *,
+    bell: bool,
+    auto_switch: str = SETTING_ALL,
+    delay: float = DEFAULT_DELAY_SECONDS,
+    claude_pid: int | None = None,
+) -> Attention:
+    """Record the session's state and, when `bell`, ring its tab: the terminal of
+    `claude_pid`, else of the Claude process this one runs under."""
+    attention = record(session_id, state, auto_switch, delay)
+    if bell and (
+        claude_pid or (in_ghostty() and (claude_pid := procs.find_claude_pid()))
+    ):
         ring(claude_pid)
-
-
-def is_permission_prompt(hook_input: dict[str, object]) -> bool:
-    """A `Notification` hook asking for a permission, not the reminder Claude Code
-    sends after a minute without a prompt."""
-    if hook_input.get("notification_type") == "permission_prompt":
-        return True
-    return "permission" in str(hook_input.get("message", "")).lower()
+    return attention
 
 
 def prune(max_age_seconds: float) -> None:

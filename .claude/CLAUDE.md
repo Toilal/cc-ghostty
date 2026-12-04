@@ -19,7 +19,7 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
 ## Layout
 
 - `.claude-plugin/` — plugin manifest and a single-plugin marketplace (the plugin from `main` over HTTPS: a `github` source clones over SSH).
-- `hooks/hooks.json` — `SessionStart` / `Stop` / `Notification` / `SessionEnd` call
+- `hooks/hooks.json` — `SessionStart` / `Stop` / `SessionEnd` call
   `bin/cc-ghostty hook …` (the first two also snapshot the layout, detached), and
   `modules` loads the mod `hooks/register.ts`.
 - `hooks/register.ts` — the mod (Claude Code function hooks, TypeScript): names each
@@ -31,8 +31,9 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   per repository in `$.state`, whose contract is `types/ghostty.d.ts`, until an hour
   without touching it), and the `report_back` tool a session that got a task calls to
   keep the one that handed it over posted (progress, decision needed, done); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
-  keep running or need a human; it records (`signal`) when an `AskUserQuestion` dialog
-  opens, ringing the tab, and when the session works again. What Claude must know to use the tools lives in their
+  keep running or need a human; it records (`signal`) the session's `session.state`
+  (working, waiting, done), which rings the tab and feeds the queue of sessions waiting, and
+  draws the band of the sessions (`AbovePrompt`, or `SessionMode` with `band` `hint`) from `waiting/sessions.json`, `trail.json` and `pending.json`. What Claude must know to use the tools lives in their
   descriptions: an organization's plugin may keep a person's plugins out of the system
   prompt (`prompt.compose`). It delegates all machine work to `bin/cc-ghostty`
   (`route`, `open-tab`, `split`, `focus`, `signal`) through `$.process.run`.
@@ -50,7 +51,14 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   - `restore.py` — interrupted-session detection, batching, account filter, resume
     command.
   - `attention.py` — whether a session works or waits for its user (`ps`, `next`),
-    recorded by the hooks and the mod (`signal`), and the bell rung on its terminal.
+    recorded by the mod (`signal`), and the bell rung on its terminal.
+  - `waiting.py` — every session in Ghostty, listed for the mod's band in the
+    `order` option's order (Ghostty's tabs, the panes of a tab learned as the user
+    moves between them; waiting first; by start), the queue of those waiting for the user, and
+    the watcher (`watch`, one per machine, running while sessions are open in Ghostty)
+    that, with `auto_switch` on, brings them to the front in turn once the user is
+    idle, announcing each switch.
+  - `idle.py` — seconds since the last keyboard or mouse input (Mutter, IOKit).
   - `runs.py` — records of every tab cc-ghostty opens (Claude or `--run` command),
     run through `commands/exec_run.py`, the launcher that follows the tab's process
     and Claude session and records how it ended.
@@ -81,12 +89,15 @@ uv sync                              # dev env (all groups)
 uv run pytest                        # tests
 uv run pre-commit run --all-files    # ruff check, ruff format, mypy
 claude plugin validate .             # manifest, hooks and the mod as the engine reads them
+claude plugin test .                 # the mod's tests (tests/mod/*.test.ts) against the engine
 ```
 
 The mod's API types are written by Claude Code into `.claude-plugin/types/` (ignored)
 when it loads the plugin from a watched folder; `tsc -p .` type-checks against them.
 Dev install: symlink the repo to `<claude config dir>/skills/cc-ghostty`; Claude Code
 loads it as `ghostty@skills-dir` (the name comes from `plugin.json`, not from the link's name) and reloads it on save.
+`cc-ghostty waiting reload` has every session with the band run `/reload-plugins`;
+the watcher restarts itself on new code.
 
 Commit messages follow Conventional Commits (checked by commitizen in `commit-msg` and
 in CI): python-semantic-release derives versions and the changelog from them.
@@ -169,6 +180,12 @@ Ghostty:
   splits… (`close` with no running process closes without confirmation).
 - A second Ghostty instance via `--class=…`, launched from a Claude Bash tool, gets no
   D-Bus name: dead end for targeting a window.
+- A window's title is its focused tab's focused pane's: AT-SPI's active frame names
+  the terminal that has the keyboard. Walking every tab costs 100-200 ms; the frames
+  alone, from a Python kept running, under 10 ms.
+- GNOME's idle time: `org.gnome.Mutter.IdleMonitor` `GetIdletime` on
+  `/org/gnome/Mutter/IdleMonitor/Core` (ms, keyboard and mouse, Wayland too). A tty's
+  atime is no substitute: the kernel updates it at most every few seconds.
 - D-Bus `reload-config` re-reads included files, and the next `split-*` runs the new
   `command` (through `/bin/sh -c`). AT-SPI lists Ghostty's windows (frames, with an
   ACTIVE state) in the order of the `window/N` objects, and their tabs in order.
@@ -191,6 +208,9 @@ Claude Code:
 - Live session entries also carry `name` (the `/rename` or `--name` value). `claude
   --name X` starts a named session. `/proc/<pid>/environ` of a session gives its
   `GHOSTTY_SURFACE_ID`, i.e. its tab.
+- A mod hears `session.state` (`busy`, `waiting` with `waitingFor`, `idle`) on each
+  change; a session starts `idle` without the event. `prompt.edit` fires on each key
+  typed in the prompt box, `$.prompt.read()` gives the draft.
 - A mod's `$.session.send({ to: { sessionId } })` delivers a message to another local
   session, as SendMessage does (per the API docs; not yet verified across
   `CLAUDE_CONFIG_DIR`s).

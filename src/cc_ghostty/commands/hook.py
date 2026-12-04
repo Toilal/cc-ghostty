@@ -16,7 +16,6 @@ def run(args: argparse.Namespace) -> int:
     try:
         hook_input = json.loads(sys.stdin.read() or "{}")
         session_id = hook_input.get("session_id")
-        notify = attention.notify_setting(registry.plugin_options())
         if args.event == "session-start":
             registry.record_start(hook_input)
             registry.prune(RECORD_RETENTION_SECONDS)
@@ -31,16 +30,7 @@ def run(args: argparse.Namespace) -> int:
                 attention.forget(session_id)
             if ended is not None and ended.end_reason == registry.SIGNALLED:
                 runs.settle_later()
-        elif not registry.is_interactive_session():
-            return 0
-        elif args.event == "notification":
-            if session_id and attention.is_permission_prompt(hook_input):
-                bell = attention.rings(attention.WAITING, notify)
-                attention.signal(session_id, attention.WAITING, bell=bell)
-        else:
-            if session_id:
-                bell = attention.rings(attention.DONE, notify)
-                attention.signal(session_id, attention.DONE, bell=bell)
+        elif registry.is_interactive_session():
             registry.record_turn(hook_input)
             runs.settle_closed_tabs()
             layout.snapshot_soon()

@@ -21,6 +21,7 @@ import fcntl
 import json
 import os
 import re
+import select
 import shlex
 import shutil
 import signal
@@ -149,6 +150,66 @@ def accessible_windows() -> list[dict[str, object]] | None:
     return found if isinstance(found, list) else None
 
 
+class _WindowsProbe:
+    """The accessibility tree's windows, asked of one long-running system Python."""
+
+    TIMEOUT = 5.0
+
+    def __init__(self) -> None:
+        self._process: subprocess.Popen[str] | None = None
+        self._pid: int | None = None
+
+    def _start(self, pid: int) -> subprocess.Popen[str] | None:
+        if not Path(SYSTEM_PYTHON).exists():
+            return None
+        try:
+            return subprocess.Popen(
+                [SYSTEM_PYTHON, str(ATSPI_SCRIPT), "--serve", str(pid)],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            )
+        except OSError:
+            return None
+
+    def stop(self) -> None:
+        if self._process is not None:
+            self._process.kill()
+            self._process.wait()
+        self._process = None
+
+    def windows(self) -> list[dict[str, object]] | None:
+        pid = ghostty_pid()
+        if pid is None:
+            self.stop()
+            return None
+        if (
+            self._process is None
+            or self._process.poll() is not None
+            or pid != self._pid
+        ):
+            self.stop()
+            self._process, self._pid = self._start(pid), pid
+        process = self._process
+        if process is None or process.stdin is None or process.stdout is None:
+            return None
+        try:
+            process.stdin.write("\n")
+            process.stdin.flush()
+            ready, _, _ = select.select([process.stdout], [], [], self.TIMEOUT)
+            found = json.loads(process.stdout.readline()) if ready else None
+        except (OSError, ValueError):
+            found = None
+        if not isinstance(found, list):
+            self.stop()
+            return None
+        return found
+
+
+_probe = _WindowsProbe()
+
+
 def active_window_path() -> str:
     paths = window_paths()
     if len(paths) == 1:
@@ -172,6 +233,9 @@ def _pane_lock() -> Iterator[None]:
     with lock.open("w") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         yield
+
+
+CALLER_FOCUS_DELAY = 0.3
 
 
 def _caller_surface() -> str | None:
@@ -257,6 +321,10 @@ class LinuxBackend:
 
     def open_tabs(self, commands: Sequence[str], target: Target) -> None:
         if target == "current-window":
+            # `+new-tab` opens in the focused window: the caller's, brought back once
+            # (presenting it between the tabs would hide each before it starts).
+            if self.focus_caller():
+                time.sleep(CALLER_FOCUS_DELAY)
             for command in commands:
                 self._new_tab(command)
                 time.sleep(TAB_START_DELAY)
@@ -325,6 +393,13 @@ class LinuxBackend:
             # A window with one tab may show no tab bar: its title is the tab's.
             layout.append(titles or [str(window.get("title") or "")])
         return layout
+
+    def focused_title(self) -> str | None:
+        windows = _probe.windows()
+        active = [w for w in windows or [] if w.get("active")]
+        if len(active) != 1:
+            return None
+        return str(active[0].get("title") or "") or None
 
     def caller_window_tabs(self) -> int | None:
         surface = _caller_surface()

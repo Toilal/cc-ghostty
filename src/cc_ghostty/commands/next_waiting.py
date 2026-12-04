@@ -18,7 +18,7 @@ def waiting() -> list[tuple[sessions.Session, attention.Attention]]:
     for session in sessions.live():
         if session.pid == own_pid or not session.in_ghostty:
             continue
-        state = attention.of_session(session.session_id, session.config_dir)
+        state = attention.recorded(session.session_id)
         if state and state.state in URGENCY:
             found.append((session, state))
     return sorted(found, key=lambda pair: (URGENCY[pair[1].state], pair[1].at))

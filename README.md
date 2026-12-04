@@ -90,16 +90,86 @@ has waited longest, questions first.
 The `notify` plugin option chooses what rings: `all` (the default), `questions` (only
 questions and permissions, not finished turns) or `off`.
 
+### ⏭️ Walk your sessions
+
+A band above every prompt lists every Claude session open in Ghostty, in the order of
+its tabs, window by window, the panes of a tab together. The `order` option lists
+them instead with the ones waiting for you first (`waiting`: questions and
+permissions, then finished turns, each the longest waiting first, then the others),
+or by when they started (`oldest`, `newest`). Each dot takes its session's color (a heavy orange `⭘` a question, a dotted green `◌` a finished
+turn, nothing going on, a heavy red `⭘` at work, busy):
+
+> [ghostty] ○●○ (Ctrl ←) ◀ api  web  docs ▶ (Ctrl →) &nbsp;&nbsp; *in an empty prompt*
+
+Its buttons take you to the session before or after, and the dots show where you
+stand. Typed in the empty prompt box, the arrows with Ctrl pick a session, or the
+keys the `keyboard` option says:
+
+| `ctrl-arrow` (default) | `shift-arrow`, `alt-arrow` | `pad`, `ctrl-pad`, `shift-pad`, `alt-pad` | Picks |
+|---|---|---|---|
+| Ctrl+← Ctrl+→ | Shift or Alt with ← → | `4` `6` | the session before or after, round the list |
+| Ctrl+Home Ctrl+End, Alt+← Alt+→ | Shift or Alt with Home, End | `7` `9` | the first or the last |
+| Ctrl+↑ | Shift or Alt with ↑ | `0` | the oldest question |
+| Ctrl+↓ | Shift or Alt with ↓ | `1` | the next busy session (at work or asking), round them: to follow your agents; the band counts them from two |
+|  |  | `5` | the automatic switches again (with the arrows, the band's ↻ Auto) |
+
+With `ctrl-pad`, `shift-pad` or `alt-pad`, the keypad's keys need that modifier. The
+band names the keys of the option's choice; the others type as ever. Ghostty binds
+Alt with the digits to its tabs (`goto_tab`) and Ctrl+0 to `reset_font_size`, and with
+Num Lock on, Shift turns the keypad's digits into arrows: unbind or pick another
+choice if these do not reach Claude Code. Ghostty binds Shift with the arrows to `adjust_selection` and Shift
+with Home and End to scrolling: with `shift-arrow`, unbind them in Ghostty's config
+if they do not reach Claude Code (`keybind = shift+arrow_left=unbind`, …). Ctrl+Alt with the arrows never
+reaches Claude Code: Ghostty moves between panes with
+it, GNOME between workspaces. The band offers the questions in orange before its dots
+(`? api, web (Ctrl ↑)`, the oldest first, three
+named at most then `+N`, while one waits; once
+you answer it, you go on to the next oldest one, and back where you were once
+none is left, while a question you dismiss, or chat
+about, keeps you there), its name
+shown between the two buttons; hold one down to run along the list, and the tab
+comes to the front once you let go. One typed as the band goes away is dropped, not
+typed. Back and Next are greyed out when no other session is open. The `band` plugin
+option set to `hint` puts it, as text, at the right end of the line under the prompt
+(`(Ctrl ←) ◀ api  web  docs ▶ (Ctrl →)`, its dots on the row below, where Claude Code shows its modes, Back and Next greyed out
+the same way): no line of its own, no buttons, the
+keys walk it; set to `switches`, it shows only around an automatic switch.
+
+#### Taken to them once you are idle
+
+Turn on `auto_switch` (`all`, or `questions` for questions and permissions only; `off`
+by default) and, once you stop typing for a few seconds (`auto_switch_delay`, 3), the
+band counts down to the next session waiting for you, then takes you there:
+
+> [ghostty] ●○ (Ctrl ←) ◀ Back  api  **web ▶ (Ctrl →)** ⠋ 5s &nbsp;&nbsp; *web waits for your answer · any key stays*
+
+Any key or a mouse move calls it off, and a draft in the prompt keeps you where
+you are. It never leaves a session that asks you something, never switches while
+another application has the focus, and switches once per idle spell: the next waits
+until you have done something and stopped again. A key pressed always counts as
+being at work; the mouse only when it really moves, not when it is nudged. Once none
+is left, it brings you back where the round started. Do nothing in the session it
+took you to for 30 seconds and it takes you back to the one you were in: you did not
+see it, so it rings again and waits for you.
+
+Walking the band yourself, shown all the time, pauses the switches: while a session waits,
+**(5) ↻ Auto** (or its key) switches again. Not now? `cc-ghostty waiting pause 1h`. The
+switches need GNOME on Linux (or macOS) to tell that you are idle.
+
 ### 🗂️ All your sessions, one command away
 
 ```sh
 cc-ghostty ps                 # every running session: name, account, state, repository
 cc-ghostty focus api          # jump to its tab
 cc-ghostty next               # jump to the session waiting for you
+cc-ghostty waiting pause 1h   # no automatic switch for an hour
 cc-ghostty close api2         # close its tab for good
 cc-ghostty split right ~/api  # a new session in a pane on the right
 cc-ghostty split down --run "npm run dev"   # or any command: a dev server, logs…
 ```
+
+Stop a command run this way (Ctrl-C) and its tab stays, a shell with the command in
+its history: Up brings it back, to run it again (bash and zsh).
 
 Or just ask Claude: *"open `<project>` in a new tab"*, *"run the app in a pane on the
 right"*, *"run the tests below"*, *"go to the api tab"*, *"close the dev server"*. The
@@ -153,13 +223,11 @@ Outside Ghostty, restore prints the commands to run instead of opening tabs.
 Everything stays on your machine: cc-ghostty makes no network request and sends
 nothing anywhere.
 
-- **Hooks.** `SessionStart`, `Stop`, `Notification` and `SessionEnd` run
+- **Hooks.** `SessionStart`, `Stop` and `SessionEnd` run
   `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty hook …`, which records the session (id,
   directory, `CLAUDE_CONFIG_DIR`, Claude's pid, Ghostty tab) and how it ended. The
   first two also start a background snapshot of Ghostty's windows and tab titles, at
-  most every 20 seconds. `Stop` (a finished turn) and `Notification` (a permission to
-  give) record that the session waits and ring its tab's bell, writing the BEL
-  character to its terminal. A hook never fails a session: errors are swallowed.
+  most every 20 seconds. A hook never fails a session: errors are swallowed.
 - **The mod** (`hooks/register.ts`, loaded by `hooks/hooks.json`):
   - names each new session you start yourself after its repository, by running
     `/rename` (resumed and restored sessions keep theirs);
@@ -170,12 +238,16 @@ nothing anywhere.
     (reading one is not asked about), and
     before Bash runs a command that keeps running or needs you (a dev server, a
     login); it never blocks a tool call when it fails;
-  - records when a question is asked and when you answer or send a prompt, ringing
-    the tab's bell for the question;
+  - records whether the session works, waits for an answer or finished its turn, as
+    Claude Code tells it, ringing the tab's bell (the BEL character written to its
+    terminal) when it starts waiting;
+  - shows the band of the sessions waiting for you above the prompt;
   - keeps your last prompt in memory, to hand it over to the Claude session you pick
     (`$.session.send`, local);
   - runs `bin/cc-ghostty` for the machine work (finding sessions, opening tabs, panes).
-- **What it reads:** Claude Code's live sessions (`<config dir>/sessions/*.json`), the
+- **What it reads:** how long you have been idle (GNOME's idle monitor, IOKit on
+  macOS) and the focused Ghostty window's title, while a session waits for
+  you; Claude Code's live sessions (`<config dir>/sessions/*.json`), the
   transcripts of the sessions it lists or restores (titles, and the last prompt and
   reply for "where you stopped"), the account email in `.claude.json`, and the
   environment of Claude processes (their Ghostty tab, through `GHOSTTY_SURFACE_ID`).
@@ -183,7 +255,7 @@ nothing anywhere.
   `~/.local/state/cc-ghostty/`. Records older than 14 days are deleted, and only the
   last 50 layout snapshots are kept.
 - **What it runs:** `ghostty`, `gdbus` and the system `python3` (accessibility tree)
-  on Linux, `osascript` on macOS, and `claude` to start or resume sessions in the tabs
+  on Linux, `osascript` and `ioreg` (idle time) on macOS, and `claude` to start or resume sessions in the tabs
   it opens.
 - **What it changes:** nothing in Claude Code's settings or permissions.
   `cc-ghostty setup` (offered by `/ghostty:doctor`, on Linux) adds one `config-file`

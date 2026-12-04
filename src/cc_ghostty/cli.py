@@ -16,6 +16,10 @@ from cc_ghostty import __version__
 Handler = Callable[[argparse.Namespace], int]
 
 
+# waiting.ORDERS: kept here, as cli.py imports nothing of the package.
+ORDERS = ("tabs", "waiting", "oldest", "newest")
+
+
 def _add_command(
     sub: argparse._SubParsersAction[argparse.ArgumentParser],
     name: str,
@@ -118,6 +122,63 @@ def build_parser() -> argparse.ArgumentParser:
 
     focus = _add_command(sub, "focus", "bring a session's Ghostty tab to the front")
     _add_session_argument(focus)
+
+    waiting = _add_command(
+        sub,
+        "waiting",
+        "the sessions waiting for you: the band's round, the automatic switches",
+    )
+    waiting.add_argument(
+        "action",
+        nargs="?",
+        default="status",
+        choices=[
+            "status",
+            "pause",
+            "resume",
+            "back",
+            "forward",
+            "cancel",
+            "log",
+            "id",
+            "where",
+            "start",
+            "to",
+            "reload",
+        ],
+        help="status (default); pause [DURATION]: 30m, 2h… (1 h by default); resume; "
+        "back, forward: along the band's list; cancel [WHY]: call off the announced "
+        "switch; log: what the watcher decided lately, and why; start: the watcher, "
+        "unless it runs; to SESSION --from SESSION: bring one to the front; reload: "
+        "have every session reload its plugins",
+    )
+    waiting.add_argument(
+        "value",
+        nargs="?",
+        help="pause: how long; cancel: why; back, forward: the session to start "
+        "from (where the user stands by default); id: a session, whose tab's own is "
+        "printed (a conversation Claude moved to the background runs under another)",
+    )
+    waiting.add_argument(
+        "--order", choices=ORDERS, help="start: the band's order option"
+    )
+    waiting.add_argument(
+        "--answer",
+        action="store_true",
+        help="to: to answer its question, coming back once answered",
+    )
+    waiting.add_argument(
+        "--from",
+        dest="from_session",
+        metavar="SESSION",
+        help="to: the session whose band picked it",
+    )
+    waiting.add_argument(
+        "--pause",
+        action="store_true",
+        help="back, forward: also pause the switches until `resume` (the band shown "
+        "all the time walks so)",
+    )
 
     _add_command(
         sub,
@@ -226,9 +287,7 @@ def build_parser() -> argparse.ArgumentParser:
     route.add_argument("path")
 
     hook = _add_command(sub, "hook", "entry point for Claude Code hooks")
-    hook.add_argument(
-        "event", choices=["session-start", "session-end", "stop", "notification"]
-    )
+    hook.add_argument("event", choices=["session-start", "session-end", "stop"])
 
     signal = _add_command(
         sub,
@@ -238,6 +297,25 @@ def build_parser() -> argparse.ArgumentParser:
     signal.add_argument("state", choices=["working", "waiting", "done"])
     signal.add_argument("--session", required=True, help="this session's id")
     signal.add_argument("--bell", action="store_true", help="ring the session's tab")
+    signal.add_argument(
+        "--auto-switch",
+        choices=["all", "questions", "off"],
+        help="the session's auto_switch option",
+    )
+    signal.add_argument(
+        "--delay",
+        type=float,
+        default=3.0,
+        help="seconds the user must be idle in this session before a switch",
+    )
+    signal.add_argument("--order", choices=ORDERS, help="the band's order option")
+
+    _add_command(
+        sub,
+        "watch",
+        "bring the sessions waiting for you to the front in turn, once you are idle "
+        "(started by the mod)",
+    )
 
     auto_name = _add_command(
         sub,

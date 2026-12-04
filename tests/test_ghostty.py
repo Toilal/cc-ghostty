@@ -69,3 +69,19 @@ def test_caller_window_tabs_outside_ghostty(monkeypatch):
     monkeypatch.setattr(ghostty, "accessible_windows", lambda: _windows(["✳ api"]))
 
     assert ghostty.LinuxBackend().caller_window_tabs() is None
+
+
+def test_a_tab_opens_in_the_caller_s_window(monkeypatch):
+    _caller(monkeypatch, "api")
+    calls: list[str] = []
+    monkeypatch.setattr(
+        ghostty, "_gdbus_activate", lambda path, action, *args: calls.append(action)
+    )
+    monkeypatch.setattr(
+        ghostty.subprocess, "run", lambda argv, **kwargs: calls.append(argv[1])
+    )
+    monkeypatch.setattr(ghostty.time, "sleep", lambda seconds: None)
+
+    ghostty.LinuxBackend().open_tabs(["first", "second"], "current-window")
+
+    assert calls == ["present-surface", "+new-tab", "+new-tab"]

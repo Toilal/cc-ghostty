@@ -193,6 +193,16 @@ def _bare(name: str) -> str:
 _GLYPHS = "✳◐◓◑◒·✻✽✶✢*⠂⠐▶ "
 
 
+FOCUSED_TITLE = """
+on run argv
+    tell application "Ghostty"
+        if not frontmost then return ""
+        return name of front window
+    end tell
+end run
+"""
+
+
 def osascript(script: str, *args: str) -> str:
     done = subprocess.run(
         ["osascript", "-", *args],
@@ -242,6 +252,9 @@ class MacOSBackend:
         )
 
     def open_tabs(self, commands: Sequence[str], target: Target) -> None:
+        if target == "current-window":
+            # The script opens them in the front window: the caller's, brought back.
+            self.focus_caller()
         osascript(OPEN_TABS, target, *(_shell_command(c) for c in commands))
 
     def split(
@@ -301,3 +314,9 @@ class MacOSBackend:
 
     def close(self, session: Session) -> bool:
         return self._on_terminal("close", session)
+
+    def focused_title(self) -> str | None:
+        try:
+            return osascript(FOCUSED_TITLE) or None
+        except (OSError, subprocess.SubprocessError):
+            return None
