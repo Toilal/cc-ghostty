@@ -1,0 +1,92 @@
+# The band of your sessions
+
+Once a second Claude session is open in Ghostty, every session shows the band: at the
+right end of the line under the prompt, where Claude Code shows its modes, the
+sessions before and after this one; on the row below, the sessions at work, the
+questions waiting and a dot per session.
+
+<img src="media/band.svg" alt="The band under the prompt: the sessions before and after this one, 3 sessions working, a question from api, a dot per session" width="760">
+
+## What it shows
+
+- **A dot per session**, the full one the session you are in: a heavy orange `⭘` asks
+  you something (a question, a permission), a dotted green `◌` finished its turn and
+  waits for a prompt, a heavy red `⭘` is at work. Past a few sessions, the band counts
+  them instead.
+- **The session picked and its neighbours**: the name of the session shown, between
+  the ones before and after it, with the keys that reach them.
+- **The questions waiting**, in orange: `? api, web (Ctrl ↑)`, the oldest first, three
+  named at most, then `+N`.
+- **How many sessions are at work**, from two: `3 sessions working (Ctrl ↓)`, a
+  session asking a question counting as at work.
+- **The countdown of an automatic switch** (`auto_switch`), by the session it goes to.
+
+## Keys
+
+Typed in the empty prompt box, with the keys the `keyboard` plugin option picks:
+
+| `ctrl-arrow` (default) | `shift-arrow`, `alt-arrow` | `pad`, `ctrl-pad`, `shift-pad`, `alt-pad` | Takes you to |
+|---|---|---|---|
+| Ctrl+← Ctrl+→ | Shift or Alt with ← → | `4` `6` | the session before or after, round the list |
+| Ctrl+Home Ctrl+End, Alt+← Alt+→ | Shift or Alt with Home, End | `7` `9` | the first or the last |
+| Ctrl+↑ | Shift or Alt with ↑ | `0` | the questions waiting, one after the other |
+| Ctrl+↓ | Shift or Alt with ↓ | `1` | the next session at work, round them: to follow your agents |
+|  |  | `5` | the automatic switches again, after walking by hand (with the arrows, the band's ↻ Auto) |
+
+- With `ctrl-pad`, `shift-pad` or `alt-pad`, the keypad's keys need that modifier. The
+  band names the keys of the option's choice; the others type as ever.
+- Hold a key down to run along the list, the session picked shown between the
+  arrows: its tab comes to the front once you let go. A key typed as the band goes
+  away is dropped, not typed.
+- Answer the question Ctrl+↑ took you to and you go on to the next one waiting, then
+  back where you were once none is left; a question you dismiss, or chat about, keeps
+  you there.
+
+### Keys that may not reach Claude Code
+
+- Ghostty binds Alt with the digits to its tabs (`goto_tab`) and Ctrl+0 to
+  `reset_font_size`; with Num Lock on, Shift turns the keypad's digits into arrows.
+- Ghostty binds Shift with the arrows to `adjust_selection`, and Shift with Home and End
+  to scrolling: with `shift-arrow`, unbind them in Ghostty's config
+  (`keybind = shift+arrow_left=unbind`, …).
+- Ctrl+Alt with the arrows never reaches Claude Code: Ghostty moves between panes with
+  it, GNOME between workspaces.
+
+Unbind them, or pick another `keyboard` choice.
+
+## Options
+
+- **`order`**: as Ghostty's tabs, window by window, the panes of a tab together
+  (`tabs`, the default); the sessions waiting for you first (`waiting`: questions and
+  permissions, then finished turns, each the longest waiting first, then the sessions
+  at work); by start (`oldest`, `newest`).
+- **`band`**: at the right end of the line under the prompt, keys only (`hint`, the
+  default); on a line of its own above every prompt, with buttons to click (`above`:
+  `[ghostty] ○●○ (Ctrl ←) ◀ api  web  docs ▶ (Ctrl →)`); above the prompt only around
+  automatic switches (`switches`).
+- **`keyboard`**: the keys above.
+
+## Taken to them once you are idle
+
+Turn on `auto_switch` (`all`, or `questions` for questions and permissions only; `off`
+by default) and, once you have touched neither keyboard nor mouse for a few seconds
+(`auto_switch_delay`, 3), the band counts down 5 seconds to the next session waiting
+for you, then takes you there:
+
+> [ghostty] ●○ (Ctrl ←) ◀ Back  api  **web ▶ (Ctrl →)** ⠋ 5s &nbsp;&nbsp; *web waits for your answer · any key stays*
+
+- Any key or a mouse move calls it off, and a draft in the prompt keeps you where you
+  are. A key pressed always counts as being at work; the mouse only when it really
+  moves, not when it is nudged.
+- It never leaves a session that asks you something, never switches while another
+  application has the focus, and switches once per idle spell: the next waits until
+  you have done something and stopped again.
+- Once none is left, it brings you back where the round started. Do nothing in the
+  session it took you to for 30 seconds and it takes you back to the one you were in:
+  you did not see it, so it rings again and waits for you.
+- Walking the band yourself pauses the switches: while a session waits, **(5) ↻ Auto**
+  (or its key) switches again. Not now? `cc-ghostty waiting pause 1h`.
+- The switches need GNOME on Linux (or macOS) to tell that you are idle.
+
+How the band and the switches work underneath (the watcher, the queue, the files the
+mod reads): [How it works](how-it-works.md).

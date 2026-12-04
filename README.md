@@ -12,14 +12,100 @@
 *One prompt opens each project in its own tab, its dev server in a pane beside it
 ([MP4](https://toilal.github.io/cc-ghostty/media/cc-ghostty-demo.mp4)).*
 
-You run a dozen Claude Code sessions, one per tab, one per repository. Then Ghostty
-crashes, the laptop reboots, or you simply call it a day, and they are all gone.
-cc-ghostty brings them back in seconds, after a crash, the next morning or on Monday,
-and keeps every session on the repository it belongs to.
+You run a dozen Claude Code sessions in Ghostty, one per tab, one per repository, all
+at work at once. Which one is asking you something? Which one is done? cc-ghostty
+lists them all under your prompt, a dot each in its state's color, and takes you to
+the one that needs you in one key. Each session stays on its own repository, tabs and
+dev servers open from one prompt, and when Ghostty crashes, they all come back.
 
 *An unofficial plugin, not affiliated with the Ghostty project.*
 
 ## Features
+
+### 🪟 Tabs, panes and dev servers from one prompt
+
+> *"Open each project in its own tab, with its dev server in a pane on the right."*
+
+Claude writes the plan, cc-ghostty carries it out one tab at a time, in the window of
+the session that asked: the tab, then its panes, then the next tab, and brings you
+back to the tab you asked from. Every tab and pane it opens is remembered: a crash
+takes none of them away, dev servers included.
+
+And when Claude is about to start something that keeps running, that you will want to
+watch, or that needs you (a dev server, `tail -f`, a login, an interactive tool), it
+asks first, in Claude Code's own question dialog:
+
+> Where should `npm run dev` run?
+> **Run it here** · **Pane on the right** · **Pane below** · **New tab**
+
+The first answer is what Claude Code does without the plugin. Tired of the question?
+The `run_commands` plugin option picks for you: `here`, `pane-right`, `pane-down`,
+`pane-left`, `pane-up` or `tab` (`ask` by default). Say where in your request ("start
+the server on the right") and that wins over both. Stop a dev server (Ctrl-C) and its
+pane stays, a shell with the command in its history: Up brings it back, to run it
+again (bash and zsh).
+
+### 🧭 One repository, one session
+
+Ask Claude for work in another repository and cc-ghostty steps in before anything is
+touched:
+
+> This is work on **api**, outside **web**. Where should it run?
+> **Keep working here** · **Send to an open tab** · **Open a new tab**
+
+Send the task to the Claude tab already open on that repository and it comes to the
+front, or start a fresh session in a new tab: it keeps the session that sent it posted,
+at each important step and once done. Keep working here and it stops asking about
+that repository for the hour. Your sessions stay focused, and so do their contexts.
+
+Every new session is named after its repository as it starts (`api`, then `api2`…),
+so the band, tabs, `/resume` and `cc-ghostty ps` tell them apart at a glance. Resumed
+and restored sessions keep their own name.
+
+### ⏭️ Walk your sessions
+
+As soon as a second Claude session is open in Ghostty, a band at the right end of the
+line under the prompt, where Claude Code shows its modes, lists them all, in the order
+of Ghostty's tabs:
+
+<img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/docs/media/band.svg" alt="The band under the prompt: the sessions before and after this one, 3 sessions working, a question from api, a dot per session" width="560">
+
+Each dot is a session, the disc yours: orange asks you something, red is at work, a
+dotted green ring finished its turn. The questions waiting show in orange, and from
+two sessions at work, how many.
+
+Typed in the empty prompt box:
+
+| Keys | Take you to |
+|---|---|
+| Ctrl+← Ctrl+→ | the session before or after, round the list |
+| Ctrl+↑ | the questions waiting: answer them all, one after the other, then back where you were |
+| Ctrl+↓ | the next session at work, to keep an eye on your agents |
+
+Hold a key to run along the list: the tab comes to the front once you let go. Plugin
+options pick other keys (`keyboard`: Shift or Alt with the arrows, or the numeric
+keypad), another order (`order`: the sessions waiting for you first, or by start), or
+a band of its own above the prompt, with buttons to click (`band`). Every key and
+option, and the keys Ghostty or GNOME may keep for themselves:
+[the band](https://github.com/Toilal/cc-ghostty/blob/develop/docs/band.md).
+
+### 🔔 Know which one needs you
+
+A session that finishes its turn, asks you a question or needs a permission rings its
+Ghostty tab: a 🔔 shows in the tab's title until you visit it, and the window asks for
+attention. No sound unless you turned Ghostty's bell audio on. The `notify` plugin
+option chooses what rings: `all` (the default), `questions` (only questions and
+permissions, not finished turns) or `off`.
+
+### 🤖 Taken to them once you are idle
+
+Turn on `auto_switch` (`all`, or `questions` for questions and permissions only) and,
+once you stop typing for a few seconds, the band counts down to the next session
+waiting for you, then takes you there; once none is left, back where you were. Any
+key calls it off, a draft in the prompt keeps you where you are, and it never leaves
+a session that asks you something. Not now? `cc-ghostty waiting pause 1h`. It needs
+GNOME on Linux (or macOS) to tell that you are idle; the details are in
+[the band](https://github.com/Toilal/cc-ghostty/blob/develop/docs/band.md#taken-to-them-once-you-are-idle).
 
 ### 🔁 Pick up where you left off: after a crash, the next morning, on Monday
 
@@ -42,120 +128,6 @@ reopens the last tab or window you closed.
 >
 > *"Back from the weekend: where was I?"*
 
-### 🪟 Tabs, panes and dev servers from one prompt
-
-> *"Open each project in its own tab, with its dev server in a pane on the right."*
-
-Claude writes the plan, cc-ghostty carries it out one tab at a time: the tab, then its
-panes, then the next tab, and brings you back to the tab you asked from. Every tab and
-pane it opens is remembered: a crash takes none of them away, dev servers included.
-
-And when Claude is about to start something that keeps running, that you will want to
-watch, or that needs you (a dev server, `tail -f`, a login, an interactive tool), it
-asks first, in Claude Code's own question dialog:
-
-> Where should `npm run dev` run?
-> **Run it here** · **Pane on the right** · **Pane below** · **New tab**
-
-The first answer is what Claude Code does without the plugin. Tired of the question?
-The `run_commands` plugin option picks for you: `here`, `pane-right`, `pane-down`,
-`pane-left`, `pane-up` or `tab` (`ask` by default). Say where in your request ("start
-the server on the right") and that wins over both.
-
-### 🧭 One repository, one session
-
-Ask Claude for work in another repository and cc-ghostty steps in before anything is
-touched:
-
-> This is work on **api**, outside **web**. Where should it run?
-> **Keep working here** · **Send to an open tab** · **Open a new tab**
-
-Send the task to the Claude tab already open on that repository and it comes to the
-front, or start a fresh session in a new tab: it keeps the session that sent it posted,
-at each important step and once done. Keep working here and it stops asking about that repository. Your
-sessions stay focused, and so do their contexts.
-
-Every new session is named after its repository as it starts (`api`, then `api2`…),
-so tabs, `/resume` and `cc-ghostty ps` tell them apart at a glance. Resumed and
-restored sessions keep their own name.
-
-### 🔔 See which session waits for you
-
-A session that finishes its turn, asks you a question or needs a permission rings its
-Ghostty tab: a 🔔 shows in the tab's title until you visit it, and the window asks for
-attention. No sound unless you turned Ghostty's bell audio on. `cc-ghostty ps` shows
-which sessions work and which wait, and `cc-ghostty next` takes you to the one that
-has waited longest, questions first.
-
-The `notify` plugin option chooses what rings: `all` (the default), `questions` (only
-questions and permissions, not finished turns) or `off`.
-
-### ⏭️ Walk your sessions
-
-A band above every prompt lists every Claude session open in Ghostty, in the order of
-its tabs, window by window, the panes of a tab together. The `order` option lists
-them instead with the ones waiting for you first (`waiting`: questions and
-permissions, then finished turns, each the longest waiting first, then the others),
-or by when they started (`oldest`, `newest`). Each dot takes its session's color (a heavy orange `⭘` a question, a dotted green `◌` a finished
-turn, nothing going on, a heavy red `⭘` at work, busy):
-
-> [ghostty] ○●○ (Ctrl ←) ◀ api  web  docs ▶ (Ctrl →) &nbsp;&nbsp; *in an empty prompt*
-
-Its buttons take you to the session before or after, and the dots show where you
-stand. Typed in the empty prompt box, the arrows with Ctrl pick a session, or the
-keys the `keyboard` option says:
-
-| `ctrl-arrow` (default) | `shift-arrow`, `alt-arrow` | `pad`, `ctrl-pad`, `shift-pad`, `alt-pad` | Picks |
-|---|---|---|---|
-| Ctrl+← Ctrl+→ | Shift or Alt with ← → | `4` `6` | the session before or after, round the list |
-| Ctrl+Home Ctrl+End, Alt+← Alt+→ | Shift or Alt with Home, End | `7` `9` | the first or the last |
-| Ctrl+↑ | Shift or Alt with ↑ | `0` | the oldest question |
-| Ctrl+↓ | Shift or Alt with ↓ | `1` | the next busy session (at work or asking), round them: to follow your agents; the band counts them from two |
-|  |  | `5` | the automatic switches again (with the arrows, the band's ↻ Auto) |
-
-With `ctrl-pad`, `shift-pad` or `alt-pad`, the keypad's keys need that modifier. The
-band names the keys of the option's choice; the others type as ever. Ghostty binds
-Alt with the digits to its tabs (`goto_tab`) and Ctrl+0 to `reset_font_size`, and with
-Num Lock on, Shift turns the keypad's digits into arrows: unbind or pick another
-choice if these do not reach Claude Code. Ghostty binds Shift with the arrows to `adjust_selection` and Shift
-with Home and End to scrolling: with `shift-arrow`, unbind them in Ghostty's config
-if they do not reach Claude Code (`keybind = shift+arrow_left=unbind`, …). Ctrl+Alt with the arrows never
-reaches Claude Code: Ghostty moves between panes with
-it, GNOME between workspaces. The band offers the questions in orange before its dots
-(`? api, web (Ctrl ↑)`, the oldest first, three
-named at most then `+N`, while one waits; once
-you answer it, you go on to the next oldest one, and back where you were once
-none is left, while a question you dismiss, or chat
-about, keeps you there), its name
-shown between the two buttons; hold one down to run along the list, and the tab
-comes to the front once you let go. One typed as the band goes away is dropped, not
-typed. Back and Next are greyed out when no other session is open. The `band` plugin
-option set to `hint` puts it, as text, at the right end of the line under the prompt
-(`(Ctrl ←) ◀ api  web  docs ▶ (Ctrl →)`, its dots on the row below, where Claude Code shows its modes, Back and Next greyed out
-the same way): no line of its own, no buttons, the
-keys walk it; set to `switches`, it shows only around an automatic switch.
-
-#### Taken to them once you are idle
-
-Turn on `auto_switch` (`all`, or `questions` for questions and permissions only; `off`
-by default) and, once you stop typing for a few seconds (`auto_switch_delay`, 3), the
-band counts down to the next session waiting for you, then takes you there:
-
-> [ghostty] ●○ (Ctrl ←) ◀ Back  api  **web ▶ (Ctrl →)** ⠋ 5s &nbsp;&nbsp; *web waits for your answer · any key stays*
-
-Any key or a mouse move calls it off, and a draft in the prompt keeps you where
-you are. It never leaves a session that asks you something, never switches while
-another application has the focus, and switches once per idle spell: the next waits
-until you have done something and stopped again. A key pressed always counts as
-being at work; the mouse only when it really moves, not when it is nudged. Once none
-is left, it brings you back where the round started. Do nothing in the session it
-took you to for 30 seconds and it takes you back to the one you were in: you did not
-see it, so it rings again and waits for you.
-
-Walking the band yourself, shown all the time, pauses the switches: while a session waits,
-**(5) ↻ Auto** (or its key) switches again. Not now? `cc-ghostty waiting pause 1h`. The
-switches need GNOME on Linux (or macOS) to tell that you are idle.
-
 ### 🗂️ All your sessions, one command away
 
 ```sh
@@ -167,9 +139,6 @@ cc-ghostty close api2         # close its tab for good
 cc-ghostty split right ~/api  # a new session in a pane on the right
 cc-ghostty split down --run "npm run dev"   # or any command: a dev server, logs…
 ```
-
-Stop a command run this way (Ctrl-C) and its tab stays, a shell with the command in
-its history: Up brings it back, to run it again (bash and zsh).
 
 Or just ask Claude: *"open `<project>` in a new tab"*, *"run the app in a pane on the
 right"*, *"run the tests below"*, *"go to the api tab"*, *"close the dev server"*. The
@@ -241,7 +210,7 @@ nothing anywhere.
   - records whether the session works, waits for an answer or finished its turn, as
     Claude Code tells it, ringing the tab's bell (the BEL character written to its
     terminal) when it starts waiting;
-  - shows the band of the sessions waiting for you above the prompt;
+  - shows the band of the sessions under the prompt (or above it, `band` at `above`);
   - keeps your last prompt in memory, to hand it over to the Claude session you pick
     (`$.session.send`, local);
   - runs `bin/cc-ghostty` for the machine work (finding sessions, opening tabs, panes).
@@ -264,6 +233,8 @@ nothing anywhere.
 ## Learn more
 
 - [Website](https://toilal.github.io/cc-ghostty/): the demo video and the features at a glance
+- [The band](https://github.com/Toilal/cc-ghostty/blob/develop/docs/band.md): every key
+  and option, the automatic switches
 - [Command line reference](https://github.com/Toilal/cc-ghostty/blob/develop/docs/cli.md)
 - [How it works](https://github.com/Toilal/cc-ghostty/blob/develop/docs/how-it-works.md):
   what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS

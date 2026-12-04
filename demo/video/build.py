@@ -36,11 +36,11 @@ CODE_BG = (40, 43, 52)
 DARK = (20, 20, 24)
 
 FEATURES = [
-    ("Pick up where you left off", "after a crash, the next morning or on Monday"),
-    ("Where was I?", "each session's last prompt and Claude's last answer"),
     ("Tabs, panes & dev servers", "from one prompt, one tab per repository"),
     ("One repository, one session", "work on another repository goes to its tab"),
-    ("Closed by mistake?", "restore --closed reopens the last tab or window"),
+    ("Walk your sessions", "the one that needs you, one key away"),
+    ("Know which one needs you", "its tab rings, or you are taken there once idle"),
+    ("Pick up where you left off", "after a crash, the next morning or on Monday"),
 ]
 
 

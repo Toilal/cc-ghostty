@@ -5,13 +5,13 @@ build-backend = "hatchling.build"
 [project]
 name = "cc-ghostty"
 version = "0.7.0"
-description = "Claude Code in Ghostty: restore crashed sessions as tabs, one repository per session"
+description = "Claude Code in Ghostty: every session one key away, one repository per session, restored after a crash"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"
 authors = [{ name = "Toilal" }]
-keywords = ["claude", "claude-code", "ghostty", "terminal", "session-restore"]
+keywords = ["claude", "claude-code", "ghostty", "terminal", "agents", "session-switcher", "session-restore"]
 classifiers = [
     "Environment :: Console",
     "Operating System :: MacOS",
