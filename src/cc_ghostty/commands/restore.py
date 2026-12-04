@@ -90,8 +90,8 @@ def run(args: argparse.Namespace) -> int:
     elif args.target is None and _caller_window_alone(terminal):
         # The window that asked gets the first window's tabs, the others new ones.
         here, elsewhere = commands[0], commands[1:]
-        terminal.focus_caller()
     if here:
+        terminal.focus_caller()
         terminal.open_tabs(here, "current-window")
     for window in elsewhere:
         terminal.open_tabs(window, "new-window")

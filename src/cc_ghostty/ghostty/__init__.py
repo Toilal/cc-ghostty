@@ -37,7 +37,8 @@ class Backend(Protocol):
         """Whether Ghostty can be driven from here."""
 
     def open_tabs(self, commands: Sequence[str], target: Target) -> None:
-        """Open one tab per shell command, in a new window or the focused one."""
+        """Open one tab per shell command, in a new window or the focused one, each
+        after the focused tab."""
 
     def split(
         self, command: str, direction: SplitDirection, beside: Beside | None = None

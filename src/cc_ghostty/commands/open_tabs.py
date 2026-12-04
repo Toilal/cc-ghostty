@@ -135,6 +135,9 @@ def run(args: argparse.Namespace) -> int:
         return 0
     with opening_lock():
         try:
+            # Once: each tab opens after the focused one, the last pane opened.
+            if not window:
+                terminal.focus_caller()
             for i, plan in enumerate(plans):
                 target: ghostty.Target = (
                     "new-window" if window and i == 0 else "current-window"

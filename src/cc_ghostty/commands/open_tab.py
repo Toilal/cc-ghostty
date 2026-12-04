@@ -217,6 +217,8 @@ def run(args: argparse.Namespace) -> int:
         print_plans([plan])
         return 0
     with opening_lock():
+        if not args.window:
+            terminal.focus_caller()
         opened = open_planned(
             terminal, plan, "new-window" if args.window else "current-window"
         )

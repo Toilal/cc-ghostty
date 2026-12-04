@@ -321,10 +321,6 @@ class LinuxBackend:
 
     def open_tabs(self, commands: Sequence[str], target: Target) -> None:
         if target == "current-window":
-            # `+new-tab` opens in the focused window: the caller's, brought back once
-            # (presenting it between the tabs would hide each before it starts).
-            if self.focus_caller():
-                time.sleep(CALLER_FOCUS_DELAY)
             for command in commands:
                 self._new_tab(command)
                 time.sleep(TAB_START_DELAY)
@@ -424,6 +420,9 @@ class LinuxBackend:
         surface = _caller_surface()
         if surface:
             self.present_surface(surface)
+            # Presenting is asynchronous: a `+new-tab` right after it would go to the
+            # window focused before.
+            time.sleep(CALLER_FOCUS_DELAY)
         return bool(surface)
 
     def focus(self, session: Session) -> bool:

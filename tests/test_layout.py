@@ -186,7 +186,7 @@ def test_restore_explicit_target_wins(
     assert main(["restore", "--target", target]) == 0
 
     assert _opened_sessions(backend) == expected
-    assert not backend.focused_caller
+    assert backend.focused_caller == (target == "current-window")
 
 
 def test_restore_keeps_new_windows_when_the_caller_window_cannot_be_read(

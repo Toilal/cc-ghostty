@@ -252,9 +252,6 @@ class MacOSBackend:
         )
 
     def open_tabs(self, commands: Sequence[str], target: Target) -> None:
-        if target == "current-window":
-            # The script opens them in the front window: the caller's, brought back.
-            self.focus_caller()
         osascript(OPEN_TABS, target, *(_shell_command(c) for c in commands))
 
     def split(

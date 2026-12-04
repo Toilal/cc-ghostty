@@ -190,8 +190,12 @@ def test_open_tab_target(
 
     assert main(["open-tab", str(repo), *flags]) == 0
 
-    ((call, (_, opened_in)),) = fake_backend.calls  # type: ignore[misc]
+    ((call, (_, opened_in)),) = [
+        c for c in fake_backend.calls if c[0] != "focus_caller"
+    ]  # type: ignore[misc]
     assert (call, opened_in) == ("open_tabs", target)
+    focused = [c for c in fake_backend.calls if c[0] == "focus_caller"]
+    assert bool(focused) == (target == "current-window")
 
 
 def test_close_unknown_session(isolated_home: Path) -> None:
@@ -235,8 +239,8 @@ def test_open_tab_opens_its_pane_once_the_tab_started(
         == 0
     )
 
-    assert [c[0] for c in fake_backend.calls] == ["open_tabs", "split"]
-    command, direction, beside = fake_backend.calls[1][1]  # type: ignore[misc]
+    assert [c[0] for c in fake_backend.calls] == ["focus_caller", "open_tabs", "split"]
+    command, direction, beside = fake_backend.calls[2][1]  # type: ignore[misc]
     assert direction == "right"
     assert beside == ghostty.Beside("0x2a", "api")
     (pane,) = [r for r in runs.all_records() if r.kind == "command"]
@@ -253,7 +257,7 @@ def test_open_tab_gives_up_on_the_pane_when_the_tab_never_starts(
 
     assert main(["open-tab", str(repo), "--pane-run", "npm run dev"]) == 1
 
-    assert [c[0] for c in fake_backend.calls] == ["open_tabs"]
+    assert [c[0] for c in fake_backend.calls] == ["focus_caller", "open_tabs"]
     (pane,) = [r for r in runs.all_records() if r.kind == "command"]
     assert pane.end_reason == registry.CLOSED
 
@@ -379,6 +383,24 @@ def test_open_tabs_opens_each_tab_complete_in_turn(
     ]
     claude_names = [r.name for r in runs.all_records() if r.kind == "claude"]
     assert sorted(claude_names) == ["api", "web", "web2"]
+
+
+def test_open_tabs_brings_the_caller_back_before_the_first_tab_only(
+    isolated_home: Path, starting_backend: FakeBackend
+) -> None:
+    api, web = _make_repo(isolated_home / "api"), _make_repo(isolated_home / "web")
+    plan = isolated_home / "plan.json"
+    plan.write_text(json.dumps([{"dir": str(api)}, {"dir": str(web)}]))
+
+    assert main(["open-tabs", str(plan)]) == 0
+
+    # Each tab opens after the focused one: the previous tab, in order.
+    assert [c[0] for c in starting_backend.calls] == [
+        "focus_caller",
+        "open_tabs",
+        "open_tabs",
+        "focus_caller",
+    ]
 
 
 @pytest.mark.parametrize(
