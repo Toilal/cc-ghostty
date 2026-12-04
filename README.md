@@ -90,22 +90,29 @@ has waited longest, questions first.
 The `notify` plugin option chooses what rings: `all` (the default), `questions` (only
 questions and permissions, not finished turns) or `off`.
 
-### ⏭️ Walk your sessions, the ones waiting for you first
+### ⏭️ Walk your sessions
 
-A band above every prompt lists every Claude session open in Ghostty: questions and
-permissions first, then finished turns, each the longest waiting first, then the
-others. Each dot takes its session's color (orange a question, a dotted green `◌` a finished
-turn, nothing going on, red at work, busy):
+A band above every prompt lists every Claude session open in Ghostty, in the order of
+its tabs, window by window, the panes of a tab together. The `order` option lists
+them instead with the ones waiting for you first (`waiting`: questions and
+permissions, then finished turns, each the longest waiting first, then the others),
+or by when they started (`oldest`, `newest`). Each dot takes its session's color (a heavy orange `⭘` a question, a dotted green `◌` a finished
+turn, nothing going on, a heavy red `⭘` at work, busy):
 
 > ↻ [ghostty] ○●○ **[4 ◀ api]** **[docs ▶ 6]** &nbsp;&nbsp; *4 6 or Ctrl ← → in an empty prompt*
 
 Its buttons take you to the session before or after, and the dots show where you
-stand: the order puts the sessions waiting for you first. `4` and `6` (the numeric keypad's arrows, or the digits), or Ctrl or Alt with ←
-and →, typed in the empty prompt box, pick the session before or after (`7` the
-first, `1` or `9` the last), its name
+stand. `4` and `6` (the numeric keypad's arrows, or the digits), or Ctrl or Alt with ←
+and →, typed in the empty prompt box, pick the session before or after, round the list (`7` the
+first, `9` the last, `0` the oldest question, which the band
+offers in orange before its dots, `? api, web (press 0 to answer)`, the oldest first, three
+named at most then `+N`, while one waits; once
+you answer it, you go on to the next oldest one, and back where you were once
+none is left, while a question you dismiss, or chat
+about, keeps you there), its name
 shown between the two buttons; hold one down to run along the list, and the tab
 comes to the front once you let go. One typed as the band goes away is dropped, not
-typed. Back and Next are greyed out where there is nowhere to go. The `band` plugin
+typed. Back and Next are greyed out when no other session is open. The `band` plugin
 option set to `hint` puts it, as text, at the right end of the line under the prompt
 (`4 ◀ api  web  docs ▶ 6`, its dots on the row below, where Claude Code shows its modes, Back and Next greyed out
 the same way): no line of its own, no buttons, the

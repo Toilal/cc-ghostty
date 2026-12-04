@@ -143,22 +143,43 @@ Every second it reads:
   shell, a dev server): no switch.
 
 The session with the keyboard counts as visited. The watcher lists every session in
-Ghostty for the bands (`waiting/sessions.json`): `waiting` first, then `done`, each
-the longest waiting first, then those in no known state, then those at work, each
-with its state and whether it is in the queue. The mod of each session reads it every
+Ghostty for the bands (`waiting/sessions.json`), each with its state and whether it
+is in the queue, in the `order` the mods pass it (`waiting/order`):
+
+- `tabs` (the default): as Ghostty's tabs, window by window, read from the
+  accessibility tree (or AppleScript) every 5 seconds and matched to the sessions by
+  title. A tab's title is its focused pane's, so a session in another pane of it
+  shows in no title: the watcher learns its tab when the user moves between the
+  panes, one session leaving the titles as another one comes in
+  (`waiting/tabs.json`), and lists the panes of a tab by start; sessions of no known
+  tab come last;
+- `waiting`: `waiting` first, then `done`, each the longest waiting first, then those
+  in no known state, then those at work;
+- `oldest`, `newest`: by Claude Code's `startedAt`.
+
+A session changing state writes it into the list at once (`signal`), ahead of the
+watcher's next look. The mod of each session reads it every
 half second. With the `band` option at `always` (the default), every session draws
-its band above the prompt: a dot per session in its state's color (orange a
-question, a dotted `◌` in `success` green a finished turn, `error` red at work), the full one its own,
-then Back, the name of the session shown and Next (greyed out where there is nothing
-to go to). `4` and `6`, or Ctrl or Alt with ← and →, in the empty prompt box move
-the band's pick in place (`7` to the first session, `1` and `9` to the last), and the pick's tab comes to the front once they rest for
+its band above the prompt: a dot per session in its state's color (a heavy `⭘` in
+orange a question, a dotted `◌` in `success` green a finished turn, a heavy `⭘` in `error` red at work), the full one its own,
+then Back, the name of the session shown and Next (greyed out when no other session
+is open). `4` and `6`, or Ctrl or Alt with ← and →, in the empty prompt box move
+the band's pick in place, round the list (`7` to the first session, `9` to the
+last, `0` to the oldest question (`since` in the list), which the band
+offers in orange while another session asks one: `? NAME, NAME, NAME +N (press 0 to answer)`, the oldest question first,
+the names orange, the rest grey;
+`waiting to --answer`, `waiting/answering.json`: once that session goes to work, the
+watcher takes the user to the oldest question left, and once none is left back to
+the session the chain started from; a turn that ends instead (the question
+dismissed or chatted about), or the user gone elsewhere, ends the chain there, before the
+hint's dots), and the pick's tab comes to the front once they rest for
 0.6 seconds (`cc-ghostty waiting to`): longer than a held key takes to repeat, as a
 tab switch would stop the repeat. The mod decides on each key without awaiting
 anything (a key's hooks have 50 ms, past which it lands in the box), and a walking
 digit that still reaches the empty box is not typed. They are dropped for 1.5
 seconds after the band goes away by itself; a survey of Claude Code's own takes the
 band's place. ◀ and ▶ (`cc-ghostty waiting back` / `forward`) go to the session
-before or after, the session left going back in the queue. With `band` at `hint`, the terminal draws no band: the same list, as text,
+before or after in the list as shown, round it, the session left going back in the queue. With `band` at `hint`, the terminal draws no band: the same list, as text,
 sits at the right end of the line under the prompt, before Claude Code's mode labels,
 its dots on the row below, at its right end
 (`SessionMode`), the keys walking it, the countdown's spinner after the session it

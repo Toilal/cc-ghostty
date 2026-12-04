@@ -52,8 +52,9 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     command.
   - `attention.py` — whether a session works or waits for its user (`ps`, `next`),
     recorded by the mod (`signal`), and the bell rung on its terminal.
-  - `waiting.py` — every session in Ghostty, listed for the mod's band (questions,
-    then finished turns, then the rest), the queue of those waiting for the user, and
+  - `waiting.py` — every session in Ghostty, listed for the mod's band in the
+    `order` option's order (Ghostty's tabs, the panes of a tab learned as the user
+    moves between them; waiting first; by start), the queue of those waiting for the user, and
     the watcher (`watch`, one per machine, running while sessions are open in Ghostty)
     that, with `auto_switch` on, brings them to the front in turn once the user is
     idle, announcing each switch.

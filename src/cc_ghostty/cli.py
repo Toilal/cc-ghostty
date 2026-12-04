@@ -16,6 +16,10 @@ from cc_ghostty import __version__
 Handler = Callable[[argparse.Namespace], int]
 
 
+# waiting.ORDERS: kept here, as cli.py imports nothing of the package.
+ORDERS = ("tabs", "waiting", "oldest", "newest")
+
+
 def _add_command(
     sub: argparse._SubParsersAction[argparse.ArgumentParser],
     name: str,
@@ -154,6 +158,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="pause: how long; cancel: why; back, forward: the session to start "
         "from (where the user stands by default); id: a session, whose tab's own is "
         "printed (a conversation Claude moved to the background runs under another)",
+    )
+    waiting.add_argument(
+        "--order", choices=ORDERS, help="start: the band's order option"
+    )
+    waiting.add_argument(
+        "--answer",
+        action="store_true",
+        help="to: to answer its question, coming back once answered",
     )
     waiting.add_argument(
         "--from",
@@ -296,6 +308,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=3.0,
         help="seconds the user must be idle in this session before a switch",
     )
+    signal.add_argument("--order", choices=ORDERS, help="the band's order option")
 
     _add_command(
         sub,

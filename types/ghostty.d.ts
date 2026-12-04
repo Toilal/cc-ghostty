@@ -12,7 +12,7 @@ declare module 'claude-code' {
        * names), its state (`waiting`, `done`, `working`, or empty), the place shown
        * (this session's, or the one the walking keys picked), when the user last
        * walked it, and whether walking it paused the switches. */
-      trail: { sessions: string[]; names: string[]; states: string[]; index: number; movedAt: number; byHand: boolean } | null
+      trail: { sessions: string[]; names: string[]; states: string[]; since?: number[]; index: number; movedAt: number; byHand: boolean } | null
     }
   }
 }

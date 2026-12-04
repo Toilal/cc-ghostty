@@ -52,6 +52,7 @@ SAMPLES_PER_TICK = 4
 BURST_SECONDS = 1.0
 LIVE_REFRESH_SECONDS = 5.0
 EMPTY_TICKS_BEFORE_EXIT = 3
+ANSWER_REACH_SECONDS = 10.0
 HOME = "home"
 RETURN = "return"
 
@@ -95,6 +96,10 @@ class Entry:
     @property
     def name(self) -> str:
         return self.session.name or self.session.session_id[:8]
+
+    @property
+    def started(self) -> float:
+        return self.session.started_at
 
 
 def state_dir() -> Path:
@@ -164,26 +169,66 @@ def walk(
     from_session: str | None = None,
     pause: bool = False,
 ) -> str | None:
-    """Go `step` sessions back (-1) or forth (1) along the band's list, from
+    """Go `step` sessions back (-1) or forth (1) round the band's list, from
     `from_session`, the one whose band was used, else from the session with the
     keyboard. The name gone to, or None."""
     live = sessions.live()
-    listed = roster(live, attention.all_recorded())
-    ids = [e.session.session_id for e in listed]
+    in_ghostty = {s.session_id for s in live if s.in_ghostty}
+    ids = [i for i in listed_ids() if i in in_ghostty] or [
+        e.session.session_id for e in roster(live, attention.all_recorded(), order())
+    ]
     start = from_session or focused_session(backend.focused_title(), live)
     if start not in ids:
         return None
-    index = ids.index(start) + step
-    if not 0 <= index < len(ids):
+    if len(ids) < 2:
         return None
+    index = (ids.index(start) + step) % len(ids)
     return go(backend, ids[index], start, pause)
 
 
+@dataclass
+class Answering:
+    """A question the user went to answer (the band's 0), and where the chain of
+    questions started: once it is answered (the session goes to work), the watcher
+    takes the user to the oldest question left, else back there; a question
+    dismissed (the turn ends), or the user gone elsewhere, ends the chain there."""
+
+    target: str
+    origin: str
+    at: float
+    reached: bool = False
+
+
+def _answering_path() -> Path:
+    return state_dir() / "answering.json"
+
+
+def read_answering() -> Answering | None:
+    try:
+        return Answering(**json.loads(_answering_path().read_text()))
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def write_answering(answering: Answering | None) -> None:
+    path = _answering_path()
+    if answering is None:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(asdict(answering)))
+
+
 def go(
-    backend: Backend, to_session: str, from_session: str, pause: bool = False
+    backend: Backend,
+    to_session: str,
+    from_session: str,
+    pause: bool = False,
+    answer: bool = False,
 ) -> str | None:
     """Bring a session of the band's list to the front, from the one whose band
-    picked it, which goes back in the queue. The name gone to, or None."""
+    picked it, which goes back in the queue; with `answer`, to answer its question,
+    coming back once answered. The name gone to, or None."""
     live = sessions.live()
     target = next((s for s in live if s.session_id == to_session), None)
     if target is None or not backend.focus(target):
@@ -197,6 +242,9 @@ def go(
     )
     if pause:
         take_over()
+    write_answering(
+        Answering(to_session, from_session, time.time()) if answer else None
+    )
     return name
 
 
@@ -221,13 +269,38 @@ def without_gone(trail: Trail, live: list[sessions.Session]) -> Trail | None:
 
 _RANKS = {attention.WAITING: 0, attention.DONE: 1, "": 2, attention.WORKING: 3}
 
+TABS = "tabs"
+ORDERS = (TABS, "waiting", "oldest", "newest")
+
+
+def order() -> str:
+    """How the band lists the sessions (the `order` option, the mod's last word)."""
+    try:
+        found = (state_dir() / "order").read_text().strip()
+    except OSError:
+        return TABS
+    return found if found in ORDERS else TABS
+
+
+def set_order(value: str) -> None:
+    if value not in ORDERS or value == order():
+        return
+    path = state_dir() / "order"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(value)
+
 
 def roster(
-    live: list[sessions.Session], states: dict[str, attention.Attention]
+    live: list[sessions.Session],
+    states: dict[str, attention.Attention],
+    by: str = "waiting",
+    places: dict[str, int] | None = None,
 ) -> list[Entry]:
-    """Every session in Ghostty, as the band lists them: the questions first, then
-    the finished turns, each the longest waiting first, then the sessions in no known
-    state, then those at work."""
+    """Every session in Ghostty, as the band lists them. `waiting`: the questions
+    first, then the finished turns, each the longest waiting first, then the
+    sessions in no known state, then those at work. `tabs`: at their place among
+    Ghostty's tabs (`places`, see `Tabs`), the panes of a tab by start, the sessions
+    of no known place last. `oldest`, `newest`: by start."""
     found = []
     for session in live:
         if not session.in_ghostty:
@@ -236,7 +309,76 @@ def roster(
         found.append(
             Entry(session, state.state if state else "", state.at if state else 0.0)
         )
+    if by == TABS:
+        at = places or {}
+        last = len(at) + len(found)
+        return sorted(
+            found,
+            key=lambda e: (at.get(e.session.session_id, last), e.started, e.name),
+        )
+    if by in ("oldest", "newest"):
+        return sorted(found, key=lambda e: (e.started, e.name), reverse=by == "newest")
     return sorted(found, key=lambda e: (_RANKS.get(e.state, 2), e.since, e.name))
+
+
+@dataclass
+class Tabs:
+    """Where each session sits among Ghostty's tabs, window by window. A tab's title
+    is its focused pane's, so a session in a pane the user is not on shows in no
+    title: its tab is learned when the user moves between the panes of a tab, one
+    session leaving the titles as another one comes in, and kept (`tabs.json`)."""
+
+    mates: dict[str, str]
+    shown: list[str]
+
+    @classmethod
+    def load(cls) -> Tabs:
+        try:
+            data = json.loads((state_dir() / "tabs.json").read_text())
+            return cls(dict(data["mates"]), list(data["shown"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            return cls({}, [])
+
+    def save(self) -> None:
+        path = state_dir() / "tabs.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(asdict(self)))
+
+    def _join(self, a: str, b: str) -> None:
+        group, other = self.mates.get(a, a), self.mates.get(b, b)
+        for session, g in list(self.mates.items()):
+            if g == other:
+                self.mates[session] = group
+        self.mates[a] = self.mates[b] = group
+
+    def update(
+        self, titles: list[list[str]], live: list[sessions.Session]
+    ) -> dict[str, int]:
+        """Each session's place, from the windows' tab titles in order."""
+        shown = [sid for window in layout.match(titles, live) for sid in window]
+        alive = {s.session_id for s in live}
+        gone = [s for s in self.shown if s not in shown and s in alive]
+        came = [s for s in shown if s not in self.shown]
+        before = (self.mates.copy(), self.shown)
+        if self.shown and len(gone) == 1 and len(came) == 1:
+            self._join(gone[0], came[0])
+        self.mates = {s: g for s, g in self.mates.items() if s in alive}
+        self.shown = shown
+        if (self.mates, self.shown) != before:
+            self.save()
+        position = {sid: i for i, sid in enumerate(shown)}
+        places = dict(position)
+        for session, group in self.mates.items():
+            if session in places:
+                continue
+            seen = [
+                position[m]
+                for m, g in self.mates.items()
+                if g == group and m in position
+            ]
+            if seen:
+                places[session] = seen[0]
+        return places
 
 
 def _roster_path() -> Path:
@@ -259,6 +401,7 @@ def write_roster(entries: list[Entry] | None, queued: set[str] | None = None) ->
                     "session": e.session.session_id,
                     "name": e.name,
                     "state": e.state,
+                    "since": e.since,
                     "queued": e.session.session_id in (queued or set()),
                 }
                 for e in entries
@@ -266,6 +409,36 @@ def write_roster(entries: list[Entry] | None, queued: set[str] | None = None) ->
         )
     )
     tmp.replace(path)
+
+
+def note_state(session_id: str, state: str) -> None:
+    """A session's new state in the band's list at once, ahead of the watcher's
+    next look (which may reorder the list)."""
+    path = _roster_path()
+    try:
+        listed = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return
+    if not isinstance(listed, list):
+        return
+    changed = False
+    for entry in listed:
+        if isinstance(entry, dict) and entry.get("session") == session_id:
+            changed = entry.get("state") != state
+            entry["state"] = state
+    if changed:
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(listed))
+        tmp.replace(path)
+
+
+def listed_ids() -> list[str]:
+    """The band's list as last written, its ids in order."""
+    try:
+        listed = json.loads(_roster_path().read_text())
+        return [str(e["session"]) for e in listed]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
 
 
 def ask_reload() -> None:
@@ -470,10 +643,14 @@ class Watcher:
         self.listed: list[tuple[str, str, str, bool]] | None = None
         self._live: list[sessions.Session] = []
         self._live_at = 0.0
+        self.tabs = Tabs.load()
+        self.places: dict[str, int] = {}
 
     def live(self, now: float) -> list[sessions.Session]:
         if now - self._live_at >= LIVE_REFRESH_SECONDS:
             self._live, self._live_at = sessions.live(), now
+            if order() == TABS:
+                self.places = self.tabs.update(self.backend.layout(), self._live)
         return self._live
 
     def _set_pending(self, pending: Pending | None, why: str = "") -> None:
@@ -485,6 +662,58 @@ class Watcher:
             log_event(f"call off the switch to {self.pending.to_name}: {why}")  # type: ignore[union-attr]
         self.pending = pending
         write_pending(pending)
+
+    def _back_from_answer(
+        self,
+        current: str | None,
+        states: dict[str, attention.Attention],
+        by_id: dict[str, sessions.Session],
+        now: float,
+    ) -> None:
+        answering = read_answering()
+        if answering is None:
+            return
+        if answering.target not in by_id or answering.origin not in by_id:
+            write_answering(None)
+            return
+        if current == answering.target and not answering.reached:
+            answering.reached = True
+            write_answering(answering)
+        if not answering.reached:
+            if now - answering.at > ANSWER_REACH_SECONDS:
+                write_answering(None)
+            return
+        if current not in (None, answering.target):
+            write_answering(None)
+            log_event("left the question for another session: no way back")
+            return
+        state = states.get(answering.target)
+        if state is not None and state.state == attention.WAITING:
+            return
+        write_answering(None)
+        asked = by_id[answering.target]
+        if state is None or state.state != attention.WORKING:
+            # Dismissed (Esc, "Chat about this"): the chain stops here, the user
+            # stays to talk it over.
+            log_event(f"{asked.name}'s question dismissed: no way back")
+            return
+        others = [
+            (s.at, sid)
+            for sid, s in states.items()
+            if s.state == attention.WAITING
+            and sid in by_id
+            and by_id[sid].in_ghostty
+            and sid not in (answering.target, answering.origin)
+        ]
+        if others:
+            following = by_id[min(others)[1]]
+            if self.backend.focus(following):
+                write_answering(Answering(following.session_id, answering.origin, now))
+                log_event(f"answered {asked.name}: on to {following.name}'s question")
+            return
+        origin = by_id[answering.origin]
+        if self.backend.focus(origin):
+            log_event(f"answered {asked.name}: back to {origin.name}")
 
     def sample(self, now: float) -> bool:
         """Note the user's input since the last sample; False when the desktop
@@ -522,9 +751,10 @@ class Watcher:
             states[current].served = True
         if self.home and (self.home not in by_id or current == self.home):
             self.home = None
+        self._back_from_answer(current, states, by_id, now)
         waiting = queue(live, states, leaving_out=current)
         queued = {e.session.session_id for e in waiting}
-        listed_now = roster(live, states)
+        listed_now = roster(live, states, order(), self.places)
         listed = [
             (e.session.session_id, e.name, e.state, e.session.session_id in queued)
             for e in listed_now

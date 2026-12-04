@@ -66,7 +66,9 @@ def run(args: argparse.Namespace) -> int:
             print("cc-ghostty: waiting to SESSION --from SESSION", file=sys.stderr)
             return 2
         start = sessions.canonical_id(args.from_session)
-        name = waiting.go(ghostty.backend(), args.value, start, pause=args.pause)
+        name = waiting.go(
+            ghostty.backend(), args.value, start, pause=args.pause, answer=args.answer
+        )
         waiting.log_event(f"go from {start[:8]} to: {name or 'gone'}")
         if name is None:
             print(
@@ -80,6 +82,8 @@ def run(args: argparse.Namespace) -> int:
     elif args.action == "id":
         print(sessions.canonical_id(args.value or ""))
     elif args.action == "start":
+        if args.order:
+            waiting.set_order(args.order)
         waiting.ensure_watching()
     elif args.action == "where":
         print(waiting.state_dir())

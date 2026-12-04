@@ -207,7 +207,7 @@ function signal($: EngineInterface, state: Attention): void {
     .id()
     .then(id => {
       const bell = covers(notify, state) ? ['--bell'] : []
-      const focus = ['--auto-switch', autoSwitch, '--delay', String(autoSwitchDelay)]
+      const focus = ['--auto-switch', autoSwitch, '--delay', String(autoSwitchDelay), '--order', order]
       return cli($, ['signal', state, '--session', id, ...bell, ...focus])
     })
     .catch(() => undefined)
@@ -256,12 +256,12 @@ const ANNOUNCED = atom({ plugin: 'ghostty', key: 'announced' } as const, null as
 /** The band's list, as this session shows it: every session in Ghostty, its state
  * (`waiting`, `done`, `working`, or empty when unknown), this session's place, when
  * the user last walked it, and whether walking it paused the switches. */
-type Walked = { sessions: string[]; names: string[]; states: string[]; index: number; movedAt: number; byHand: boolean }
+type Walked = { sessions: string[]; names: string[]; states: string[]; since?: number[]; index: number; movedAt: number; byHand: boolean }
 
 /** Where Back (-1) or Next (1) goes: the session before or after in the list. */
 function neighbour(t: Walked, step: -1 | 1): number | undefined {
-  const i = t.index + step
-  return i >= 0 && i < t.names.length ? i : undefined
+  const n = t.names.length
+  return n > 1 ? (t.index + step + n) % n : undefined
 }
 
 const TRAIL = atom({ plugin: 'ghostty', key: 'trail' } as const, null as Walked | null)
@@ -274,7 +274,7 @@ type PendingFile = {
   deadline: number
 }
 type TrailFile = { sessions: string[]; names: string[]; index: number; moved_at: number }
-type RosterFile = { session: string; name: string; state: string; queued: boolean }[]
+type RosterFile = { session: string; name: string; state: string; since?: number; queued: boolean }[]
 
 /** How long the trail's band stays in a session the round brought the user to. */
 const TRAIL_BAND_MS = 30_000
@@ -297,6 +297,9 @@ let walking = false
  * band's pick in place (the tab switch would stop the key's repeat), and the switch
  * happens once they rest for SETTLE_MS, longer than a key takes to start repeating. */
 let picked: string | null = null
+/** Whether the pick is the question 0 went to: answered, the watcher brings the
+ * user back. */
+let pickedToAnswer = false
 let settling: Timer | undefined
 const SETTLE_MS = 600
 
@@ -311,13 +314,20 @@ function pickedIndex(t: Walked): number {
   return i >= 0 ? i : t.index
 }
 
-/** Moves the pick by `step`, or to the list's first or last session. */
-function pick($: EngineInterface, step: -1 | 1 | 'first' | 'last'): void {
+/** Moves the pick by `step`, round the list, or to its first or last session, or
+ * to the first one asking a question. */
+function pick($: EngineInterface, step: -1 | 1 | 'first' | 'last' | 'question'): void {
   const t = shownTrail
   if (t === null) return
-  const i = step === 'first' ? 0 : step === 'last' ? t.names.length - 1 : pickedIndex(t) + step
-  if (i < 0 || i >= t.names.length || i === pickedIndex(t)) return
+  const n = t.names.length
+  const i =
+    step === 'first' ? 0
+    : step === 'last' ? n - 1
+    : step === 'question' ? askingIndex(t)
+    : (pickedIndex(t) + step + n) % n
+  if (i < 0 || i >= n || i === pickedIndex(t)) return
   picked = t.sessions[i]
+  pickedToAnswer = step === 'question'
   void update($, TRAIL, () => ({ ...t, index: i })).catch(() => undefined)
   settling?.cancel()
   settling = $.clock.after(SETTLE_MS, () => void settle($).catch(() => undefined))
@@ -327,7 +337,9 @@ async function settle($: EngineInterface): Promise<void> {
   settling = undefined
   const target = picked
   const t = shownTrail
+  const toAnswer = pickedToAnswer
   picked = null
+  pickedToAnswer = false
   if (target === null || t === null || target === t.sessions[t.index] || walking) {
     if (t !== null) await update($, TRAIL, () => t)
     return
@@ -335,7 +347,8 @@ async function settle($: EngineInterface): Promise<void> {
   walking = true
   try {
     const pause = bandAlways && autoSwitch !== 'off'
-    await cli($, ['waiting', 'to', target, '--from', await $.session.id(), ...(pause ? ['--pause'] : [])])
+    const answer = toAnswer ? ['--answer'] : []
+    await cli($, ['waiting', 'to', target, '--from', await $.session.id(), ...(pause ? ['--pause'] : []), ...answer])
   } finally {
     walking = false
   }
@@ -345,9 +358,17 @@ async function settle($: EngineInterface): Promise<void> {
  * (one that slips past the band does nothing but type itself), and Ctrl or Alt with
  * ← and →, which move by words, so nothing in an empty box (Ghostty keeps Alt+digits
  * for its tabs). */
-type WalkStep = 'back' | 'forward' | 'first' | 'last' | 'resume'
-/** The numeric keypad's: 4 and 6 its arrows, 7 its Home, 1 its End and 9 too. */
-const WALK_DIGITS: Record<string, WalkStep> = { '4': 'back', '5': 'resume', '6': 'forward', '7': 'first', '1': 'last', '9': 'last' }
+type WalkStep = 'back' | 'forward' | 'first' | 'last' | 'question' | 'resume'
+/** The numeric keypad's: 4 and 6 its arrows, 7 its Home, 9 its PgUp for the end,
+ * 0 the first session asking a question. */
+const WALK_DIGITS: Record<string, WalkStep> = {
+  '4': 'back',
+  '5': 'resume',
+  '6': 'forward',
+  '7': 'first',
+  '9': 'last',
+  '0': 'question',
+}
 const WALK_ARROWS: Record<string, 'back' | 'forward'> = { left: 'back', right: 'forward' }
 const WALK_KEY_GRACE_MS = 1500
 
@@ -399,6 +420,7 @@ async function followWatcher($: EngineInterface, dir: string, sessionId: string)
       sessions: listed.map(r => r.session),
       names: listed.map(r => r.name),
       states: listed.map(r => r.state),
+      since: listed.map(r => r.since ?? 0),
       index: Math.max(mine, 0),
       movedAt: file?.moved_at ?? 0,
       byHand,
@@ -431,18 +453,21 @@ const TAB_SESSION_REFRESH_MS = 10_000
 /** Past this many sessions, the round's dots give way to a count. */
 const MAX_DOTS = 20
 
+const QUESTION_COLOR = '#FF8C00'
+const PRESS_ZERO = '(press 0 to answer)'
+
 /** A state's color in the dots: a question orange, a finished turn green, a session
  * at work red (busy). */
-const STATE_COLORS: Record<string, string> = { waiting: '#FF8C00', done: 'success', working: 'error' }
+const STATE_COLORS: Record<string, string> = { waiting: QUESTION_COLOR, done: 'success', working: 'error' }
 
 /** Where the user stands in the list: a dot per session in its state's color, the
- * full one theirs, a dotted one for a finished turn (nothing going on there); a
- * count past MAX_DOTS. */
+ * full one theirs, a dotted one for a finished turn (nothing going on there), a heavy
+ * one for a question or a session at work; a count past MAX_DOTS. */
 function position(t: Walked): { text: string; color?: string }[] {
   if (t.names.length > MAX_DOTS) return [{ text: `${t.index + 1}/${t.names.length}` }]
   return t.names.map((_, i) => {
     const state = t.states?.[i] ?? ''
-    return { text: i === t.index ? '●' : state === 'done' ? '◌' : '○', color: STATE_COLORS[state] }
+    return { text: i === t.index ? '●' : state === 'done' ? '◌' : state === 'working' || state === 'waiting' ? '⭘' : '○', color: STATE_COLORS[state] }
   })
 }
 
@@ -450,6 +475,28 @@ function position(t: Walked): { text: string; color?: string }[] {
 function dotTexts(t: Walked): [{ color?: string; dimColor?: true }, string][] {
   return position(t).map(d => [d.color ? { color: d.color } : { dimColor: true }, d.text])
 }
+
+/** The sessions asking a question, other than the one shown, the oldest question
+ * first: 0 goes to the first. */
+function askingIndexes(t: Walked): number[] {
+  const asking = (t.states ?? []).flatMap((s, j) => (s === 'waiting' && j !== t.index ? [j] : []))
+  return asking.sort((a, b) => (t.since?.[a] ?? 0) - (t.since?.[b] ?? 0))
+}
+
+function askingIndex(t: Walked): number {
+  return askingIndexes(t)[0] ?? -1
+}
+
+const MAX_QUESTIONS_NAMED = 3
+
+/** `? api, web, docs +2`: the questions waiting, the oldest first; '' for none. */
+function questionsLabel(t: Walked): string {
+  const names = askingIndexes(t).map(i => t.names[i])
+  if (names.length === 0) return ''
+  const more = names.length - MAX_QUESTIONS_NAMED
+  return `? ${names.slice(0, MAX_QUESTIONS_NAMED).join(', ')}${more > 0 ? ` +${more}` : ''}`
+}
+
 
 /** `plain` dim as the footer, `greyed` fainter still, `marked` the band's color,
  * `here` the session shown, a dot in its state's `color`. */
@@ -466,8 +513,8 @@ function hintParts(trail: Walked | null, announced: Announced | null): HintPart[
   const previous = back === undefined ? undefined : t.names[back]
   const following = forth === undefined ? undefined : t.names[forth]
   const counting = announced === null ? '' : ` ${SPINNER[announced.frame]} ${announced.seconds}s`
-  const toBack = announced !== null && previous !== undefined && announced.toName === previous
-  const toForth = announced !== null && !toBack && following !== undefined && announced.toName === following
+  const toForth = announced !== null && following !== undefined && announced.toName === following
+  const toBack = announced !== null && !toForth && previous !== undefined && announced.toName === previous
   const step = (name: string | undefined, label: string, spare: string, marked: boolean): HintPart =>
     name === undefined
       ? { text: spare, look: 'greyed' }
@@ -742,6 +789,9 @@ let notify: Setting = 'all'
 let autoSwitch: Setting = 'off'
 const DEFAULT_AUTO_SWITCH_DELAY = 3
 let autoSwitchDelay = DEFAULT_AUTO_SWITCH_DELAY
+/** How the band lists the sessions (`cc-ghostty waiting`'s `order`). */
+const ORDERS = ['tabs', 'waiting', 'oldest', 'newest'] as const
+let order: string = 'tabs'
 /** The `band` option: the band in every session, all the time. */
 let bandAlways = true
 /** `band` set to `hint`: the band as text at the end of the hint line under the prompt. */
@@ -828,6 +878,7 @@ export const register: Register = (on, options) => {
   autoSwitch = SETTINGS.find(n => n === settings.auto_switch) ?? 'off'
   const delay = Number(settings.auto_switch_delay)
   autoSwitchDelay = Number.isFinite(delay) && delay >= 1 ? delay : DEFAULT_AUTO_SWITCH_DELAY
+  order = ORDERS.find(o => o === settings.order) ?? 'tabs'
   bandAlways = settings.band !== 'switches'
   bandInHint = settings.band === 'hint'
   let lastAttention: Attention | undefined
@@ -898,7 +949,7 @@ export const register: Register = (on, options) => {
     if (e.isInteractive && inGhostty && (autoSwitch !== 'off' || bandAlways)) {
       startedAt = await $.clock.now()
       const dir = (waitingDir = (await cli($, ['waiting', 'where'])).trim())
-      void cli($, ['waiting', 'start']).catch(() => undefined)
+      void cli($, ['waiting', 'start', '--order', order]).catch(() => undefined)
       const own = await $.session.id()
       // The watcher knows the session by its tab's id, which a conversation Claude
       // moves to the background no longer runs under.
@@ -954,8 +1005,8 @@ export const register: Register = (on, options) => {
     const forth = following === undefined ? 'Next ▶ 6' : `${following} ▶ 6`
     // An announced switch counts down right of the button it goes to: Next mostly,
     // Back for a return; one to elsewhere names its target.
-    const toBack = announced !== null && previous !== undefined && announced.toName === previous
-    const toForth = announced !== null && !toBack && following !== undefined && announced.toName === following
+    const toForth = announced !== null && following !== undefined && announced.toName === following
+    const toBack = announced !== null && !toForth && previous !== undefined && announced.toName === previous
     const target = announced !== null && !toBack && !toForth ? ` → ${announced.toName}` : ''
     const counting = announced === null ? '' : `${target} ${SPINNER[announced.frame]} ${announced.seconds}s`
     const countdown = announced === null ? [] : [h(Text, { color: ACCENT }, counting)]
@@ -963,6 +1014,18 @@ export const register: Register = (on, options) => {
     // button to switch again.
     const resume = t.byHand && following !== undefined ? '5 ↻ Auto' : ''
     const resuming = resume ? [h(Text, {}, ' '), pressable('resume', resume, () => resumeAutoSwitch($), true)] : []
+    const answer = questionsLabel(t)
+    const answering = answer
+      ? [
+          h(Text, {}, ' '),
+          h(
+            Button,
+            { key: 'question', label: shown(answer), onPress: async () => pick($, 'question'), ...(terminal ? { plain: true as const } : {}) },
+            h(Text, { color: QUESTION_COLOR }, shown(answer)),
+          ),
+          h(Text, { dimColor: true }, ` ${PRESS_ZERO}`),
+        ]
+      : []
     const notes =
       resume
         ? ['switches paused while you walk · 5 or ↻ Auto to resume them', 'switches paused']
@@ -970,7 +1033,7 @@ export const register: Register = (on, options) => {
           ? ['4 6 or Ctrl ← → in an empty prompt · auto_switch in /plugin, ghostty options', '4 6 or Ctrl ← → in an empty prompt']
           : [`${reason(announced)} · any key stays`, 'any key stays']
     return band(
-      where.length + back.length + forth.length + here.length + 4 + counting.length + (resume ? resume.length + 3 : 0),
+      where.length + back.length + forth.length + here.length + 4 + counting.length + (resume ? resume.length + 3 : 0) + (answer ? answer.length + PRESS_ZERO.length + 4 : 0),
       notes,
       ...(alone ? [h(Text, {}, where)] : [...dotTexts(t).map(([props, text]) => h(Text, props, text)), h(Text, {}, ' ')]),
       previous === undefined ? greyed(back) : pressable('back', back, () => walkTrail($, 'back'), toBack),
@@ -979,6 +1042,7 @@ export const register: Register = (on, options) => {
       following === undefined ? greyed(forth) : pressable('forward', forth, () => walkTrail($, 'forward'), toForth),
       ...(toBack ? [] : countdown),
       ...resuming,
+      ...answering,
     )
   }).catch(($, e, next) => next(e))
 
@@ -995,10 +1059,21 @@ export const register: Register = (on, options) => {
     )
     const modes = e.props.modes.length > 0 ? [h(Text, { dimColor: true }, ' · '), await next(e)] : []
     // The dots on the row below the buttons, at its right end: the names around them
-    // change from one session to the next, the dots stay put.
+    // change from one session to the next, the dots stay put. The question 0 goes to
+    // comes before them.
+    const questions = trail ? questionsLabel(trail) : ''
     const dots =
       trail !== null && trail.names.length > 1
-        ? [h(Box, { flexDirection: 'row' }, ...dotTexts(trail).map(([props, text]) => h(Text, props, text)))]
+        ? [
+            h(
+              Box,
+              { flexDirection: 'row' },
+              ...(questions
+                ? [h(Text, { color: QUESTION_COLOR }, questions), h(Text, { dimColor: true }, ` ${PRESS_ZERO}  `)]
+                : []),
+              ...dotTexts(trail).map(([props, text]) => h(Text, props, text)),
+            ),
+          ]
         : []
     return h(
       Box,

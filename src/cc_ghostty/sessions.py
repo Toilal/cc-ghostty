@@ -18,6 +18,7 @@ class Session:
     repo: str | None
     ghostty_surface_id: str | None
     in_ghostty: bool = False
+    started_at: float = 0.0
 
 
 def known_config_dirs() -> list[str | None]:
@@ -45,6 +46,7 @@ def live() -> list[Session]:
             ghostty_surface_id=surface,
             in_ghostty=bool(surface)
             or procs.environ_var(entry.pid, "TERM_PROGRAM") == "ghostty",
+            started_at=entry.started_at or 0.0,
         )
     return sorted(found.values(), key=lambda s: (s.repo or s.cwd, s.name or ""))
 

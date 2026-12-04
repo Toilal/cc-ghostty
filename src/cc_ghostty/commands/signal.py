@@ -23,6 +23,9 @@ def run(args: argparse.Namespace) -> int:
         in_ghostty = tab.in_ghostty if tab else attention.in_ghostty()
         # The watcher lists the sessions for the band, switching or not.
         if in_ghostty:
+            if args.order:
+                waiting.set_order(args.order)
+            waiting.note_state(session_id, args.state)
             waiting.ensure_watching()
     except OSError as error:
         print(f"cc-ghostty: {error}", file=sys.stderr)
