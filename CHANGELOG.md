@@ -2,6 +2,20 @@
 
 <!-- version list -->
 
+## v0.5.2 (2026-12-04)
+
+### Bug Fixes
+
+- **hand-over**: Ask only when a command changes another repository
+  ([`718ae0c`](https://github.com/Toilal/cc-ghostty/commit/718ae0c2aad8575711bce9a434153805fe0fa0de))
+
+- **mod**: Tell Claude when to use the tools in their descriptions
+  ([`69ba0e4`](https://github.com/Toilal/cc-ghostty/commit/69ba0e4bb459ccf37b5cf4eb3b07e2708ba8b1f3))
+
+- **tabs**: Start new sessions on the account a new terminal there would pick
+  ([`8521203`](https://github.com/Toilal/cc-ghostty/commit/852120386a626b9cb72ffa878cb7ac2a347654b7))
+
+
 ## v0.5.1 (2026-12-03)
 
 ### Bug Fixes
