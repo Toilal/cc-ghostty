@@ -1,6 +1,6 @@
 # <img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/.claude-plugin/icon.png" alt="" width="40" align="top"> [cc-ghostty](https://toilal.github.io/cc-ghostty/)
 
-**Your Claude Code sessions, at home in [Ghostty](https://ghostty.org).** [toilal.github.io/cc-ghostty](https://toilal.github.io/cc-ghostty/)
+**Your Claude Code sessions, at home in [Ghostty](https://ghostty.org).**
 
 [![PyPI](https://img.shields.io/pypi/v/cc-ghostty?cacheSeconds=3600)](https://pypi.org/project/cc-ghostty/)
 [![Python](https://img.shields.io/pypi/pyversions/cc-ghostty?cacheSeconds=3600)](https://pypi.org/project/cc-ghostty/)
