@@ -207,7 +207,7 @@ be idle again.
 
 Walking the list from a band shown all the time (`waiting back`/`forward --pause`)
 pauses the switches (`waiting/by-hand`) until `cc-ghostty waiting resume`: while a
-session waits, the band offers it, `[5 ↻ Auto]` where the countdown would run, and `5`
+session waits, the band offers it, `(5) ↻ Auto` where the countdown would run, and its key
 in the empty prompt box presses it. A switch with no input at all for 30 seconds after
 it is undone: announced 25 seconds in with the same countdown, the watcher brings the
 user back to the session it left and puts the other back in the queue, ringing its

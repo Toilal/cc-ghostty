@@ -77,7 +77,7 @@ test('the band goes round: Back from the first session takes to the last', async
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
 
-  expect((await ui.find({ type: 'Button', key: 'back' }))?.props.label).toBe('[(Ctrl ←) ◀ docs]')
+  expect((await ui.find({ type: 'Button', key: 'back' }))?.props.label).toBe('(Ctrl ←) ◀ docs')
   await ui.unmount()
 })
 
@@ -229,7 +229,7 @@ test('a question elsewhere gets a 0 button on the band', async ($, on) => {
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
 
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await band.find({ type: 'Button', key: 'question' }))?.props.label).toBe('[? api]')
+  expect((await band.find({ type: 'Button', key: 'question' }))?.props.label).toBe('? api')
   await band.unmount()
 })
 

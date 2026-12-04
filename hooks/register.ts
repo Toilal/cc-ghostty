@@ -225,11 +225,10 @@ function attentionOf(state: SessionState, last: Attention | undefined): Attentio
  * where to, why, the whole seconds left and the spinner's frame. */
 type Announced = { toName: string; kind: string; seconds: number; frame: number }
 
-/** The orange of the plugin's icon, its circular arrow drawn as the band's mark. */
+/** The orange of the plugin's icon, the band's tag and its marked button. */
 const ACCENT = '#DB7758'
-const MARK = '↻'
 const TAG = '[ghostty]'
-const MARK_WIDTH = `${MARK} ${TAG} `.length
+const TAG_WIDTH = `${TAG} `.length
 const NOTE_GAP = 2
 const SPINNER = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
 const SPINNER_MS = 100
@@ -1013,27 +1012,26 @@ export const register: Register = (on, options) => {
     // One row after a blank one: the mark and the row on the left, the longest of the
     // notes that fits on the right.
     const band = (rowWidth: number, notes: string[], ...row: unknown[]) => {
-      const room = e.props.bodyColumns - rowWidth - MARK_WIDTH
+      const room = e.props.bodyColumns - rowWidth - TAG_WIDTH
       const note = notes.find(n => n.length + NOTE_GAP <= room)
       return h(
         Box,
         { width: '100%', justifyContent: 'space-between', marginTop: 1 },
-        h(Box, {}, h(Text, { color: ACCENT, bold: true }, `${MARK} `), h(Text, { color: ACCENT }, `${TAG} `), ...row),
+        h(Box, {}, h(Text, { color: ACCENT }, `${TAG} `), ...row),
         ...(note === undefined ? [] : [h(Text, { dimColor: true }, note)]),
       ) as RenderElement
     }
     // The terminal draws `[ label ]` around a Button: a plain one, bracketed by hand,
     // is narrower. A desktop keeps its native buttons.
     const terminal = e.surface === 'terminal'
-    const shown = (label: string) => (terminal ? `[${label}]` : label)
     // The button an announced switch goes to takes the mark's color.
     const pressable = (key: string, label: string, onPress: () => Promise<void>, marked = false) =>
       h(
         Button,
-        { key, label: shown(label), onPress, ...(terminal ? { plain: true as const } : {}) },
-        ...(marked ? [h(Text, { color: ACCENT }, shown(label))] : []),
+        { key, label, onPress, ...(terminal ? { plain: true as const } : {}) },
+        h(Text, marked ? { color: ACCENT } : { dimColor: true }, label),
       )
-    const greyed = (label: string) => h(Text, { dimColor: true }, `[${label}]`)
+    const greyed = (label: string) => h(Text, { color: 'subtle' }, label)
     const t = trail ?? { sessions: [''], names: [''], states: [''], index: 0, movedAt: 0, byHand: false }
     const backIndex = neighbour(t, -1)
     const forthIndex = neighbour(t, 1)
@@ -1063,8 +1061,8 @@ export const register: Register = (on, options) => {
           h(Text, {}, ' '),
           h(
             Button,
-            { key: 'question', label: shown(answer), onPress: async () => pick($, 'question'), ...(terminal ? { plain: true as const } : {}) },
-            h(Text, { color: QUESTION_COLOR }, shown(answer)),
+            { key: 'question', label: answer, onPress: async () => pick($, 'question'), ...(terminal ? { plain: true as const } : {}) },
+            h(Text, { color: QUESTION_COLOR }, answer),
           ),
           h(Text, { dimColor: true }, ` ${press}`),
         ]
@@ -1076,12 +1074,12 @@ export const register: Register = (on, options) => {
           ? ['in an empty prompt · auto_switch in /plugin, ghostty options', 'in an empty prompt']
           : [`${reason(announced)} · any key stays`, 'any key stays']
     return band(
-      where.length + back.length + forth.length + here.length + 4 + counting.length + (resume ? resume.length + 3 : 0) + (answer ? answer.length + press.length + 4 : 0),
+      where.length + back.length + forth.length + here.length + counting.length + (resume ? resume.length + 1 : 0) + (answer ? answer.length + press.length + 2 : 0),
       notes,
       ...(alone ? [h(Text, {}, where)] : [...dotTexts(t).map(([props, text]) => h(Text, props, text)), h(Text, {}, ' ')]),
       previous === undefined ? greyed(back) : pressable('back', back, () => walkTrail($, 'back'), toBack),
       ...(toBack ? countdown : []),
-      h(Text, { bold: true }, here),
+      h(Text, {}, here),
       following === undefined ? greyed(forth) : pressable('forward', forth, () => walkTrail($, 'forward'), toForth),
       ...(toBack ? [] : countdown),
       ...resuming,

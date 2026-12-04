@@ -99,7 +99,7 @@ permissions, then finished turns, each the longest waiting first, then the other
 or by when they started (`oldest`, `newest`). Each dot takes its session's color (a heavy orange `⭘` a question, a dotted green `◌` a finished
 turn, nothing going on, a heavy red `⭘` at work, busy):
 
-> ↻ [ghostty] ○●○ **[(Ctrl ←) ◀ api]** web **[docs ▶ (Ctrl →)]** &nbsp;&nbsp; *in an empty prompt*
+> [ghostty] ○●○ (Ctrl ←) ◀ api  web  docs ▶ (Ctrl →) &nbsp;&nbsp; *in an empty prompt*
 
 Its buttons take you to the session before or after, and the dots show where you
 stand. Typed in the empty prompt box, the arrows with Ctrl pick a session, or the
@@ -140,7 +140,7 @@ Turn on `auto_switch` (`all`, or `questions` for questions and permissions only;
 by default) and, once you stop typing for a few seconds (`auto_switch_delay`, 3), the
 band counts down to the next session waiting for you, then takes you there:
 
-> ↻ [ghostty] ●○ [(Ctrl ←) ◀ Back] api **[web ▶ (Ctrl →)]** ⠋ 5s &nbsp;&nbsp; *web waits for your answer · any key stays*
+> [ghostty] ●○ (Ctrl ←) ◀ Back  api  **web ▶ (Ctrl →)** ⠋ 5s &nbsp;&nbsp; *web waits for your answer · any key stays*
 
 Any key or a mouse move calls it off, and a draft in the prompt keeps you where
 you are. It never leaves a session that asks you something, never switches while
@@ -152,7 +152,7 @@ took you to for 30 seconds and it takes you back to the one you were in: you did
 see it, so it rings again and waits for you.
 
 Walking the band yourself, shown all the time, pauses the switches: while a session waits,
-**[5 ↻ Auto]** (or `5`) switches again. Not now? `cc-ghostty waiting pause 1h`. The
+**(5) ↻ Auto** (or its key) switches again. Not now? `cc-ghostty waiting pause 1h`. The
 switches need GNOME on Linux (or macOS) to tell that you are idle.
 
 ### 🗂️ All your sessions, one command away
