@@ -116,6 +116,8 @@ strong { font-weight: 600; }
 .hero { padding-top: clamp(2.5rem, 7vw, 5rem); }
 .prompt { width: 3.4rem; height: auto; margin-bottom: 1.4rem; fill: none; stroke: var(--chalk); stroke-width: 4; }
 h1 { font-size: clamp(2.4rem, 6.4vw, 4.6rem); max-width: 16ch; }
+h1 a { text-decoration-thickness: 0.06em; text-underline-offset: 0.12em; }
+h1 a:hover { color: var(--chalk); text-decoration-color: var(--chalk); }
 .cursor {
   display: inline-block;
   width: 0.5em;
