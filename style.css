@@ -26,6 +26,9 @@
   --coral: #db7859;
   --chalk: #ececef;
   --dim: #a9abb5;
+  --asks: #ff8c00;
+  --done: #4eba65;
+  --works: #ff6b80;
 
   --sans: "Ubuntu", "Ubuntu Fallback", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
@@ -114,6 +117,7 @@ strong { font-weight: 600; }
 
 /* Hero */
 .hero { padding-top: clamp(2.5rem, 7vw, 5rem); }
+.hero .demo, .hero .band-demo { max-width: 52rem; }
 .prompt { width: 3.4rem; height: auto; margin-bottom: 1.4rem; fill: none; stroke: var(--chalk); stroke-width: 4; }
 h1 { font-size: clamp(2.4rem, 6.4vw, 4.6rem); max-width: 16ch; }
 h1 a { text-decoration-thickness: 0.06em; text-underline-offset: 0.12em; }
@@ -145,6 +149,74 @@ h1 a:hover { color: var(--chalk); text-decoration-color: var(--chalk); }
   background: var(--tile-bottom);
 }
 .demo figcaption { margin-top: 0.8rem; color: var(--dim); font-size: 0.95rem; }
+
+/* The band, played in a small Claude Code session: the hero's moving picture */
+.band-demo { margin: 0; position: relative; }
+.mini {
+  border: var(--stroke) solid var(--frame);
+  border-radius: 16px;
+  background: var(--raised);
+  overflow: hidden;
+  font-family: var(--mono);
+  font-size: clamp(0.72rem, 1.45vw, 0.95rem);
+  line-height: 1.55;
+}
+.mini-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; padding: 0.55rem; border-bottom: 1px solid #34353d; font-family: var(--sans); font-size: 0.9em; }
+.mini-tabs span { padding: 0.25rem 0.6rem; border-radius: 8px; text-align: center; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.25s, color 0.25s; }
+.mini-tabs span.on { background: #2e3038; color: var(--chalk); }
+.mini-body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(8.5em, auto) auto auto; padding: 1rem 1.2rem 0.9rem; }
+.mini-talk p { margin: 0 0 0.35rem; max-width: none; }
+.mini-talk .you::before { content: "❯ "; color: var(--dim); }
+.mini-talk .q { color: var(--asks); }
+.mini-talk ol { margin: 0.2rem 0 0; padding: 0; list-style: none; color: var(--dim); }
+.mini-talk li.on { color: var(--chalk); }
+.mini-talk li.on::before { content: "❯ "; color: var(--coral); }
+.mini-talk li:not(.on)::before { content: "  "; white-space: pre; }
+.mini-talk .busy { color: var(--works); }
+.mini-talk .ok { color: var(--done); }
+.mini-prompt { display: flex; align-items: center; border-top: 1px solid #3a3b44; border-bottom: 1px solid #3a3b44; padding: 0.35rem 0; margin-top: 0.4rem; }
+.mini-prompt .caret { color: var(--dim); margin-right: 0.5em; }
+.mini-prompt .cursor { width: 0.55em; height: 1.05em; vertical-align: -0.2em; background: var(--chalk); margin: 0; }
+.mini-foot { padding-top: 0.3rem; text-align: right; }
+.mini-foot .row { margin: 0; max-width: none; white-space: pre; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+.mini-foot b { color: var(--chalk); font-weight: 600; }
+.pressed { margin-left: auto; display: flex; gap: 0.3rem; opacity: 0; transform: translateY(-0.3rem); transition: opacity 0.2s, transform 0.2s; }
+.pressed.on { opacity: 1; transform: none; }
+.band-demo figcaption { margin-top: 0.8rem; color: var(--dim); font-size: 0.95rem; }
+
+.asks, .ask-color { color: var(--asks); }
+.done-color { color: var(--done); }
+.works, .work-color { color: var(--works); }
+.coral { color: var(--coral); }
+/* The band's dots: a disc for the session shown, a ring for the others, dotted once done. */
+.dot { display: inline-block; width: 0.72em; height: 0.72em; margin-left: 0.2em; border: 0.15em solid currentColor; border-radius: 50%; vertical-align: -0.06em; }
+.dot.own { background: currentColor; width: 0.66em; height: 0.66em; }
+.dot.dotted { border-style: dotted; }
+.dim { color: var(--dim); }
+
+kbd {
+  display: inline-block;
+  min-width: 1.7em;
+  padding: 0.05em 0.45em;
+  border: 1px solid #4a4c56;
+  border-bottom-width: 3px;
+  border-radius: 6px;
+  background: var(--pane);
+  color: var(--chalk);
+  font: 500 0.85em var(--sans);
+  text-align: center;
+}
+.pressed kbd { font-size: 0.95em; border-color: var(--coral); }
+
+.keys-title { color: var(--dim); }
+.keys { margin: 0; display: grid; gap: 0.9rem; }
+.keys div { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: 1rem; align-items: baseline; }
+.keys dt { white-space: nowrap; }
+.keys dd { margin: 0; font-family: var(--sans); }
+.countdown { white-space: pre-wrap; }
+.countdown .tag { color: var(--coral); }
+
+.with-demo .demo { grid-column: 1 / -1; }
 
 /* Terminal blocks: what you type and what you see */
 .term {
@@ -219,4 +291,8 @@ footer p { margin: 0; }
   .term { padding: 1rem; }
   .term pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .copyable { padding-top: 3rem; padding-right: 1rem; }
+  .keys div { grid-template-columns: minmax(0, 1fr); gap: 0.3rem; }
+  .mini-tabs { gap: 0.2rem; padding: 0.4rem; }
+  .mini-body { padding: 0.8rem; }
+  .mini-foot .row { white-space: pre-wrap; }
 }
