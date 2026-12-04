@@ -1,51 +1,39 @@
 {
   "_doc": "Everything tied to one recording: times are seconds of the recording, positions pixels of it. See README.md to measure them on a new take.",
-  "crop": [19, 18, 16, 16],
-  "redact": {
-    "cell": [10, 21],
-    "templates": [
-      {"at": 23, "x": 109, "y": 274, "chars": 21, "what": "/home/<user>/"},
-      {"at": 23, "x": 319, "y": 274, "chars": 26, "what": "the folders above the demo"},
-      {"at": 23, "x": 359, "y": 295, "chars": 35, "what": "the Claude account folder"}
-    ]
-  },
+  "crop": [2, 1, 2, 2],
   "clear_row": {
-    "content_bottom": 512,
-    "background": "0x282B34",
+    "content_bottom": 464,
+    "background": "0x262B31",
     "phases": [
-      {"from": 0, "until": 14.32, "row_top": 189, "content_top": 232},
-      {"from": 14.33, "until": 21.78, "row_top": 127, "content_top": 169}
+      {"from": 0, "until": 13.22, "row_top": 173, "content_top": 215},
+      {"from": 13.23, "until": 16.52, "row_top": 110, "content_top": 152},
+      {"from": 16.53, "until": 20.42, "row_top": 131, "content_top": 173}
     ]
   },
   "segments": [
-    [0, 4.4, 1],
-    [4.4, 22, 6],
-    [22, 24.5, 1],
-    [24.5, 25.6, 1],
-    [25.6, 27.8, 2],
-    [27.8, 32.2, 1],
-    [32.2, 35.5, 2.5],
-    [35.5, 39.5, 1],
-    [39.5, 42.8, 2.5],
-    [42.8, 45.5, 1],
-    [45.5, 108.4, 30],
-    [108.4, 113, 1]
+    [0, 5.6, 1],
+    [5.6, 20.4, 4],
+    [20.4, 24.2, 1],
+    [24.2, 29.8, 0.4],
+    [29.8, 33.4, 2],
+    [33.4, 37.4, 1]
   ],
   "captions": [
     {"from": 0, "title": "One prompt", "body": "Ask Claude to open your projects, each with its dev server beside it."},
-    {"from": 22, "title": "One plan, in order", "body": "Claude finds each project's dev server, then opens everything with one plan."},
-    {"from": 24.5, "title": "A tab, then its pane", "body": "Each project gets its Claude session, then its dev server on the right, before the next tab opens."},
-    {"from": 108.4, "title": "Back where you started", "body": "Once all is open, you are back on the main tab, with a summary."}
+    {"from": 20.4, "title": "One plan, in order", "body": "Claude finds each project's dev server, then opens everything with one plan."},
+    {"from": 24.2, "title": "A tab, then its pane", "body": "Each project gets its Claude session, then its dev server on the right, before the next tab opens."},
+    {"from": 29.7, "title": "Back where you started", "body": "Once all is open, you are back on the main tab, with a summary."}
   ],
   "highlights": [
-    {"from": 22.1, "to": 24.6, "fade": 0.2, "box": [28, 252, 812, 422], "chip": [40, 432], "label": "One open-tabs plan", "note": "every tab and its pane, opened in order"},
-    {"from": 24.65, "to": 27.85, "fade": 0.15, "box": [418, 62, 808, 97], "chip": [436, 112], "label": "+ api", "note": "new tab, its own Claude session"},
-    {"from": 27.9, "to": 30.9, "fade": 0.2, "box": [418, 102, 815, 614], "chip": [436, 317], "label": "Split pane: API dev server", "note": "python3 -m brewly_api  ·  :8000"},
-    {"from": 30.95, "to": 35.6, "fade": 0.15, "box": [550, 62, 808, 97], "chip": [446, 112], "label": "+ web", "note": "new tab, its own Claude session"},
-    {"from": 35.65, "to": 38.5, "fade": 0.2, "box": [418, 102, 815, 614], "chip": [436, 317], "label": "Split pane: web dev server", "note": "python3 -m http.server 5173"},
-    {"from": 38.6, "to": 42.85, "fade": 0.15, "box": [614, 62, 808, 97], "chip": [446, 112], "label": "+ design", "note": "new tab, its own Claude session"},
-    {"from": 42.9, "to": 45.5, "fade": 0.2, "box": [418, 102, 815, 614], "chip": [436, 317], "label": "Split pane: design preview", "note": "python3 -m http.server 6006"},
-    {"from": 108.7, "to": 112.5, "fade": 0.2, "box": [26, 62, 220, 97], "chip": [40, 112], "label": "Back to the main tab", "note": "each tab, its pane and its URL"}
+    {"from": 20.5, "to": 24.2, "fade": 0.2, "box": [4, 274, 790, 450], "chip": [16, 458], "label": "One open-tabs plan", "note": "every tab and its pane, opened in order"},
+    {"from": 24.32, "to": 25.45, "fade": 0.1, "box": [400, 44, 790, 85], "chip": [418, 100], "label": "+ api", "note": "new tab, its own Claude session"},
+    {"from": 25.5, "to": 26.05, "fade": 0.1, "box": [400, 86, 797, 597], "chip": [418, 300], "label": "Split pane: API dev server", "note": "python3 -m brewly_api  ·  :8000"},
+    {"from": 26.12, "to": 27.25, "fade": 0.1, "box": [532, 44, 790, 85], "chip": [440, 100], "label": "+ web", "note": "new tab, its own Claude session"},
+    {"from": 27.3, "to": 27.88, "fade": 0.1, "box": [400, 86, 797, 597], "chip": [418, 300], "label": "Split pane: web dev server", "note": "python3 -m http.server 5173"},
+    {"from": 27.92, "to": 29.05, "fade": 0.1, "box": [594, 44, 796, 85], "chip": [446, 100], "label": "+ design", "note": "new tab, its own Claude session"},
+    {"from": 29.1, "to": 29.65, "fade": 0.1, "box": [400, 86, 797, 597], "chip": [418, 300], "label": "Split pane: design preview", "note": "python3 -m http.server 6006"},
+    {"from": 29.72, "to": 33.4, "fade": 0.15, "box": [8, 44, 204, 85], "chip": [20, 100], "label": "Back to the main tab", "note": "where you asked"},
+    {"from": 33.6, "to": 37.3, "fade": 0.2, "box": [20, 88, 760, 292], "chip": [40, 430], "label": "A summary", "note": "each tab, its pane and its URL"}
   ],
-  "hold_last_frame": 2.5
+  "hold_last_frame": 3
 }

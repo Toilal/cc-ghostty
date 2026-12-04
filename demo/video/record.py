@@ -32,10 +32,14 @@ REPO = DEMO.parent
 # Out of the user's home: Claude shows the paths it works in, which then tell nothing
 # of the user.
 HOME = Path("/tmp/cc-ghostty-demo")
+# The profile, seen from the demo's HOME: Claude shows cc-ghostty's path, under it.
+CONFIG_LINK = HOME / ".claude"
 WORKSPACE = HOME / "cc-ghostty"
 PROJECTS = ("api", "web", "design")
 PROFILES = Path.home() / ".claude-switch" / "accounts"
 PANE_CONFIG = HOME / ".local" / "state" / "cc-ghostty" / "ghostty-pane.conf"
+# How Claude Code knows cc-ghostty linked into a profile's skills, its options' key.
+PLUGIN_ID = "ghostty@skills-dir"
 
 PROMPT = "Open each project in its own tab, with its dev server in a pane on the right."
 
@@ -89,7 +93,7 @@ def demo_env() -> dict[str, str]:
     env.update(
         HOME=str(HOME),
         PATH=os.pathsep.join(d for d in path if ".claude-switch" not in d),
-        CLAUDE_CONFIG_DIR=str(profile),
+        CLAUDE_CONFIG_DIR=str(CONFIG_LINK),
         XDG_CURRENT_DESKTOP="GNOME",
         WAYLAND_DISPLAY=WAYLAND_DISPLAY,
         GDK_BACKEND="wayland",
@@ -142,11 +146,13 @@ def ensure_profile(name: str) -> Path:
 
 
 def prepare() -> None:
-    """The workspace and cc-ghostty's records built anew, Ghostty and GNOME set, and
-    the profile set to start in the workspace with no question: onboarding done, the
-    workspace trusted, cc-ghostty loaded from this repository."""
-    HOME.mkdir(parents=True, exist_ok=True)
-    shutil.rmtree(PANE_CONFIG.parent, ignore_errors=True)
+    """A HOME made anew (workspace, cc-ghostty's records, Ghostty's and GNOME's
+    settings), and the profile set to start in the workspace with no question and
+    cc-ghostty's options at their defaults: onboarding done, the workspace trusted,
+    cc-ghostty loaded from this repository."""
+    shutil.rmtree(HOME, ignore_errors=True)
+    HOME.mkdir(parents=True)
+    CONFIG_LINK.symlink_to(profile)
     ghostty_config = HOME / ".config" / "ghostty" / "config"
     ghostty_config.parent.mkdir(parents=True, exist_ok=True)
     ghostty_config.write_text(
@@ -168,6 +174,11 @@ def prepare() -> None:
         plugin.symlink_to(REPO)
     elif plugin.resolve() != REPO:
         sys.exit(f"record.py: {plugin} is not this repository")
+    settings_file = profile / "settings.json"
+    if settings_file.exists():
+        settings = json.loads(settings_file.read_text())
+        settings.get("pluginConfigs", {}).pop(PLUGIN_ID, None)
+        settings_file.write_text(json.dumps(settings, indent=2))
     state_file = profile / ".claude.json"
     state = json.loads(state_file.read_text()) if state_file.exists() else {}
     state["hasCompletedOnboarding"] = True
