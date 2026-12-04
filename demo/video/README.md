@@ -12,6 +12,32 @@ python3 build.py RECORDING --sheets   # -> out/sheet_NN.png, one frame a second,
 
 Needs `ffmpeg`, Pillow, numpy and the Ubuntu fonts (`fonts-ubuntu`).
 
+## Recording a take
+
+```sh
+python3 record.py out/take.webm   # the system Python: it needs PyGObject
+```
+
+`record.py` plays the demo by script and records it, with nothing to do by hand and
+nothing shown on the desktop:
+
+- a GNOME Shell of its own runs headless, on a private session bus, with a virtual
+  monitor (`--size`, 1600x900): Ghostty opens maximized in it, Mutter's RemoteDesktop
+  API types the prompts, its ScreenCast API streams the monitor through PipeWire to
+  GStreamer (VP8, WebM);
+- Claude runs on a claude-switch profile of its own (`--profile`, `cc-ghostty-demo`),
+  checked with `claude-acc doctor` first: a missing profile is added (`claude-acc
+  add`), a signed-out one signed in again (`claude-acc login`), in the terminal;
+- under a HOME of its own (`out/home`): the workspace is built in `~/cc-ghostty`
+  (`../setup.sh`), out of this repository, so the main session is named `cc-ghostty`
+  and sees neither this repository's CLAUDE.md nor its branch; the user's sessions,
+  which would show on the band and take the demo's names, stay out of sight;
+- each step waits on what cc-ghostty records of the sessions (`cc-ghostty ps --json`:
+  started, working, done), not on fixed delays.
+
+It needs `gnome-shell`, `ghostty`, `gst-launch-1.0` with `pipewiresrc` and `vp8enc`,
+`dbus-run-session`, and claude-switch.
+
 ## A new take
 
 Record only the Ghostty window (GNOME: Print, video, window or area). Everything tied

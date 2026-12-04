@@ -1,1 +1,5 @@
-/workspace/
+/cc-ghostty/*
+!/cc-ghostty/README.md
+!/cc-ghostty/.claude/
+/cc-ghostty/.claude/*
+!/cc-ghostty/.claude/CLAUDE.md

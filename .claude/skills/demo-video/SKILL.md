@@ -22,8 +22,9 @@ with Pillow and numpy; `ffmpeg` and the Ubuntu fonts (`fonts-ubuntu`) are needed
 
 ## 1. Find the take
 
-Recordings land in `~/Vidéos/Captures vidéo/` (`Capture vidéo du <date>.mp4`): take the
-newest, unless the user names one. `ffprobe` it: the window size and the duration.
+`python3 demo/video/record.py demo/video/out/take.webm` records one by script (see
+`demo/video/README.md`). Recordings by hand land in `~/Vidéos/Captures vidéo/`
+(`Capture vidéo du <date>.mp4`): take the newest, unless the user names one. `ffprobe` it: the window size and the duration.
 
 ## 2. See what happens
 
@@ -63,7 +64,7 @@ window size changes.
   which it shows on one line, and the top-left `x`, `y` of its first character (`cell` is a character's size, 10 × 21 here: cells start at x 19 +
   10 n). Crop a `--frames` image around it to place it to the pixel. Matching is by
   pixels, so a text in another color, or cut by a line wrap, needs its own template.
-  Blur what makes a path personal, keep what tells the story (`demo/workspace/api`,
+  Blur what makes a path personal, keep what tells the story (`demo/cc-ghostty/api`,
   `skills/cc-ghostty/bin/cc-ghostty`).
 - `segments` (`start, end, speed`) cover the whole take in order: speed 1 when
   cc-ghostty acts (prompt sent, a tab or pane appearing, a tab switch), 2–2.5 while a

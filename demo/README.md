@@ -10,12 +10,13 @@ video.
 | `design` | Design system: CSS color tokens, button component |
 
 Their sources live in `projects/`. `./setup.sh` turns them into three git repositories
-under `workspace/` (ignored), each with a short history and a `demo-start` tag. Run it
+under `cc-ghostty/` (ignored, but for its README and its `.claude/CLAUDE.md`), each with a short history and a `demo-start` tag. Run it
 again between takes to start over. It also allows the demo's sessions to run
 cc-ghostty without a permission prompt.
 
-Rehearse once before recording: Claude Code asks to trust each new folder the first
-time, and remembers it for the next takes.
+`video/record.py` records a take by script, in a GNOME Shell of its own (see
+`video/README.md`). By hand, rehearse once before recording: Claude Code asks to trust
+each new folder the first time, and remembers it for the next takes.
 
 ## Planted bug
 
@@ -25,7 +26,7 @@ in `api`: a natural trigger for the hand-over.
 
 ## Suggested script (~1 min 30)
 
-1. **Open everything with one prompt**: from a Claude session in `workspace/`:
+1. **Open everything with one prompt**: from a Claude session in `cc-ghostty/`, named so after its folder:
    > Open each project in its own tab, with its dev server in a pane on the right.
 
    Claude reads each README for its dev server, then opens one `open-tabs` plan: tab
