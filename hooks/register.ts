@@ -32,12 +32,21 @@ const PANE_BELOW = 'Pane below'
 const RUN_NEW_TAB = 'New tab'
 const RUN_HERE = 'Run it here'
 
-const RUN_GUIDANCE = [
-  '# Commands to watch or answer (cc-ghostty)',
-  `Before running a command that keeps running (a dev server, a watcher, \`tail -f\`, logs), that the user will want to watch (a long build, a deploy), or that needs a human (a login, a password, a prompt, an interactive tool), call the ${RUN_TOOL} tool with it instead of Bash.`,
-  'When the user said where it should run ("on the right", "in a pane below", "in a new tab", "here"), pass it as `where`; otherwise the tool asks the user whether to run it in a Ghostty pane on the right, a pane below, a new tab, or here. Follow its answer.',
-  'A command run in a pane or tab is the user\'s: you cannot read its output, so do not wait for it; ask the user when you need its result.',
-].join('\n')
+/* What Claude needs to know to use the tools lives in their descriptions, which every
+ * session reads: an organization's plugin may keep a person's plugins out of the
+ * system prompt (`prompt.compose`). */
+const HAND_OVER_DESCRIPTION = [
+  'Hand a task about another git repository than the one this session works in over to a Claude session in a Ghostty tab, after asking the user: the Claude tab already open on that repository, a new tab, or keep working here.',
+  'When the user asks you to change code or run a task in another repository, call this tool first instead of doing it from this session, and follow its answer. Reading another repository for reference does not need it.',
+  'When the user said where the work should go ("in a new tab", "in the api tab"), pass `where`, even if they chose to keep working here before: what they ask now wins.',
+  'The session that takes the task reports back here with messages: at each important step (tell the user in a line), when it needs a decision (bring it to the user), and when it is done (tell the user, then go on with what depended on it).',
+].join(' ')
+
+const RUN_DESCRIPTION = [
+  'Run, in a Ghostty pane or tab, a command that keeps running (a dev server, a watcher, `tail -f`, logs), that the user will want to watch (a long build, a deploy), or that needs a human (a login, a password, a prompt, an interactive tool).',
+  'Call it instead of Bash for such commands. Without `where`, it asks the user whether to run it in a pane on the right, a pane below, a new tab, or here; follow its answer.',
+  "A command run in a pane or tab is the user's: you cannot read its output, so do not wait for it; ask the user when you need its result.",
+].join(' ')
 
 /** Commands that keep running, are watched or need a human: offered a pane or a tab
  * when Claude runs them with Bash. */
@@ -56,23 +65,36 @@ const WATCHED_COMMAND = new RegExp(
     ')',
 )
 
-const GUIDANCE = (root: string) =>
-  [
-    '# Work in other repositories (cc-ghostty)',
-    `This session belongs to ${root}.`,
-    `When the user asks you to change code or run a task in another repository, call the ${TOOL} tool with that repository's path and a self-contained prompt for the session that will do it, instead of doing it here.`,
-    'The tool asks the user whether to send the task to a Claude tab already open on that repository, open a new tab, or keep working here; follow its answer.',
-    'When the user said where the work should go ("in a new tab", "in the api tab"), pass it as `where`, even if they chose to keep working here before: what they ask now wins.',
-    'Reading another repository for reference does not need it.',
-    'A session you handed work over to reports back here with messages: at each important step (tell the user in a line), when it needs a decision (bring it to the user), and when it is done (tell the user, then go on with what depended on it).',
-  ].join('\n')
-
 const basename = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path
 
 const joinPath = (base: string, path: string) =>
   path.startsWith('/') ? path : `${base.replace(/\/+$/, '')}/${path}`
 
 const unquote = (word: string) => word.replace(/^(['"])(.*)\1$/, '$2')
+
+/** Commands that change a repository: reading one (`cd`, `git log`, `grep`, a script
+ * that reads) is no work to hand over. */
+const MODIFYING_COMMAND = new RegExp(
+  [
+    '\\bgit\\s+(?:-[Cc]\\s+\\S+\\s+)*(?:commit|push|pull|merge|rebase|reset|checkout|switch|restore|add|rm|mv|stash|cherry-pick|revert|tag|apply|am|clean|init|worktree|submodule|branch\\s+-[dDmMcC])\\b',
+    '(?:^|[;&|(]|\\$\\()\\s*(?:sudo\\s+)?(?:rm|mv|cp|mkdir|rmdir|touch|chmod|chown|ln|truncate|patch)\\s',
+    '\\bsed\\s+(?:-\\S+\\s+)*-[a-zA-Z]*i',
+    '\\bperl\\s+-[a-zA-Z]*i',
+    '(?:^|[^<>&0-9])>{1,2}\\s*(?!&|/dev/null\\b)[^\\s|;&]',
+    '\\btee\\b',
+    '\\b(?:npm|pnpm|yarn|bun)\\s+(?:install|i|ci|add|remove|rm|uninstall|update|upgrade|version|publish)\\b',
+    '\\buv\\s+(?:add|remove|lock|sync|version)\\b',
+    '\\bpip3?\\s+install\\b',
+    '\\bpoetry\\s+(?:add|remove|lock|install|update)\\b',
+    '\\bcargo\\s+(?:add|remove|update|fix)\\b',
+    '\\bgo\\s+(?:get|mod\\s+tidy)\\b',
+    '\\bruff\\s+format\\b',
+    '\\bblack\\s',
+    '--fix\\b',
+    '--write\\b',
+    '\\bgh\\s+(?:pr|release)\\s+(?:create|merge)\\b',
+  ].join('|'),
+)
 
 const BASH_TARGET = /(?:^|&&|;|\|\||\()\s*(?:cd\s+|git\s+-C\s+|pushd\s+)(\S+)/
 
@@ -82,7 +104,9 @@ function bashTarget(command: string): string | undefined {
 }
 
 function toolTarget(e: { tool: string } & Record<string, unknown>): string | undefined {
-  if (e.tool === 'Bash' && typeof e.command === 'string') return bashTarget(e.command)
+  if (e.tool === 'Bash' && typeof e.command === 'string') {
+    return MODIFYING_COMMAND.test(unquoted(e.command)) ? bashTarget(e.command) : undefined
+  }
   for (const key of ['file_path', 'notebook_path']) {
     if (typeof e[key] === 'string') return e[key]
   }
@@ -403,10 +427,7 @@ async function runInTerminal(
 async function registerRunTool($: EngineInterface): Promise<void> {
   await $.tool.register({
     name: RUN_TOOL_NAME,
-    description:
-      'Run a command that keeps running, that the user will want to watch, or that ' +
-      'needs a human (a dev server, logs, a login, an interactive tool) in a Ghostty ' +
-      'pane or tab, after asking the user where. Use it instead of Bash for such commands.',
+    description: RUN_DESCRIPTION,
     inputSchema: {
       type: 'object',
       properties: {
@@ -442,10 +463,7 @@ export const register: Register = (on, options) => {
     }
     await $.tool.register({
       name: TOOL_NAME,
-      description:
-        'Hand a task about another repository over to a Claude session in a Ghostty tab ' +
-        '(an open one on that repository, or a new one), after asking the user. ' +
-        'Use it instead of changing another repository from this session.',
+      description: HAND_OVER_DESCRIPTION,
       inputSchema: {
         type: 'object',
         properties: {
@@ -486,7 +504,7 @@ export const register: Register = (on, options) => {
       },
       isDeferred: false,
     })
-    if (runTarget !== 'here') await registerRunTool($)
+    if (runTarget !== 'here' && (await insideGhostty($).catch(() => false))) await registerRunTool($)
     return next(e)
   })
 
@@ -502,16 +520,6 @@ export const register: Register = (on, options) => {
   on('prompt.submit', ($, e, next) => {
     if (!e.command && !e.isMeta) lastPrompt = e.text
     return next(e)
-   }).catch(($, e, next) => next(e))
-
-  on('prompt.compose', async ($, e, next) => {
-    const composed = await next(e)
-    const root = await currentRoot($).catch(() => null)
-    const offersPanes = runTarget !== 'here' && (await insideGhostty($).catch(() => false))
-    const sections = [...composed.sections]
-    if (root) sections.push({ id: 'ghostty:hand-over', text: GUIDANCE(root), scope: 'session' as const })
-    if (offersPanes) sections.push({ id: 'ghostty:run', text: RUN_GUIDANCE, scope: 'session' as const })
-    return { sections }
    }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: 'AskUserQuestion' }, ($, e, next) => {

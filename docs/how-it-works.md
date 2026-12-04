@@ -97,8 +97,19 @@ launcher sets `CC_GHOSTTY_RUN_ID` for their command, and the mod leaves them alo
 ## Account of new sessions
 
 A tab, window or pane cc-ghostty opens runs in Ghostty's environment, not in the
-session's: a new Claude session there picks its account as in a new terminal (with
-claude-switch, from its directory). The plugin option **Open new sessions on this
+session's: a new Claude session there starts on the account a new terminal opened in
+its directory would pick. Account switchers set `CLAUDE_CONFIG_DIR` where a tab's
+shell, started for one command, never looks: a prompt hook (claude-switch's
+`claude-acc init`, a `chpwd` function), direnv's `.envrc`, the shell's startup files.
+So cc-ghostty asks: `direnv exec <dir>` when direnv is installed, else your `$SHELL`
+started interactively in the directory, prints `CLAUDE_CONFIG_DIR`, and the tab's
+command pins what it said (none: `claude` starts as is, on the default account, which
+also covers switchers that swap the default account's credentials). With
+claude-switch installed, tabs also run its `claude` wrapper rather than the binary
+first on `PATH`. Switchers that only start Claude through their own command (`ccs`,
+`mcc run`, an alias) have nothing to tell a new terminal: use the option below.
+
+The plugin option **Open new sessions on this
 session's account** (`same_account`, off by default; `/plugin configure`) starts it on
 the account of the session opening it instead. Claude Code hands plugin options to
 hooks only, so the `SessionStart` and `Stop` hooks record them with the session, where
@@ -110,10 +121,15 @@ cc-ghostty run outside Claude. `restore` always resumes a session on its own acc
 
 A mod (Claude Code function hooks, `hooks/register.ts`) adds:
 
-- a `hand_over` tool and a short system-prompt section, so Claude offers the hand-over
-  when you ask for work in another repository;
+- a `hand_over` tool, whose description has Claude offer the hand-over when you ask
+  for work in another repository. What Claude needs to know lives in the tools'
+  descriptions rather than in the system prompt, which an organization's plugin may
+  keep a person's plugins out of (`prompt.compose`);
 - a guard on `Edit`, `Write`, `NotebookEdit` and `Bash` (`cd`, `git -C`, `pushd`): when
-  one is about to touch another repository, it asks first. A repository in a
+  one is about to change another repository, it asks first. Reading one is no work to
+  hand over: a `Bash` command is asked about only when it changes files (`git commit`,
+  `checkout`, `add`…, `rm`, `mv`, `cp`, `sed -i`, a redirection to a file, installing
+  dependencies, a formatter or `--fix`), text in quotes aside. A repository in a
   temporary directory (`/tmp`, `$TMPDIR`: a session's scratchpad, a clone made there
   to read or try something) is left alone.
 
@@ -151,7 +167,8 @@ through: it never blocks your work.
 
 ### Commands to watch or answer
 
-Inside Ghostty, the mod also adds a `run_in_terminal` tool and a system-prompt section:
+Inside Ghostty, the mod also adds a `run_in_terminal` tool, whose description says when
+to use it:
 before running a command that keeps running (a dev server, a watcher, `tail -f`), that
 you will want to watch (a long build, a deploy), or that needs you (a login, a
 password, an interactive tool), Claude asks where it should run: **Run it here**
@@ -162,7 +179,7 @@ or **New tab** (each remembered and restored like any tab cc-ghostty opens). A g
 count). "Run it here" is remembered for that command in this session.
 
 The `run_commands` plugin option (`/plugin configure`) answers for you: `here` (as
-without the plugin: no question, no system-prompt section), `pane-right`, `pane-down`,
+without the plugin: no question, no `run_in_terminal` tool), `pane-right`, `pane-down`,
 `pane-left`, `pane-up` or `tab`; `ask`, the default, asks. When the request says where
 ("on the right", "in a new tab"), Claude passes it as the tool's `where`, which wins over
 the option and skips the question.
@@ -221,6 +238,5 @@ Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):
 - The included file also turns off Ghostty's "configuration reloaded" toast
   (`app-notifications = no-config-reload`).
 
-New tabs run Claude by the path of the `claude` the current session runs: a login
-shell may find another one (e.g. not claude-switch's wrapper, which picks the account
-from the directory).
+New tabs run Claude by its path: claude-switch's wrapper when installed, else the
+`claude` the current session runs, since a login shell may find another one.

@@ -1,4 +1,4 @@
-# <img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/.claude-plugin/icon.png" alt="" width="40" align="top"> cc-ghostty
+# <img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/.claude-plugin/icon.png" alt="" width="40" align="top"> [cc-ghostty](https://toilal.github.io/cc-ghostty/)
 
 **Your Claude Code sessions, at home in [Ghostty](https://ghostty.org).**
 
@@ -7,10 +7,10 @@
 [![CI](https://github.com/Toilal/cc-ghostty/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Toilal/cc-ghostty/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Toilal/cc-ghostty/blob/develop/LICENSE)
 
-[![One prompt: each project in its own tab, its dev server in a pane on the right](https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/docs/media/cc-ghostty-demo.gif)](https://github.com/Toilal/cc-ghostty/blob/develop/docs/media/cc-ghostty-demo.mp4)
+[![One prompt: each project in its own tab, its dev server in a pane on the right](https://toilal.github.io/cc-ghostty/media/cc-ghostty-demo.gif)](https://toilal.github.io/cc-ghostty/)
 
 *One prompt opens each project in its own tab, its dev server in a pane beside it
-([MP4](https://github.com/Toilal/cc-ghostty/blob/develop/docs/media/cc-ghostty-demo.mp4)).*
+([MP4](https://toilal.github.io/cc-ghostty/media/cc-ghostty-demo.mp4)).*
 
 You run a dozen Claude Code sessions, one per tab, one per repository. Then Ghostty
 crashes, the laptop reboots, or you simply call it a day, and they are all gone.
@@ -97,8 +97,9 @@ plugin's skills know the commands, so Claude never has to read their help.
 
 Work and personal Claude accounts side by side (several `CLAUDE_CONFIG_DIR`)? Each
 session is restored, listed and opened under its own account. A new Claude tab starts
-on the account `claude` picks in a new terminal or, with the `same_account` plugin
-option, on the account of the session opening it.
+on the account a new terminal in its directory would pick (claude-switch, direnv, a
+shell hook) or, with the `same_account` plugin option, on the account of the session
+opening it.
 
 ## Install
 
@@ -149,9 +150,10 @@ nothing anywhere.
   - names each new session you start yourself after its repository, by running
     `/rename` (resumed and restored sessions keep theirs);
   - adds three tools, `hand_over`, `report_back` (a handed-over task's progress,
-    questions and end, sent back to the session that handed it over) and `run_in_terminal`, and tells Claude
-    when to use them in two sections of the system prompt;
-  - asks you before Edit, Write, NotebookEdit or Bash touches another repository, and
+    questions and end, sent back to the session that handed it over) and `run_in_terminal`, whose descriptions tell Claude
+    when to use them;
+  - asks you before Edit, Write, NotebookEdit or Bash changes another repository
+    (reading one is not asked about), and
     before Bash runs a command that keeps running or needs you (a dev server, a
     login); it never blocks a tool call when it fails;
   - keeps your last prompt in memory, to hand it over to the Claude session you pick
@@ -173,6 +175,7 @@ nothing anywhere.
 
 ## Learn more
 
+- [Website](https://toilal.github.io/cc-ghostty/): the demo video and the features at a glance
 - [Command line reference](https://github.com/Toilal/cc-ghostty/blob/develop/docs/cli.md)
 - [How it works](https://github.com/Toilal/cc-ghostty/blob/develop/docs/how-it-works.md):
   what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS

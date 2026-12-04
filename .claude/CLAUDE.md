@@ -12,7 +12,8 @@ plugin (hooks, a mod, a slash command) and as a Python CLI. Features:
 - hand work on another repository over to a Claude tab (an open one on that repository,
   or a new one, named after it), after asking the user.
 
-`README.md` is the user-facing pitch (also the PyPI page: absolute links only); details
+`README.md` is the user-facing pitch (also the PyPI page: absolute links only), the site
+(branch `gh-pages`) its web page; details
 live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
 
 ## Layout
@@ -25,13 +26,14 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   new session after its repository (`/rename` through `$.command.run`, from a
   `$.clock.after` timer since the start hook may not run commands), unless it starts
   with a conversation (resumed) or in a tab cc-ghostty opened (`CC_GHOSTTY_RUN_ID`); the `hand_over`
-  tool and a system-prompt section, plus a `tool.call` guard asking before
+  tool, plus a `tool.call` guard asking before
   Edit/Write/NotebookEdit/Bash touch another repository ("Keep working here" is kept
   per repository in `$.state`, whose contract is `types/ghostty.d.ts`, until an hour
   without touching it), and the `report_back` tool a session that got a task calls to
-  keep the one that handed it over posted (progress, decision needed, done); the `run_in_terminal` tool, a
-  system-prompt section and a `Bash` guard offering a pane or tab for commands that
-  keep running or need a human. It delegates all machine work to `bin/cc-ghostty`
+  keep the one that handed it over posted (progress, decision needed, done); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
+  keep running or need a human. What Claude must know to use the tools lives in their
+  descriptions: an organization's plugin may keep a person's plugins out of the system
+  prompt (`prompt.compose`). It delegates all machine work to `bin/cc-ghostty`
   (`route`, `open-tab`, `split`, `focus`) through `$.process.run`.
 - `skills/` — the skills Claude picks from plain requests (`restore`, `tab`,
   `window`, `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
@@ -61,6 +63,8 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     lookup by name or id.
   - `delegate.py` — sessions of a repository (`route`), unique session names, the
     new-tab command.
+  - `accounts.py` — the account a new terminal would start `claude` on in a
+    directory (`direnv exec`, else the user's `$SHELL -i`), which new tabs pin.
   - `repos.py` — repository root of a path, linked worktrees mapped to their main repo.
   - `procs.py` — process helpers, `/proc` on Linux and `ps` (C locale) on macOS: pid
     liveness with start time, environment variables, a tab's processes, Claude's pid.
@@ -96,6 +100,9 @@ in CI): python-semantic-release derives versions and the changelog from them.
   into `develop`. It pushes over SSH with the `RELEASE_DEPLOY_KEY` secret (environment
   `pypi`, limited to `main`), hence `ignore_token_for_push`; the run its release commit
   triggers skips the job. Never edit versions or `CHANGELOG.md` by hand.
+- `gh-pages` is an orphan branch holding the static site
+  (https://toilal.github.io/cc-ghostty/, GitHub Pages from the branch, no build) and the
+  demo video the README shows; edit it in a worktree (`.claude/worktrees/gh-pages`).
 - Claude Code caches installed plugins by `plugin.json`'s `version`: unreleased changes
   never reach plugin users.
 
@@ -185,6 +192,10 @@ Claude Code:
   session, as SendMessage does (per the API docs; not yet verified across
   `CLAUDE_CONFIG_DIR`s).
 
-Multi-account (claude-switch): its `claude` wrapper picks `CLAUDE_CONFIG_DIR` from the
-cwd when the variable is unset, unless `CLAUDE_ACC_RUN_DEFAULT=1`. Resume commands for
-default-account sessions set it, so they land on `~/.claude`.
+Multi-account (claude-switch): its `claude` wrapper (`~/.claude-switch/bin/claude`)
+picks `CLAUDE_CONFIG_DIR` from the cwd when the variable is unset, unless
+`CLAUDE_ACC_RUN_DEFAULT=1`; resume commands for default-account sessions set it, so
+they land on `~/.claude`. In a terminal, though, the account comes from the prompt
+hook `claude-acc init` installs, and the `claude` first on `PATH` is the real binary:
+a tab's shell (`-lc`, no startup files, no prompt) ran it on `~/.claude`, hence
+`accounts.py` and the wrapper in `claude.executable()`.

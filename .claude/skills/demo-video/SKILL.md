@@ -93,11 +93,11 @@ follow or too slow. Fix `capture.json`, rebuild.
 ## 5. Deliver
 
 Copy `cc-ghostty-demo.mp4` and `.gif` next to the recording (replacing the previous
-ones) and into `docs/media/`, which the README shows (the GIF, linking to the MP4).
-Say how long it lasts and what it shows.
-Commit `docs/media/` and `capture.json` (and `build.py` if the look changed) on
-`develop`, never the
-recording or `out/`.
+ones) and into `media/` of the `gh-pages` branch (a worktree under
+`.claude/worktrees/gh-pages`): the site plays the MP4, the README shows the GIF from
+there. Say how long it lasts and what it shows.
+Commit `capture.json` (and `build.py` if the look changed) on `develop`, and the media
+on `gh-pages`; never the recording or `out/`.
 
 ## Changing the look or the story
 

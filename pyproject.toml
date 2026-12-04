@@ -31,6 +31,7 @@ dependencies = []
 cc-ghostty = "cc_ghostty.cli:main"
 
 [project.urls]
+Homepage = "https://toilal.github.io/cc-ghostty/"
 Repository = "https://github.com/Toilal/cc-ghostty"
 Documentation = "https://github.com/Toilal/cc-ghostty/tree/develop/docs"
 Changelog = "https://github.com/Toilal/cc-ghostty/blob/develop/CHANGELOG.md"
@@ -61,7 +62,7 @@ integration = [
 packages = ["src/cc_ghostty"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["/demo", "/docs/media"]
+exclude = ["/demo"]
 
 # Ahead of any index from a contributor's own uv config: the lock file resolves
 # against PyPI only.
