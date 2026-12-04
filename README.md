@@ -1,16 +1,16 @@
 # <img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/.claude-plugin/icon.png" alt="" width="40" align="top"> cc-ghostty
 
-**Your Claude Code sessions, at home in [Ghostty](https://ghostty.org).**
+**Your Claude Code sessions, at home in [Ghostty](https://ghostty.org).** [toilal.github.io/cc-ghostty](https://toilal.github.io/cc-ghostty/)
 
 [![PyPI](https://img.shields.io/pypi/v/cc-ghostty?cacheSeconds=3600)](https://pypi.org/project/cc-ghostty/)
 [![Python](https://img.shields.io/pypi/pyversions/cc-ghostty?cacheSeconds=3600)](https://pypi.org/project/cc-ghostty/)
 [![CI](https://github.com/Toilal/cc-ghostty/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Toilal/cc-ghostty/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Toilal/cc-ghostty/blob/develop/LICENSE)
 
-[![One prompt: each project in its own tab, its dev server in a pane on the right](https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/docs/media/cc-ghostty-demo.gif)](https://github.com/Toilal/cc-ghostty/blob/develop/docs/media/cc-ghostty-demo.mp4)
+[![One prompt: each project in its own tab, its dev server in a pane on the right](https://toilal.github.io/cc-ghostty/media/cc-ghostty-demo.gif)](https://toilal.github.io/cc-ghostty/)
 
 *One prompt opens each project in its own tab, its dev server in a pane beside it
-([MP4](https://github.com/Toilal/cc-ghostty/blob/develop/docs/media/cc-ghostty-demo.mp4)).*
+([MP4](https://toilal.github.io/cc-ghostty/media/cc-ghostty-demo.mp4)).*
 
 You run a dozen Claude Code sessions, one per tab, one per repository. Then Ghostty
 crashes, the laptop reboots, or you simply call it a day, and they are all gone.
@@ -173,6 +173,7 @@ nothing anywhere.
 
 ## Learn more
 
+- [Website](https://toilal.github.io/cc-ghostty/): the demo video and the features at a glance
 - [Command line reference](https://github.com/Toilal/cc-ghostty/blob/develop/docs/cli.md)
 - [How it works](https://github.com/Toilal/cc-ghostty/blob/develop/docs/how-it-works.md):
   what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS

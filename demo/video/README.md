@@ -33,5 +33,6 @@ full-size frames). The `demo-video` skill (`.claude/skills/`) walks through it:
 
 The cards' text (intro, features, install) and the look are in `build.py`.
 
-The README shows `docs/media/cc-ghostty-demo.gif` (linking to the `.mp4`): copy both
-there after a new build.
+The site (branch `gh-pages`, https://toilal.github.io/cc-ghostty/) plays
+`media/cc-ghostty-demo.mp4`, and the README shows its `media/cc-ghostty-demo.gif`: copy
+both into `media/` on that branch after a new build.

@@ -220,3 +220,4 @@ __marimo__/
 # Types laid by Claude Code when it loads the mod
 .claude-plugin/types/
 integration-artifacts/
+.claude/worktrees/

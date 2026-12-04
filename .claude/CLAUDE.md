@@ -12,7 +12,8 @@ plugin (hooks, a mod, a slash command) and as a Python CLI. Features:
 - hand work on another repository over to a Claude tab (an open one on that repository,
   or a new one, named after it), after asking the user.
 
-`README.md` is the user-facing pitch (also the PyPI page: absolute links only); details
+`README.md` is the user-facing pitch (also the PyPI page: absolute links only), the site
+(branch `gh-pages`) its web page; details
 live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
 
 ## Layout
@@ -96,6 +97,9 @@ in CI): python-semantic-release derives versions and the changelog from them.
   into `develop`. It pushes over SSH with the `RELEASE_DEPLOY_KEY` secret (environment
   `pypi`, limited to `main`), hence `ignore_token_for_push`; the run its release commit
   triggers skips the job. Never edit versions or `CHANGELOG.md` by hand.
+- `gh-pages` is an orphan branch holding the static site
+  (https://toilal.github.io/cc-ghostty/, GitHub Pages from the branch, no build) and the
+  demo video the README shows; edit it in a worktree (`.claude/worktrees/gh-pages`).
 - Claude Code caches installed plugins by `plugin.json`'s `version`: unreleased changes
   never reach plugin users.
 
