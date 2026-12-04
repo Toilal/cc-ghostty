@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.6.0 (2026-12-04)
+
+### Features
+
+- **attention**: Ring a session's tab when it waits for you
+  ([`6c4464c`](https://github.com/Toilal/cc-ghostty/commit/6c4464c03970edc022cd57edf9694fa12a7e15b1))
+
+
 ## v0.5.2 (2026-12-04)
 
 ### Bug Fixes
