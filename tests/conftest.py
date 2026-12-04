@@ -1,15 +1,54 @@
 from __future__ import annotations
 
+import importlib
 import json
 import os
+import time
 from pathlib import Path
 
 import pytest
 
-from cc_ghostty import accounts, claude, procs, runs
+from cc_ghostty import accounts, claude, procs, runs, waiting
 
 # Integration tests drive a real Ghostty: opt in with CC_GHOSTTY_INTEGRATION=1.
 collect_ignore = [] if os.environ.get("CC_GHOSTTY_INTEGRATION") else ["integration"]
+
+
+class FakeClock:
+    """`time` for the modules that wait: a sleep moves the clock on at once, so a
+    wait for a deadline ends without the test waiting."""
+
+    def __init__(self) -> None:
+        self.slept = 0.0
+
+    def sleep(self, seconds: float) -> None:
+        self.slept += seconds
+
+    def monotonic(self) -> float:
+        return time.monotonic() + self.slept
+
+    def time(self) -> float:
+        return time.time() + self.slept
+
+    def time_ns(self) -> int:
+        return time.time_ns() + int(self.slept * 1e9)
+
+
+WAITING_MODULES = (
+    "cc_ghostty.waiting",
+    "cc_ghostty.commands.open_tab",
+    "cc_ghostty.commands.settle",
+    "cc_ghostty.ghostty.linux",
+)
+
+
+@pytest.fixture(autouse=True)
+def fake_clock(monkeypatch):
+    clock = FakeClock()
+    # By name: a test that drops command modules from sys.modules gets them anew.
+    for name in WAITING_MODULES:
+        monkeypatch.setattr(importlib.import_module(name), "time", clock)
+    return clock
 
 
 @pytest.fixture(autouse=True)
@@ -37,6 +76,7 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setattr(accounts, "new_terminal_config_dir", lambda directory: None)
     # A detached process outliving the test, in a home that goes with it.
     monkeypatch.setattr(runs, "settle_later", lambda: None)
+    monkeypatch.setattr(waiting, "ensure_watching", lambda: None)
     claude.account_email.cache_clear()
     yield home
     claude.account_email.cache_clear()

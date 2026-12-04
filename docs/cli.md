@@ -12,6 +12,12 @@ cc-ghostty ps --repo ~/src/api --json # only one repository's, as JSON
 cc-ghostty ps --account work.com      # only one Claude account's (email match)
 cc-ghostty focus api2                 # bring a session's tab to the front (name or id)
 cc-ghostty next                       # ... the next one waiting for you: a question first
+cc-ghostty waiting                    # the sessions waiting for you, the band's queue
+cc-ghostty waiting pause 2h           # no automatic switch for two hours (1h by default)
+cc-ghostty waiting resume             # switch again
+cc-ghostty waiting back               # back along the band's round (forward: ahead)
+cc-ghostty waiting log                # what the watcher decided lately, and why
+cc-ghostty waiting reload             # every session with the band reloads its plugins
 cc-ghostty close api2                 # close its tab; not offered by restore afterwards
 cc-ghostty close api2 --keep-shell    # stop Claude only, keep the tab and its shell
 cc-ghostty open-tab ~/src/api --prompt "fix the login test"   # new tab, session "api"
@@ -119,6 +125,7 @@ cc-ghostty setup     # Linux: let split open panes (one include line in Ghostty'
 
 ## Internal
 
-`hook` (the plugin's hooks), `route` (used by the mod to find a repository's sessions)
-and `signal` (the mod recording that a session asks a question or works again) are
-not meant to be run by hand.
+`hook` (the plugin's hooks), `route` (used by the mod to find a repository's
+sessions), `signal` (the mod recording whether a session works or waits), `watch`
+(the watcher behind the band, started by `signal`) and `waiting cancel`, `id`, `to`,
+`start` and `where` (the mod's band) are not meant to be run by hand.

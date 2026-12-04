@@ -49,6 +49,21 @@ def live() -> list[Session]:
     return sorted(found.values(), key=lambda s: (s.repo or s.cwd, s.name or ""))
 
 
+def canonical_id(session_id: str) -> str:
+    """The session of the tab, for a conversation Claude moved to the background: it
+    then runs in a `bg` job under its own id, and the tab keeps its entry, whose
+    `parkedJobId` names the job."""
+    entries = claude.live_sessions(known_config_dirs())
+    job = next(
+        (e.job_id for e in entries if e.session_id == session_id and e.kind == "bg"),
+        None,
+    )
+    if job is None:
+        return session_id
+    tab = next((e for e in entries if e.parked_job_id == job), None)
+    return tab.session_id if tab else session_id
+
+
 MIN_ID_PREFIX = 4
 
 

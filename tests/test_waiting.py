@@ -1,0 +1,782 @@
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from cc_ghostty import attention, idle, procs, sessions, waiting
+from cc_ghostty.cli import main
+from cc_ghostty.commands.waiting import duration_seconds
+from cc_ghostty.ghostty import linux
+
+T0 = 1_000_000.0
+
+
+def _session(name: str, in_ghostty: bool = True) -> sessions.Session:
+    return sessions.Session(
+        session_id=f"id-{name}",
+        pid=1,
+        cwd="/repo",
+        name=name,
+        account=None,
+        config_dir=None,
+        repo=None,
+        ghostty_surface_id="1a" if in_ghostty else None,
+        in_ghostty=in_ghostty,
+    )
+
+
+class Desktop:
+    """Ghostty and the user as the watcher sees them: the focused terminal's title
+    and the seconds since the last input."""
+
+    def __init__(self, focused: str | None) -> None:
+        self.focused = focused
+        self.idle: float | None = 0.0
+        self.focused_sessions: list[str] = []
+
+    def focused_title(self) -> str | None:
+        return f"✳ {self.focused}" if self.focused else None
+
+    def focus(self, session: sessions.Session) -> bool:
+        self.focused_sessions.append(str(session.name))
+        self.focused = session.name
+        return True
+
+
+@pytest.fixture
+def live(monkeypatch: pytest.MonkeyPatch) -> list[sessions.Session]:
+    found = [_session("api"), _session("web"), _session("docs")]
+    monkeypatch.setattr(sessions, "live", lambda: found)
+    return found
+
+
+@pytest.fixture
+def desktop(monkeypatch: pytest.MonkeyPatch, live: list[sessions.Session]) -> Desktop:
+    found = Desktop(focused="api")
+    monkeypatch.setattr(idle, "seconds", lambda: found.idle)
+    return found
+
+
+DELAY = 8.0
+
+
+def _record(name: str, state: str, at: float, **options: object) -> None:
+    options.setdefault("delay", DELAY)
+    attention.record(f"id-{name}", state, **options)  # type: ignore[arg-type]
+    found = attention.recorded(f"id-{name}")
+    assert found is not None
+    found.at = at
+    attention._save(f"id-{name}", found)
+
+
+def _watcher(desktop: Desktop) -> waiting.Watcher:
+    return waiting.Watcher(desktop)  # type: ignore[arg-type]
+
+
+def _run(
+    watcher: waiting.Watcher, desktop: Desktop, ticks: list[tuple[float, float]]
+) -> None:
+    """Ticks at T0 + offset, the user idle for the given seconds."""
+    for offset, idle_for in ticks:
+        desktop.idle = idle_for
+        watcher.tick(T0 + offset)
+
+
+def test_the_queue_takes_questions_first_then_the_longest_waiting(
+    live: list[sessions.Session],
+) -> None:
+    live.append(_session("ops"))
+    live.append(_session("elsewhere", in_ghostty=False))
+    _record("api", attention.DONE, at=1)
+    _record("web", attention.DONE, at=2)
+    _record("docs", attention.WAITING, at=3)
+    _record("ops", attention.WORKING, at=0)
+    _record("elsewhere", attention.WAITING, at=0)
+
+    found = waiting.queue(live, attention.all_recorded(), leaving_out="id-web")
+
+    assert [e.name for e in found] == ["docs", "api"]
+
+
+def test_the_watcher_switches_only_where_auto_switch_lets_it(
+    desktop: Desktop,
+) -> None:
+    _record("api", attention.WORKING, at=0)
+    _record("web", attention.DONE, at=1, auto_switch="questions")
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 5), (3, 8)])
+
+    assert waiting.read_pending() is None
+    listed = json.loads(waiting._roster_path().read_text())
+    assert [(e["name"], e["queued"]) for e in listed] == [
+        ("web", True),
+        ("docs", False),
+        ("api", False),
+    ]
+
+
+def test_a_visited_session_leaves_the_queue(live: list[sessions.Session]) -> None:
+    _record("web", attention.DONE, at=1)
+    attention.mark_served("id-web")
+
+    assert waiting.queue(live, attention.all_recorded()) == []
+
+
+def test_idle_announces_then_switches_to_the_next_session(desktop: Desktop) -> None:
+    _record("api", attention.WORKING, at=0)
+    _record("web", attention.WAITING, at=1)
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 5), (1, 6)])
+    assert waiting.read_pending() is None
+
+    _run(watcher, desktop, [(3, 8)])
+    pending = waiting.read_pending()
+    assert pending is not None
+    assert (pending.from_session, pending.to_name, pending.kind) == (
+        "id-api",
+        "web",
+        "waiting",
+    )
+    assert pending.deadline == T0 + 3 + waiting.COUNTDOWN_SECONDS
+
+    _run(watcher, desktop, [(4, 9), (7, 12)])
+    assert desktop.focused_sessions == []
+
+    _run(watcher, desktop, [(8, 13)])
+    assert desktop.focused_sessions == ["web"]
+    assert waiting.read_pending() is None
+    assert attention.recorded("id-web").served  # type: ignore[union-attr]
+    assert watcher.home == "id-api"
+
+
+def test_input_calls_the_switch_off(desktop: Desktop) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 8)])
+    assert waiting.read_pending() is not None
+    _run(watcher, desktop, [(1, 0.4), (3, 2), (4, 3)])
+
+    assert waiting.read_pending() is None
+    assert desktop.focused_sessions == []
+
+
+def test_a_nudged_mouse_does_not_end_the_idle_spell(desktop: Desktop) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 5), (1, 0.2), (2, 1.2), (3, 2.2)])
+
+    pending = waiting.read_pending()
+    assert pending is not None
+    assert pending.announced_at == T0 + 3
+
+
+def test_a_single_key_ends_the_idle_spell(desktop: Desktop) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watcher = _watcher(desktop)
+    _run(watcher, desktop, [(0, 5)])
+
+    keyboard = waiting.state_dir() / "keyboard"
+    keyboard.parent.mkdir(parents=True, exist_ok=True)
+    keyboard.write_text(str(T0 + 0.8))
+    _run(watcher, desktop, [(1, 0.2), (3, 2.2)])
+
+    assert waiting.read_pending() is None
+    _run(watcher, desktop, [(8.8, 8)])
+    assert waiting.read_pending() is not None
+
+
+def test_input_seen_twice_within_a_second_ends_the_idle_spell(
+    desktop: Desktop,
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 5), (1, 0.2), (1.25, 0.05), (3, 1.8)])
+
+    assert waiting.read_pending() is None
+    _run(watcher, desktop, [(9.25, 8)])
+    assert waiting.read_pending() is not None
+
+
+def test_a_lone_input_during_the_countdown_stays(desktop: Desktop) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watcher = _watcher(desktop)
+    _run(watcher, desktop, [(0, 8)])
+    assert waiting.read_pending() is not None
+
+    _run(watcher, desktop, [(2, 0.3), (5, 3.3), (20, 18.3)])
+
+    assert waiting.read_pending() is None
+    assert desktop.focused_sessions == []
+
+
+def test_stay_calls_the_switch_off_for_this_idle_period(desktop: Desktop) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watcher = _watcher(desktop)
+    _run(watcher, desktop, [(0, 8)])
+
+    assert main(["waiting", "cancel"]) == 0
+    _run(watcher, desktop, [(1, 9), (5, 13), (30, 38)])
+
+    assert waiting.read_pending() is None
+    assert desktop.focused_sessions == []
+
+
+def test_one_switch_per_idle_period(desktop: Desktop) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    _record("docs", attention.DONE, at=2)
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 8), (5, 13), (6, 14), (10, 18), (30, 38)])
+    assert desktop.focused_sessions == ["web"]
+
+    _run(watcher, desktop, [(31, 0.5), (31.25, 0.05), (40, 8.8), (45, 13.8)])
+    assert desktop.focused_sessions == ["web", "docs"]
+
+
+def test_back_where_the_round_started_once_the_queue_is_empty(
+    desktop: Desktop,
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watcher = _watcher(desktop)
+    _run(watcher, desktop, [(0, 8), (5, 13)])
+    assert desktop.focused_sessions == ["web"]
+
+    _run(watcher, desktop, [(10, 0.5), (10.25, 0.05), (19, 8.8)])
+    pending = waiting.read_pending()
+    assert pending is not None
+    assert (pending.to_name, pending.kind) == ("api", waiting.HOME)
+    _run(watcher, desktop, [(24, 13.8)])
+
+    assert desktop.focused_sessions == ["web", "api"]
+    assert watcher.home is None
+
+
+@pytest.mark.parametrize(
+    ("focused", "here", "options"),
+    [
+        ("api", attention.WAITING, {}),
+        ("api", attention.DONE, {"auto_switch": "off"}),
+        (None, attention.DONE, {}),
+        ("a shell", attention.DONE, {}),
+    ],
+    ids=[
+        "the session waits itself",
+        "auto_switch off here",
+        "ghostty not focused",
+        "not a claude session",
+    ],
+)
+def test_never_switches_away(
+    desktop: Desktop, focused: str | None, here: str, options: dict[str, object]
+) -> None:
+    desktop.focused = focused
+    _record("api", here, at=0, **options)
+    _record("web", attention.WAITING, at=1)
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 8), (3, 11), (10, 18)])
+
+    assert waiting.read_pending() is None
+    assert desktop.focused_sessions == []
+
+
+def test_the_delay_is_the_session_option(desktop: Desktop) -> None:
+    _record("api", attention.DONE, at=0, delay=20.0)
+    _record("web", attention.DONE, at=1)
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 8), (5, 13)])
+    assert waiting.read_pending() is None
+    _run(watcher, desktop, [(12, 20)])
+    assert waiting.read_pending() is not None
+
+
+def test_paused_it_announces_nothing(desktop: Desktop) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    assert main(["waiting", "pause", "30m"]) == 0
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 8), (3, 11)])
+    assert waiting.read_pending() is None
+
+    assert main(["waiting", "resume"]) == 0
+    _run(watcher, desktop, [(4, 12)])
+    assert waiting.read_pending() is not None
+
+
+def test_the_focused_session_counts_as_visited(desktop: Desktop) -> None:
+    _record("api", attention.DONE, at=0)
+
+    _watcher(desktop).tick(T0)
+
+    assert attention.recorded("id-api").served  # type: ignore[union-attr]
+
+
+def test_it_stops_once_no_session_runs_in_ghostty(
+    desktop: Desktop, live: list[sessions.Session]
+) -> None:
+    live.clear()
+    watcher = _watcher(desktop)
+
+    results = [watcher.tick(T0 + i) for i in range(waiting.EMPTY_TICKS_BEFORE_EXIT)]
+
+    assert results == [True] * (waiting.EMPTY_TICKS_BEFORE_EXIT - 1) + [False]
+
+
+def test_it_keeps_listing_the_sessions_while_nothing_waits(desktop: Desktop) -> None:
+    watcher = _watcher(desktop)
+
+    results = [watcher.tick(T0 + i) for i in range(waiting.EMPTY_TICKS_BEFORE_EXIT)]
+
+    assert all(results)
+
+
+def test_it_never_switches_where_idle_time_cannot_be_told(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.WAITING, at=1)
+    monkeypatch.setattr(idle, "seconds", lambda: None)
+    watcher = _watcher(desktop)
+
+    assert watcher.tick(T0)
+    assert watcher.tick(T0 + 20)
+
+    assert waiting.read_pending() is None
+    assert waiting._roster_path().exists()
+
+
+def test_one_watcher_at_a_time(desktop: Desktop) -> None:
+    with waiting._watch_lock() as mine:
+        assert mine
+        assert waiting.is_watching()
+        waiting.watch(desktop)  # type: ignore[arg-type]
+    assert not waiting.is_watching()
+
+
+def test_status_lists_the_queue(
+    capsys: pytest.CaptureFixture[str], live: list[sessions.Session]
+) -> None:
+    _record("web", attention.WAITING, at=T0)
+
+    assert main(["waiting"]) == 0
+
+    out = capsys.readouterr().out
+    assert "Not watching" in out
+    assert "web: waits for your answer" in out
+
+
+@pytest.mark.parametrize(
+    ("text", "seconds"),
+    [("30", 1800), ("90s", 90), ("30m", 1800), ("2h", 7200), ("1d", 86400)],
+)
+def test_pause_durations(text: str, seconds: int) -> None:
+    assert duration_seconds(text) == seconds
+
+
+def test_a_bad_pause_duration_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["waiting", "pause", "soon"]) == 2
+    assert waiting.paused_until() is None
+
+
+def test_idle_time_from_mutter(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(procs, "LINUX", True)
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda argv, **kw: subprocess.CompletedProcess(argv, 0, "(uint64 12058,)\n"),
+    )
+
+    assert idle.seconds() == pytest.approx(12.058)
+
+
+def test_idle_time_from_iokit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(procs, "LINUX", False)
+    out = '    | |   "HIDIdleTime" = 4500000000\n'
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda argv, **kw: subprocess.CompletedProcess(argv, 0, out),
+    )
+
+    assert idle.seconds() == pytest.approx(4.5)
+
+
+def test_no_idle_time_without_mutter(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(procs, "LINUX", True)
+
+    def refuse(argv: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
+        raise FileNotFoundError(argv[0])
+
+    monkeypatch.setattr(subprocess, "run", refuse)
+
+    assert idle.seconds() is None
+
+
+def test_linux_focused_title_is_the_active_window(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    windows = [
+        {"title": "✳ web", "active": False, "tabs": []},
+        {"title": "◑ api", "active": True, "tabs": []},
+    ]
+    monkeypatch.setattr(linux._probe, "windows", lambda: windows)
+
+    assert linux.LinuxBackend().focused_title() == "◑ api"
+
+    windows[1]["active"] = False
+    assert linux.LinuxBackend().focused_title() is None
+
+
+def test_the_band_reads_where_the_watcher_writes(
+    capsys: pytest.CaptureFixture[str], isolated_home: Path
+) -> None:
+    assert main(["waiting", "where"]) == 0
+
+    assert capsys.readouterr().out.strip() == str(waiting.state_dir())
+
+
+def test_each_switch_extends_the_trail(desktop: Desktop) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    _record("docs", attention.DONE, at=2)
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 8), (5, 13), (6, 0.5), (6.25, 0.05), (15, 8.8)])
+    _run(watcher, desktop, [(20, 13.8)])
+
+    trail = waiting.read_trail()
+    assert trail is not None
+    assert trail.names == ["api", "web", "docs"]
+    assert (trail.index, trail.auto) == (2, True)
+
+
+def test_walking_puts_the_session_left_back_in_the_queue(desktop: Desktop) -> None:
+    _record("api", attention.WAITING, at=0)
+    _record("web", attention.DONE, at=1)
+    _record("docs", attention.DONE, at=2)
+    attention.mark_served("id-api")
+
+    assert waiting.walk(desktop, 1) == "web"  # type: ignore[arg-type]
+
+    assert desktop.focused_sessions == ["web"]
+    assert not attention.recorded("id-api").served  # type: ignore[union-attr]
+    trail = waiting.read_trail()
+    assert trail is not None
+    assert (trail.names, trail.auto) == (["api", "web"], False)
+    assert waiting.walk(desktop, -1) == "api"  # type: ignore[arg-type]
+    assert waiting.walk(desktop, -1) is None  # type: ignore[arg-type]
+
+
+def test_the_command_walks_the_list(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    desktop: Desktop,
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.WAITING, at=0)
+    _record("web", attention.DONE, at=1)
+    desktop.focused = "web"
+
+    assert main(["waiting", "back"]) == 0
+    assert main(["waiting", "back"]) == 1
+
+    assert "Now on api." in capsys.readouterr().out
+
+
+def test_a_switch_left_alone_is_undone(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    rung: list[int] = []
+    monkeypatch.setattr(attention, "ring", lambda pid: rung.append(pid) or True)
+    _record("api", attention.WORKING, at=0)
+    _record("web", attention.WAITING, at=1)
+    watcher = _watcher(desktop)
+    _run(watcher, desktop, [(0, 8), (5, 13)])
+    assert desktop.focused_sessions == ["web"]
+
+    _run(watcher, desktop, [(20, 28), (29, 37)])
+    assert waiting.read_pending() is None
+    _run(watcher, desktop, [(30, 38)])
+    pending = waiting.read_pending()
+    assert pending is not None
+    assert (pending.kind, pending.to_name) == (waiting.RETURN, "api")
+    assert pending.deadline == T0 + 5 + waiting.RETURN_SECONDS
+
+    _run(watcher, desktop, [(35, 43)])
+
+    assert desktop.focused_sessions == ["web", "api"]
+    assert not attention.recorded("id-web").served  # type: ignore[union-attr]
+    assert rung == [1]
+    trail = waiting.read_trail()
+    assert trail is not None
+    assert (trail.index, trail.auto) == (0, False)
+
+
+def test_doing_something_after_a_switch_keeps_it(desktop: Desktop) -> None:
+    _record("api", attention.WORKING, at=0)
+    _record("web", attention.WAITING, at=1)
+    watcher = _watcher(desktop)
+    _run(watcher, desktop, [(0, 8), (5, 13)])
+
+    _run(watcher, desktop, [(10, 0.5), (40, 30.5), (60, 50.5)])
+
+    assert desktop.focused_sessions == ["web"]
+
+
+def test_the_log_tells_why_a_switch_was_called_off(
+    capsys: pytest.CaptureFixture[str], desktop: Desktop
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watcher = _watcher(desktop)
+    _run(watcher, desktop, [(0, 8)])
+
+    assert main(["waiting", "cancel", "Stay pressed"]) == 0
+    _run(watcher, desktop, [(1, 9)])
+    assert main(["waiting", "log"]) == 0
+
+    out = capsys.readouterr().out
+    assert "announce done switch to web" in out
+    assert "call off the switch to web: Stay pressed" in out
+
+
+def test_the_band_walks_from_the_session_it_shows_in(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    waiting.write_trail(
+        waiting.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, True)
+    )
+
+    assert main(["waiting", "forward", "id-api"]) == 0
+
+    assert desktop.focused_sessions == ["web"]
+    assert not attention.recorded("id-api").served  # type: ignore[union-attr]
+
+
+def test_the_list_goes_questions_first_then_finished_turns_then_the_rest(
+    live: list[sessions.Session],
+) -> None:
+    live.append(_session("ops"))
+    live.append(_session("idle"))
+    live.append(_session("elsewhere", in_ghostty=False))
+    _record("api", attention.WORKING, at=0)
+    _record("web", attention.DONE, at=2)
+    _record("docs", attention.WAITING, at=3)
+    _record("ops", attention.DONE, at=1)
+    _record("elsewhere", attention.WAITING, at=0)
+
+    listed = waiting.roster(live, attention.all_recorded())
+
+    assert [e.name for e in listed] == ["docs", "ops", "web", "idle", "api"]
+
+
+def test_the_watcher_lists_every_session_in_ghostty_for_the_bands(
+    desktop: Desktop,
+) -> None:
+    _record("api", attention.WORKING, at=0)
+    _record("web", attention.DONE, at=1)
+    _record("docs", attention.WAITING, at=2)
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 0.5)])
+
+    listed = json.loads(waiting._roster_path().read_text())
+    assert [(e["name"], e["state"]) for e in listed] == [
+        ("docs", "waiting"),
+        ("web", "done"),
+        ("api", "working"),
+    ]
+
+
+def test_forward_goes_to_the_next_session_of_the_list(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    _record("docs", attention.DONE, at=2)
+
+    assert main(["waiting", "forward", "id-web"]) == 0
+
+    assert desktop.focused_sessions == ["docs"]
+
+
+def test_a_session_gone_leaves_the_trail(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("web", attention.DONE, at=1)
+    waiting.write_trail(
+        waiting.Trail(
+            ["id-api", "id-closed", "id-docs"], ["api", "rebulk", "docs"], 0, T0, True
+        )
+    )
+
+    assert main(["waiting", "forward", "id-api"]) == 0
+
+    assert desktop.focused_sessions == ["docs"]
+    trail = waiting.read_trail()
+    assert trail is not None
+    assert (trail.names, trail.index) == (["api", "docs"], 1)
+
+
+def test_the_watcher_drops_the_sessions_gone_from_the_trail(desktop: Desktop) -> None:
+    _record("api", attention.WORKING, at=0)
+    _record("web", attention.DONE, at=1)
+    waiting.write_trail(
+        waiting.Trail(["id-closed", "id-api"], ["rebulk", "api"], 1, T0, True)
+    )
+
+    _run(_watcher(desktop), desktop, [(0, 0.5)])
+
+    assert waiting.read_trail() is None
+
+
+def test_walking_the_round_pauses_the_switches_until_resumed(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    _record("docs", attention.DONE, at=2)
+    waiting.write_trail(
+        waiting.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False)
+    )
+    assert main(["waiting", "back", "id-web", "--pause"]) == 0
+    desktop.focused = "api"
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 8), (5, 13)])
+    assert waiting.read_pending() is None
+
+    assert main(["waiting", "resume"]) == 0
+    _run(watcher, desktop, [(6, 0.5), (6.25, 0.05), (15, 8.8)])
+    assert waiting.read_pending() is not None
+
+
+def test_new_code_on_disk_restarts_the_watcher(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    stamps = iter([1.0, 1.0, 2.0])
+    monkeypatch.setattr(waiting, "_code_stamp", lambda: next(stamps))
+    monkeypatch.setattr(waiting.Watcher, "tick", lambda self, now: True)
+    monkeypatch.setattr(waiting.Watcher, "sample", lambda self, now: True)
+    started: list[list[str]] = []
+    monkeypatch.setattr(waiting.os, "execv", lambda path, argv: started.append(argv))
+
+    waiting.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(started) == 1
+    assert "'watch'" in started[0][-1]
+    assert "watcher restarted on new code" in waiting.events(1)[0]
+
+
+def test_walking_without_pause_keeps_the_switches(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    waiting.write_trail(
+        waiting.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False)
+    )
+
+    assert main(["waiting", "back", "id-web"]) == 0
+
+    assert not waiting.by_hand()
+
+
+def test_the_round_is_over_once_nothing_waits(desktop: Desktop) -> None:
+    _record("api", attention.WORKING, at=0)
+    _record("web", attention.DONE, at=1)
+    waiting.write_trail(
+        waiting.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False)
+    )
+    desktop.focused = "web"
+    watcher = _watcher(desktop)
+
+    _run(watcher, desktop, [(0, 0.5)])
+
+    assert waiting.read_trail() is None
+
+
+def test_the_round_goes_on_while_a_session_waits(desktop: Desktop) -> None:
+    _record("api", attention.WORKING, at=0)
+    _record("web", attention.DONE, at=1)
+    _record("docs", attention.DONE, at=2)
+    waiting.write_trail(
+        waiting.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False)
+    )
+    desktop.focused = "web"
+
+    _run(_watcher(desktop), desktop, [(0, 0.5)])
+
+    assert waiting.read_trail() is not None
+
+
+def test_walking_reaches_the_sessions_at_work_too(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.WAITING, at=0)
+    _record("web", attention.WORKING, at=1)
+    _record("docs", attention.DONE, at=2)
+
+    assert main(["waiting", "forward", "id-docs"]) == 0
+
+    assert desktop.focused_sessions == ["web"]
+
+
+def test_to_brings_the_session_picked_to_the_front(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.DONE, at=0)
+    attention.mark_served("id-api")
+
+    assert main(["waiting", "to", "id-docs", "--from", "id-api"]) == 0
+
+    assert desktop.focused_sessions == ["docs"]
+    assert not attention.recorded("id-api").served  # type: ignore[union-attr]
+    assert main(["waiting", "to", "id-docs"]) == 2
+
+
+def test_reload_is_asked_of_every_session() -> None:
+    assert main(["waiting", "reload"]) == 0
+
+    assert float((waiting.state_dir() / "reload").read_text()) > 0

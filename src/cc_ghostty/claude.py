@@ -77,6 +77,8 @@ class LiveSession:
     config_dir: str | None
     kind: str | None
     name: str | None = None
+    job_id: str | None = None
+    parked_job_id: str | None = None
 
 
 def live_sessions(config_dirs: Iterable[str | None]) -> list[LiveSession]:
@@ -99,6 +101,8 @@ def live_sessions(config_dirs: Iterable[str | None]) -> list[LiveSession]:
                         config_dir=config_dir,
                         kind=data.get("kind"),
                         name=data.get("name"),
+                        job_id=data.get("jobId"),
+                        parked_job_id=data.get("parkedJobId"),
                     )
                 )
     return live

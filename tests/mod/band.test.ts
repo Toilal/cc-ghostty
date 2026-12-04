@@ -1,0 +1,225 @@
+import { expect, test } from 'claude-code/testing'
+
+const BAND = {
+  plugin: 'ghostty',
+  component: 'AbovePrompt',
+  props: {
+    hasSurvey: false,
+    isCollapsed: false,
+    isWorking: false,
+    maxRows: 20,
+    bodyColumns: 100,
+    scroll: { offset: 0, bodyRows: 20 },
+    view: {},
+  },
+} as const
+
+/** The dots of a band or footer, as drawn: one Text each, their colors. */
+async function dots(ui: { findAll: (q: { type: 'Text'; text: RegExp }) => Promise<{ text?: string; props: { color?: string } }[]> }) {
+  const found = await ui.findAll({ type: 'Text', text: /^[○●◌]$/ })
+  return { text: found.map(d => d.text).join(''), colors: found.map(d => d.props.color) }
+}
+
+const ANNOUNCED = { toName: 'web', kind: 'waiting', seconds: 4, frame: 0 }
+
+test('the countdown runs right of the button it switches to, on every surface', async ($, on) => {
+  const trail = { names: ['', 'web'], index: 0, movedAt: 0 }
+  on('state.get', (_, e) => ({
+    value: e.key === 'announced' ? { value: ANNOUNCED } : e.key === 'trail' ? { value: trail } : {},
+  }))
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 160 }, surface })
+
+    expect((await ui.find({ type: 'Text', text: /\[ghostty\]/ }))?.text).toBe('[ghostty] ')
+    expect(await ui.find({ type: 'Button', key: 'forward' })).toBeTruthy()
+    expect((await ui.find({ type: 'Text', text: /4s/ }))?.text).toBe(' ⠋ 4s')
+    expect((await ui.find({ type: 'Text', text: /web ▶ 6/ }))?.props.color).toBe('#DB7758')
+    expect((await ui.find({ type: 'Text', text: /any key stays/ }))?.text).toBe(
+      'web waits for your answer · any key stays',
+    )
+    await ui.unmount()
+  }
+})
+
+test('a return counts down right of Back', async ($, on) => {
+  const trail = { names: ['api', 'web'], index: 1, movedAt: 1 }
+  const announced = { toName: 'api', kind: 'return', seconds: 2, frame: 3 }
+  on('state.get', (_, e) => ({
+    value: e.key === 'announced' ? { value: announced } : e.key === 'trail' ? { value: trail } : {},
+  }))
+
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 160 }, surface: 'terminal' })
+
+  expect((await ui.find({ type: 'Text', text: /2s/ }))?.text).toBe(' ⠸ 2s')
+  expect((await ui.find({ type: 'Text', text: /back to/ }))?.text).toContain('nothing done here: back to api')
+  await ui.unmount()
+})
+
+test('the band walks the round back and forth', async ($, on) => {
+  const trail = { names: ['api', 'web', 'docs'], index: 1, movedAt: 1 }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...BAND, surface })
+
+    expect((await dots(ui)).text).toBe('○●○')
+    expect(await ui.find({ type: 'Button', key: 'back' })).toBeTruthy()
+    expect(await ui.find({ type: 'Button', key: 'forward' })).toBeTruthy()
+    expect((await ui.find({ type: 'Text', text: /empty prompt/ }))?.text).toBe('4 6 or Ctrl ← → in an empty prompt')
+    await ui.unmount()
+  }
+})
+
+test('the band greys Back out at the start of the round', async ($, on) => {
+  const trail = { names: ['api', 'web'], index: 0, movedAt: 1 }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  expect((await ui.find({ type: 'Text', text: /Back/ }))?.text).toBe('[4 ◀ Back]')
+  expect(await ui.find({ type: 'Button', key: 'back' })).toBeFalsy()
+  expect(await ui.find({ type: 'Button', key: 'forward' })).toBeTruthy()
+  await ui.unmount()
+})
+
+test('no band while nothing is announced', async ($, on) => {
+  on('state.get', () => ({ value: {} }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return h(Text, {}, 'engine')
+  })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
+  await ui.unmount()
+})
+
+test('the band yields to a survey, which answers digits too', async ($, on) => {
+  const trail = { names: ['api', 'web'], index: 0, movedAt: 1 }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return h(Text, {}, 'survey')
+  })
+
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, hasSurvey: true }, surface: 'terminal' })
+
+  expect((await ui.find({ type: 'Text', text: /survey/ }))?.text).toBe('survey')
+  expect(await ui.find({ type: 'Button', key: 'forward' })).toBeFalsy()
+  await ui.unmount()
+})
+
+test('the band greys Next out at the end of the round', async ($, on) => {
+  const trail = { names: ['api', 'web'], index: 1, movedAt: 1 }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  expect((await ui.find({ type: 'Text', text: /Next/ }))?.text).toBe('[Next ▶ 6]')
+  expect(await ui.find({ type: 'Button', key: 'back' })).toBeTruthy()
+  expect(await ui.find({ type: 'Button', key: 'forward' })).toBeFalsy()
+  await ui.unmount()
+})
+
+test('the band keeps its buttons and shortens its note to fit one row', async ($, on) => {
+  const trail = { names: ['api', 'web', 'docs'], index: 1, movedAt: 1 }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+  const mount = (bodyColumns: number) =>
+    $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns }, surface: 'terminal' })
+
+  let ui = await mount(160)
+  expect((await ui.find({ type: 'Text', text: /empty prompt/ }))?.text).toContain('auto_switch in /plugin')
+  await ui.unmount()
+
+  ui = await mount(85)
+  expect((await ui.find({ type: 'Text', text: /empty prompt/ }))?.text).toBe('4 6 or Ctrl ← → in an empty prompt')
+  await ui.unmount()
+
+  ui = await mount(40)
+  expect(await ui.find({ type: 'Text', text: /empty prompt/ })).toBeFalsy()
+  expect(await ui.find({ type: 'Button', key: 'forward' })).toBeTruthy()
+  await ui.unmount()
+})
+
+test('a long round counts instead of drawing dots', async ($, on) => {
+  const trail = { names: Array.from({ length: 25 }, (_, i) => `s${i}`), index: 2, movedAt: 1 }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+
+  expect((await ui.find({ type: 'Text', text: /3\/25/ }))?.text).toBe('3/25')
+  await ui.unmount()
+})
+
+test('walked by hand, the band offers to switch again while a session waits', async ($, on) => {
+  const trail = { names: ['api', 'web'], index: 0, movedAt: 1, byHand: true }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+
+  const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 160 }, surface: 'terminal' })
+
+  expect(await ui.find({ type: 'Button', key: 'resume' })).toBeTruthy()
+  expect((await ui.find({ type: 'Text', text: /paused/ }))?.text).toContain('switches paused while you walk')
+  await ui.unmount()
+})
+
+const MODES = { plugin: 'ghostty', component: 'SessionMode', props: { modes: [] } } as const
+
+test('band hint: the round goes at the right end of the prompt footer, the band away', { options: { band: 'hint' } }, async ($, on) => {
+  const trail = { names: ['api', 'web', 'docs'], index: 1, movedAt: 1, byHand: false }
+  const announced = { toName: 'docs', kind: 'waiting', seconds: 3, frame: 0 }
+  on('state.get', (_, e) => ({
+    value: e.key === 'trail' ? { value: trail } : e.key === 'announced' ? { value: announced } : {},
+  }))
+  const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
+  expect((await dots(footer)).text).toBe('○●○')
+  expect((await footer.find({ type: 'Text', text: /◀/ }))?.text).toBe('4 ◀ api')
+  expect((await footer.find({ type: 'Text', text: /^  web  $/ }))?.text).toBe('  web  ')
+  expect((await footer.find({ type: 'Text', text: /◀/ }))?.props.dimColor).toBe(true)
+  const target = await footer.find({ type: 'Text', text: /▶/ })
+  expect(target?.text).toBe('docs ▶ 6 ⠋ 3s')
+  expect(target?.props.color).toBe('#DB7758')
+  expect(await footer.find({ type: 'Text', text: /↻/ })).toBeFalsy()
+  await footer.unmount()
+
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Button', key: 'forward' })).toBeFalsy()
+  await band.unmount()
+})
+
+test('band hint: Back and Next keep their place, greyed out, while nothing waits', { options: { band: 'hint' } }, async ($, on) => {
+  const trail = { names: [''], index: 0, movedAt: 0, byHand: false }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+
+  const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
+
+  expect((await footer.find({ type: 'Text', text: /nothing waits/ }))?.props.dimColor).toBe(true)
+  expect((await footer.find({ type: 'Text', text: /◀/ }))?.text).toBe('4 ◀ Back')
+  expect((await footer.find({ type: 'Text', text: /◀/ }))?.props.color).toBe('subtle')
+  expect((await footer.find({ type: 'Text', text: /▶/ }))?.text).toBe('Next ▶ 6')
+  expect((await footer.find({ type: 'Text', text: /▶/ }))?.props.color).toBe('subtle')
+  await footer.unmount()
+})
+
+test('each dot takes its state\'s color, a session at work one to go to too', { options: { band: 'hint' } }, async ($, on) => {
+  const trail = { names: ['api', 'web', 'docs'], states: ['waiting', 'working', 'done'], index: 2, movedAt: 1, byHand: false }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+
+  const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
+
+  expect(await dots(footer)).toEqual({ text: '○○●', colors: ['#FF8C00', 'error', 'success'] })
+  expect((await footer.find({ type: 'Text', text: /◀/ }))?.text).toBe('4 ◀ web')
+  await footer.unmount()
+})
+
+test('without a band, 4 and 6 type as ever', async ($, on) => {
+  on('prompt.edit', (_, e) => ({
+    text: e.text.slice(0, e.start) + e.inputText + e.text.slice(e.end),
+    cursor: e.start + e.inputText.length,
+  }))
+
+  const edited = await $.prompt.edit({ text: '', cursor: 0, start: 0, end: 0, inputText: '6', key: { key: '6' } })
+
+  expect(edited.text).toBe('6')
+})

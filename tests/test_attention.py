@@ -1,14 +1,10 @@
 from __future__ import annotations
 
-import io
-import json
-import os
-import time
 from pathlib import Path
 
 import pytest
 
-from cc_ghostty import attention, procs
+from cc_ghostty import attention, procs, waiting
 from cc_ghostty.cli import main
 
 
@@ -25,70 +21,38 @@ def tty(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return device
 
 
-def _hook(monkeypatch: pytest.MonkeyPatch, event: str, **hook_input: object) -> None:
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(hook_input)))
-    assert main(["hook", event]) == 0
-
-
 @pytest.mark.parametrize(
-    ("notify", "waiting", "done"),
+    ("setting", "waiting", "done"),
     [("all", True, True), ("questions", True, False), ("off", False, False)],
 )
-def test_which_states_ring(notify: str, waiting: bool, done: bool) -> None:
-    assert attention.rings(attention.WAITING, notify) is waiting
-    assert attention.rings(attention.DONE, notify) is done
-    assert not attention.rings(attention.WORKING, notify)
+def test_which_states_a_setting_covers(setting: str, waiting: bool, done: bool) -> None:
+    assert attention.applies(attention.WAITING, setting) is waiting
+    assert attention.applies(attention.DONE, setting) is done
+    assert not attention.applies(attention.WORKING, setting)
 
 
-def test_notify_defaults_to_all() -> None:
-    assert attention.notify_setting({}) == "all"
-    assert attention.notify_setting({"notify": "bogus"}) == "all"
-    assert attention.notify_setting({"notify": "off"}) == "off"
+def test_settings_default_to_all() -> None:
+    assert attention.setting("") == "all"
+    assert attention.setting("bogus") == "all"
+    assert attention.setting("off") == "off"
 
 
-def test_a_finished_turn_rings_the_tab_and_is_recorded(
-    monkeypatch: pytest.MonkeyPatch, tty: Path
-) -> None:
-    _hook(monkeypatch, "stop", session_id="s1")
-
-    assert tty.read_bytes() == b"\a"
-    found = attention.recorded("s1")
-    assert found is not None
-    assert found.state == attention.DONE
-
-
-def test_notify_questions_leaves_finished_turns_quiet(
-    monkeypatch: pytest.MonkeyPatch, tty: Path
-) -> None:
-    monkeypatch.setenv("CLAUDE_PLUGIN_OPTION_NOTIFY", "questions")
-
-    _hook(monkeypatch, "stop", session_id="s1")
-    assert tty.read_bytes() == b""
-    _hook(
-        monkeypatch,
-        "notification",
-        session_id="s1",
-        message="Claude needs your permission to use Bash",
-    )
+def test_signal_records_the_state_and_rings_the_tab(tty: Path) -> None:
+    argv = ["signal", "done", "--session", "s1", "--bell", "--auto-switch", "questions"]
+    assert main([*argv, "--delay", "5"]) == 0
 
     assert tty.read_bytes() == b"\a"
     found = attention.recorded("s1")
     assert found is not None
-    assert found.state == attention.WAITING
+    assert (found.state, found.auto_switch, found.delay) == ("done", "questions", 5.0)
+    assert not found.served
 
 
-def test_the_idle_reminder_is_no_question(
-    monkeypatch: pytest.MonkeyPatch, tty: Path
-) -> None:
-    _hook(
-        monkeypatch,
-        "notification",
-        session_id="s1",
-        message="Claude is waiting for your input",
-    )
+def test_without_bell_nothing_rings(tty: Path) -> None:
+    assert main(["signal", "working", "--session", "s1"]) == 0
 
     assert tty.read_bytes() == b""
-    assert attention.recorded("s1") is None
+    assert attention.recorded("s1") is not None
 
 
 def test_outside_ghostty_nothing_rings(
@@ -97,49 +61,49 @@ def test_outside_ghostty_nothing_rings(
     monkeypatch.delenv("GHOSTTY_SURFACE_ID")
     monkeypatch.delenv("TERM_PROGRAM", raising=False)
 
-    _hook(monkeypatch, "stop", session_id="s1")
+    assert main(["signal", "waiting", "--session", "s1", "--bell"]) == 0
 
     assert tty.read_bytes() == b""
     assert attention.recorded("s1") is not None
 
 
+def test_any_state_of_a_session_in_ghostty_starts_the_watcher(
+    monkeypatch: pytest.MonkeyPatch, tty: Path
+) -> None:
+    started: list[bool] = []
+    monkeypatch.setattr(waiting, "ensure_watching", lambda: started.append(True))
+
+    main(["signal", "working", "--session", "s1"])
+    main(["signal", "done", "--session", "s1", "--auto-switch", "off"])
+
+    assert started == [True, True]
+
+
+def test_a_new_state_is_not_served_yet() -> None:
+    attention.record("s1", attention.DONE)
+    attention.mark_served("s1")
+    assert attention.recorded("s1").served  # type: ignore[union-attr]
+
+    attention.record("s1", attention.WAITING)
+
+    assert not attention.recorded("s1").served  # type: ignore[union-attr]
+
+
 def test_the_end_of_a_session_forgets_its_state(
     monkeypatch: pytest.MonkeyPatch, tty: Path
 ) -> None:
-    attention.record("s1", attention.DONE)
+    import io
+    import json
 
-    _hook(monkeypatch, "session-end", session_id="s1", reason="prompt_input_exit")
+    attention.record("s1", attention.DONE)
+    monkeypatch.setattr(
+        "sys.stdin",
+        io.StringIO(json.dumps({"session_id": "s1", "reason": "prompt_input_exit"})),
+    )
+
+    assert main(["hook", "session-end"]) == 0
 
     assert attention.recorded("s1") is None
-
-
-def test_the_mod_signals_questions_and_answers(tty: Path) -> None:
-    assert main(["signal", "waiting", "--session", "s1", "--bell"]) == 0
-    assert tty.read_bytes() == b"\a"
-    assert main(["signal", "working", "--session", "s1"]) == 0
-
-    found = attention.recorded("s1")
-    assert found is not None
-    assert found.state == attention.WORKING
-    assert tty.read_bytes() == b"\a"
-
-
-def test_an_answered_permission_prompt_is_work_again(tmp_path: Path) -> None:
-    attention.record("s1", attention.WAITING)
-    transcript = tmp_path / "s1.jsonl"
-    asked_at = attention.recorded("s1").at  # type: ignore[union-attr]
-    later = time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(asked_at + 30))
-    transcript.write_text(
-        json.dumps({"type": "user", "timestamp": later, "message": {"content": "ok"}})
-        + "\n"
-    )
-    os.utime(transcript, (asked_at + 30, asked_at + 30))
-
-    found = attention.state_of("s1", transcript)
-
-    assert found is not None
-    assert found.state == attention.WORKING
-    assert attention.state_of("s1", None).state == attention.WAITING  # type: ignore[union-attr]
 
 
 def test_the_bell_goes_to_the_session_terminal(tty: Path) -> None:

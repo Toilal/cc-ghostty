@@ -7,7 +7,10 @@ typelib (the package itself stays standard library only):
     /usr/bin/python3 atspi.py PID
 
 prints a JSON list of windows: `{"title", "active", "tabs"}`, in creation order (the
-order of Ghostty's `/com/mitchellh/ghostty/window/N` objects).
+order of Ghostty's `/com/mitchellh/ghostty/window/N` objects). With `--serve PID` it
+prints that list, without the tabs, again for each line read on stdin, until stdin
+closes: what a process asking every second keeps running, rather than start Python
+and walk every tab each time.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ def _tabs(node: Any, found: list[str], depth: int = 0) -> None:
             _tabs(child, found, depth + 1)
 
 
-def windows(pid: int) -> list[dict[str, Any]]:
+def windows(pid: int, with_tabs: bool = True) -> list[dict[str, Any]]:
     import gi
 
     gi.require_version("Atspi", "2.0")
@@ -46,11 +49,20 @@ def windows(pid: int) -> list[dict[str, Any]]:
         for j in range(app.get_child_count()):
             frame = app.get_child_at_index(j)
             tabs: list[str] = []
-            _tabs(frame, tabs)
+            if with_tabs:
+                _tabs(frame, tabs)
             active = frame.get_state_set().contains(Atspi.StateType.ACTIVE)
             found.append({"title": frame.get_name(), "active": active, "tabs": tabs})
     return found
 
 
+def serve(pid: int) -> None:
+    for _ in sys.stdin:
+        print(json.dumps(windows(pid, with_tabs=False)), flush=True)
+
+
 if __name__ == "__main__":
-    print(json.dumps(windows(int(sys.argv[1]))))
+    if sys.argv[1] == "--serve":
+        serve(int(sys.argv[2]))
+    else:
+        print(json.dumps(windows(int(sys.argv[1]))))

@@ -1,7 +1,7 @@
 ---
 name: sessions
-description: "List, switch to and close the Claude sessions (every Claude account) and the command tabs running in Ghostty, with their tab. Prefer it to ListAgents whenever the user speaks of tabs, panes, Ghostty or accounts, or wants to go to or close a session or a dev server. Use when the user says 'what sessions are running', 'list my tabs', 'what's running in my tabs', 'switch to the api tab', 'show me the <project> session', 'which session is waiting for me', 'go to the next session that needs me', 'close the server tab', 'close session api2', 'stop the dev server'."
-argument-hint: "[list | focus NAME | next | close NAME]"
+description: "List, switch to and close the Claude sessions (every Claude account) and the command tabs running in Ghostty, with their tab. Prefer it to ListAgents whenever the user speaks of tabs, panes, Ghostty or accounts, or wants to go to or close a session or a dev server. Use when the user says 'what sessions are running', 'list my tabs', 'what's running in my tabs', 'switch to the api tab', 'show me the <project> session', 'which session is waiting for me', 'go to the next session that needs me', 'stop switching tabs for an hour', 'pause the automatic switches', 'go back to the previous session', 'close the server tab', 'close session api2', 'stop the dev server'."
+argument-hint: "[list | focus NAME | next | waiting pause|resume | close NAME]"
 allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty:*)"]
 ---
 
@@ -39,6 +39,26 @@ cc-ghostty next
 
 Brings to the front the tab of the session waiting longest for an answer, else the one
 whose turn ended first (this session left out), and says which; or says none waits.
+
+## The band and the automatic switches
+
+A band above every prompt lists the sessions waiting for the user, to walk them;
+with `auto_switch` on, cc-ghostty also takes the user to them in turn once idle,
+after a countdown on that band. To go along it, or hold the switches ("stop switching
+tabs", "not now"):
+
+```
+cc-ghostty waiting                    # the queue, and whether the switches are paused
+cc-ghostty waiting back               # the session before, along the round ("go back")
+cc-ghostty waiting forward            # the next one
+cc-ghostty waiting pause [DURATION]   # 30m, 2h… (1h by default)
+cc-ghostty waiting resume
+```
+
+The switches are off by default: the plugin's `auto_switch` option (`/plugin`,
+ghostty, options) turns them on (`all`, `questions`) or off; `auto_switch_delay` sets
+the idle seconds (3). The band stays in every session unless `band` is `switches` (around a switch only)
+or `hint` (as text at the right end of the line under the prompt).
 
 ## Close one
 

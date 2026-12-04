@@ -296,3 +296,27 @@ def test_keeping_this_account_wins_over_what_a_new_terminal_picks(
     assert delegate.claude_command(Path("/repo/api"), "api") == (
         "export CLAUDE_CONFIG_DIR=/cfg/this && claude --name api"
     )
+
+
+def _write_entry(config_dir: Path, **entry: object) -> None:
+    sessions = config_dir / "sessions"
+    sessions.mkdir(parents=True, exist_ok=True)
+    pid = os.getpid()
+    entry = {"pid": pid, "procStart": procs.proc_start(pid), "cwd": "/repo", **entry}
+    (sessions / f"{entry['sessionId']}.json").write_text(json.dumps(entry))
+
+
+def test_a_conversation_moved_to_the_background_is_known_by_its_tab(
+    isolated_home: Path,
+) -> None:
+    from cc_ghostty import sessions
+
+    config = isolated_home / ".claude"
+    _write_entry(config, sessionId="tab", kind="interactive", parkedJobId="job1")
+    _write_entry(config, sessionId="moved", kind="bg", jobId="job1")
+    _write_entry(config, sessionId="other", kind="interactive")
+
+    assert sessions.canonical_id("moved") == "tab"
+    assert sessions.canonical_id("tab") == "tab"
+    assert sessions.canonical_id("other") == "other"
+    assert sessions.canonical_id("unknown") == "unknown"

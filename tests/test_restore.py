@@ -242,15 +242,12 @@ def test_list_no_summary_wins(isolated_home, capsys):
     assert "summary" not in json.loads(capsys.readouterr().out)[0]
 
 
-def test_settle_waits_then_records_the_closed_tabs(isolated_home, monkeypatch):
+def test_settle_waits_then_records_the_closed_tabs(isolated_home, fake_clock):
     _signalled(isolated_home, "closed-tab", 60, ALIVE)
-    waited = []
-    monkeypatch.setattr("time.sleep", waited.append)
 
     main(["settle"])
 
-    assert waited
-    assert waited[0] > registry.SETTLE_DELAY_SECONDS
+    assert fake_clock.slept > registry.SETTLE_DELAY_SECONDS
     assert registry.get("closed-tab").end_reason == registry.TAB_CLOSED
 
 

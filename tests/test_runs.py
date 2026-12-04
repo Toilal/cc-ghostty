@@ -154,13 +154,13 @@ def test_a_failed_claude_leaves_a_shell(isolated_home: Path) -> None:
     process = subprocess.Popen(
         selfcmd.argv("exec-run", record.run_id),
         env={**os.environ, "SHELL": "/bin/sh"},
-        stdout=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
         stdin=subprocess.PIPE,
     )
 
-    with pytest.raises(subprocess.TimeoutExpired):
-        process.wait(2)
-    process.communicate(b"exit\n", timeout=10)
+    out, _ = process.communicate(b"echo still-here\nexit\n", timeout=10)
+
+    assert b"still-here" in out
 
 
 def _open_tab(isolated_home: Path, name: str) -> runs.RunRecord:

@@ -67,6 +67,11 @@ class Backend(Protocol):
         """Each window's tab titles, in order (the panes of a tab in a row); empty
         when it cannot be read."""
 
+    def focused_title(self) -> str | None:
+        """The title of the terminal that has the keyboard (the focused window's:
+        Ghostty titles a window after its focused tab's focused pane), None when
+        Ghostty is not the focused application or it cannot be told."""
+
 
 def backend() -> Backend:
     if sys.platform == "darwin":

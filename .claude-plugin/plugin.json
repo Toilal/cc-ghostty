@@ -35,6 +35,34 @@
       ],
       "default": "all"
     },
+    "band": {
+      "type": "string",
+      "title": "When to show the band of the sessions waiting for you",
+      "description": "A band above the prompt lists the sessions waiting for you, a question or a finished turn, and the ones you went through, to walk them (Back, Next; 4 and 6 or Ctrl ← → in the empty prompt box, 7 the first, 1 or 9 the last): in every session all the time (always), as text at the right end of the line under the prompt, with no line of its own nor buttons to click, only the keys (hint), or for 30 seconds after an automatic switch, until you type (switches).",
+      "options": [
+        "always",
+        "hint",
+        "switches"
+      ],
+      "default": "always"
+    },
+    "auto_switch": {
+      "type": "string",
+      "title": "Switch to the sessions waiting for you, once you are idle",
+      "description": "When you have touched nothing for a few seconds in a Claude session that is not asking you a question or a permission, cc-ghostty brings the next session waiting for you to the front, after a countdown on the band you can call off: questions and permissions first, then finished turns (all), only questions and permissions (questions), or never (off). Once none is left, it brings you back where you were.",
+      "options": [
+        "off",
+        "questions",
+        "all"
+      ],
+      "default": "off"
+    },
+    "auto_switch_delay": {
+      "type": "number",
+      "title": "Seconds idle before switching to a session waiting for you",
+      "description": "How long you must have touched neither keyboard nor mouse before auto_switch announces a switch (the countdown adds 5 seconds).",
+      "default": 3
+    },
     "run_commands": {
       "type": "string",
       "title": "Where commands to watch or answer run",

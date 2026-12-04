@@ -19,7 +19,7 @@ def _where(session: sessions.Session) -> str:
 
 
 def _state(session: sessions.Session) -> str | None:
-    found = attention.of_session(session.session_id, session.config_dir)
+    found = attention.recorded(session.session_id)
     return found.state if found else None
 
 
