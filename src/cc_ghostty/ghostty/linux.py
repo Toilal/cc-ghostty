@@ -235,6 +235,9 @@ def _pane_lock() -> Iterator[None]:
         yield
 
 
+CALLER_FOCUS_DELAY = 0.3
+
+
 def _caller_surface() -> str | None:
     if surface := os.environ.get("GHOSTTY_SURFACE_ID"):
         return surface
@@ -318,6 +321,10 @@ class LinuxBackend:
 
     def open_tabs(self, commands: Sequence[str], target: Target) -> None:
         if target == "current-window":
+            # `+new-tab` opens in the focused window: the caller's, brought back once
+            # (presenting it between the tabs would hide each before it starts).
+            if self.focus_caller():
+                time.sleep(CALLER_FOCUS_DELAY)
             for command in commands:
                 self._new_tab(command)
                 time.sleep(TAB_START_DELAY)

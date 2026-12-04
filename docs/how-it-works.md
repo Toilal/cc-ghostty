@@ -336,6 +336,8 @@ Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):
 
 - `ghostty +new-tab -e CMD` runs CMD in a new tab of the **focused** window. The D-Bus
   `new-tab` action ignores the command.
+  So a tab asked for from a session opens after that session's surface is presented
+  (`present-surface`), once: in its window, with several open, not the one last used.
 - A freshly opened window does not reliably get focus. So restoring opens a new window
   whose first tab runs a bootstrap script: the tab focuses its own surface once (D-Bus
   `present-surface` with `$GHOSTTY_SURFACE_ID`), opens the sibling tabs, then resumes
