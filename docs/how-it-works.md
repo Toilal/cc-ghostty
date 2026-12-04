@@ -110,8 +110,10 @@ cc-ghostty run outside Claude. `restore` always resumes a session on its own acc
 
 A mod (Claude Code function hooks, `hooks/register.ts`) adds:
 
-- a `hand_over` tool and a short system-prompt section, so Claude offers the hand-over
-  when you ask for work in another repository;
+- a `hand_over` tool, whose description has Claude offer the hand-over when you ask
+  for work in another repository. What Claude needs to know lives in the tools'
+  descriptions rather than in the system prompt, which an organization's plugin may
+  keep a person's plugins out of (`prompt.compose`);
 - a guard on `Edit`, `Write`, `NotebookEdit` and `Bash` (`cd`, `git -C`, `pushd`): when
   one is about to touch another repository, it asks first. A repository in a
   temporary directory (`/tmp`, `$TMPDIR`: a session's scratchpad, a clone made there
@@ -151,7 +153,8 @@ through: it never blocks your work.
 
 ### Commands to watch or answer
 
-Inside Ghostty, the mod also adds a `run_in_terminal` tool and a system-prompt section:
+Inside Ghostty, the mod also adds a `run_in_terminal` tool, whose description says when
+to use it:
 before running a command that keeps running (a dev server, a watcher, `tail -f`), that
 you will want to watch (a long build, a deploy), or that needs you (a login, a
 password, an interactive tool), Claude asks where it should run: **Run it here**
@@ -162,7 +165,7 @@ or **New tab** (each remembered and restored like any tab cc-ghostty opens). A g
 count). "Run it here" is remembered for that command in this session.
 
 The `run_commands` plugin option (`/plugin configure`) answers for you: `here` (as
-without the plugin: no question, no system-prompt section), `pane-right`, `pane-down`,
+without the plugin: no question, no `run_in_terminal` tool), `pane-right`, `pane-down`,
 `pane-left`, `pane-up` or `tab`; `ask`, the default, asks. When the request says where
 ("on the right", "in a new tab"), Claude passes it as the tool's `where`, which wins over
 the option and skips the question.

@@ -1,4 +1,4 @@
-# <img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/.claude-plugin/icon.png" alt="" width="40" align="top"> cc-ghostty
+# <img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/.claude-plugin/icon.png" alt="" width="40" align="top"> [cc-ghostty](https://toilal.github.io/cc-ghostty/)
 
 **Your Claude Code sessions, at home in [Ghostty](https://ghostty.org).** [toilal.github.io/cc-ghostty](https://toilal.github.io/cc-ghostty/)
 
@@ -149,8 +149,8 @@ nothing anywhere.
   - names each new session you start yourself after its repository, by running
     `/rename` (resumed and restored sessions keep theirs);
   - adds three tools, `hand_over`, `report_back` (a handed-over task's progress,
-    questions and end, sent back to the session that handed it over) and `run_in_terminal`, and tells Claude
-    when to use them in two sections of the system prompt;
+    questions and end, sent back to the session that handed it over) and `run_in_terminal`, whose descriptions tell Claude
+    when to use them;
   - asks you before Edit, Write, NotebookEdit or Bash touches another repository, and
     before Bash runs a command that keeps running or needs you (a dev server, a
     login); it never blocks a tool call when it fails;

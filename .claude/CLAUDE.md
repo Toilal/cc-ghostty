@@ -26,13 +26,14 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   new session after its repository (`/rename` through `$.command.run`, from a
   `$.clock.after` timer since the start hook may not run commands), unless it starts
   with a conversation (resumed) or in a tab cc-ghostty opened (`CC_GHOSTTY_RUN_ID`); the `hand_over`
-  tool and a system-prompt section, plus a `tool.call` guard asking before
+  tool, plus a `tool.call` guard asking before
   Edit/Write/NotebookEdit/Bash touch another repository ("Keep working here" is kept
   per repository in `$.state`, whose contract is `types/ghostty.d.ts`, until an hour
   without touching it), and the `report_back` tool a session that got a task calls to
-  keep the one that handed it over posted (progress, decision needed, done); the `run_in_terminal` tool, a
-  system-prompt section and a `Bash` guard offering a pane or tab for commands that
-  keep running or need a human. It delegates all machine work to `bin/cc-ghostty`
+  keep the one that handed it over posted (progress, decision needed, done); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
+  keep running or need a human. What Claude must know to use the tools lives in their
+  descriptions: an organization's plugin may keep a person's plugins out of the system
+  prompt (`prompt.compose`). It delegates all machine work to `bin/cc-ghostty`
   (`route`, `open-tab`, `split`, `focus`) through `$.process.run`.
 - `skills/` — the skills Claude picks from plain requests (`restore`, `tab`,
   `window`, `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
