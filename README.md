@@ -97,8 +97,9 @@ plugin's skills know the commands, so Claude never has to read their help.
 
 Work and personal Claude accounts side by side (several `CLAUDE_CONFIG_DIR`)? Each
 session is restored, listed and opened under its own account. A new Claude tab starts
-on the account `claude` picks in a new terminal or, with the `same_account` plugin
-option, on the account of the session opening it.
+on the account a new terminal in its directory would pick (claude-switch, direnv, a
+shell hook) or, with the `same_account` plugin option, on the account of the session
+opening it.
 
 ## Install
 

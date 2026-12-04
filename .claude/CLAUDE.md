@@ -63,6 +63,8 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     lookup by name or id.
   - `delegate.py` — sessions of a repository (`route`), unique session names, the
     new-tab command.
+  - `accounts.py` — the account a new terminal would start `claude` on in a
+    directory (`direnv exec`, else the user's `$SHELL -i`), which new tabs pin.
   - `repos.py` — repository root of a path, linked worktrees mapped to their main repo.
   - `procs.py` — process helpers, `/proc` on Linux and `ps` (C locale) on macOS: pid
     liveness with start time, environment variables, a tab's processes, Claude's pid.
@@ -190,6 +192,10 @@ Claude Code:
   session, as SendMessage does (per the API docs; not yet verified across
   `CLAUDE_CONFIG_DIR`s).
 
-Multi-account (claude-switch): its `claude` wrapper picks `CLAUDE_CONFIG_DIR` from the
-cwd when the variable is unset, unless `CLAUDE_ACC_RUN_DEFAULT=1`. Resume commands for
-default-account sessions set it, so they land on `~/.claude`.
+Multi-account (claude-switch): its `claude` wrapper (`~/.claude-switch/bin/claude`)
+picks `CLAUDE_CONFIG_DIR` from the cwd when the variable is unset, unless
+`CLAUDE_ACC_RUN_DEFAULT=1`; resume commands for default-account sessions set it, so
+they land on `~/.claude`. In a terminal, though, the account comes from the prompt
+hook `claude-acc init` installs, and the `claude` first on `PATH` is the real binary:
+a tab's shell (`-lc`, no startup files, no prompt) ran it on `~/.claude`, hence
+`accounts.py` and the wrapper in `claude.executable()`.

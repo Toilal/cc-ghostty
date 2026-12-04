@@ -97,8 +97,19 @@ launcher sets `CC_GHOSTTY_RUN_ID` for their command, and the mod leaves them alo
 ## Account of new sessions
 
 A tab, window or pane cc-ghostty opens runs in Ghostty's environment, not in the
-session's: a new Claude session there picks its account as in a new terminal (with
-claude-switch, from its directory). The plugin option **Open new sessions on this
+session's: a new Claude session there starts on the account a new terminal opened in
+its directory would pick. Account switchers set `CLAUDE_CONFIG_DIR` where a tab's
+shell, started for one command, never looks: a prompt hook (claude-switch's
+`claude-acc init`, a `chpwd` function), direnv's `.envrc`, the shell's startup files.
+So cc-ghostty asks: `direnv exec <dir>` when direnv is installed, else your `$SHELL`
+started interactively in the directory, prints `CLAUDE_CONFIG_DIR`, and the tab's
+command pins what it said (none: `claude` starts as is, on the default account, which
+also covers switchers that swap the default account's credentials). With
+claude-switch installed, tabs also run its `claude` wrapper rather than the binary
+first on `PATH`. Switchers that only start Claude through their own command (`ccs`,
+`mcc run`, an alias) have nothing to tell a new terminal: use the option below.
+
+The plugin option **Open new sessions on this
 session's account** (`same_account`, off by default; `/plugin configure`) starts it on
 the account of the session opening it instead. Claude Code hands plugin options to
 hooks only, so the `SessionStart` and `Stop` hooks record them with the session, where
@@ -227,6 +238,5 @@ Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):
 - The included file also turns off Ghostty's "configuration reloaded" toast
   (`app-notifications = no-config-reload`).
 
-New tabs run Claude by the path of the `claude` the current session runs: a login
-shell may find another one (e.g. not claude-switch's wrapper, which picks the account
-from the directory).
+New tabs run Claude by its path: claude-switch's wrapper when installed, else the
+`claude` the current session runs, since a login shell may find another one.

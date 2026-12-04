@@ -17,14 +17,21 @@ from pathlib import Path
 
 from cc_ghostty import procs
 
+CLAUDE_SWITCH_WRAPPER = Path(".claude-switch") / "bin" / "claude"
+
 
 def executable() -> str:
-    """The `claude` this process would run.
+    """The `claude` new tabs run, by its path.
 
-    A new tab gets Ghostty's environment and a login shell's PATH, which may find
-    another `claude` (e.g. not claude-switch's wrapper, which picks the account from
-    the directory): tabs run this one by its path.
+    claude-switch's wrapper when installed: in a terminal, claude-switch picks the
+    account from the directory with a prompt hook, which the non-interactive shell
+    of a tab never runs, and the `claude` first on PATH is the real one. The wrapper
+    picks it the same way, and keeps a CLAUDE_CONFIG_DIR already set. Else the
+    `claude` this process would run: a tab's login shell may find another.
     """
+    wrapper = Path.home() / CLAUDE_SWITCH_WRAPPER
+    if os.access(wrapper, os.X_OK):
+        return str(wrapper)
     return shutil.which("claude") or "claude"
 
 

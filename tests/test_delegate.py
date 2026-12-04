@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import delegate, procs, registry, repos, runs
+from cc_ghostty import accounts, delegate, procs, registry, repos, runs
+from cc_ghostty.claude import executable as real_executable
 
 
 def _make_repo(path: Path) -> Path:
@@ -174,19 +175,19 @@ def test_claude_default_names_are_not_kept(
     assert suggested_name() == "myapp"
 
 
-def test_a_new_session_picks_its_account_as_a_fresh_shell_would(
+def test_a_new_session_starts_without_this_account(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/work")
 
-    assert delegate.claude_command("api") == "claude --name api"
+    assert delegate.claude_command(Path("/repo/api"), "api") == "claude --name api"
 
 
 def test_a_new_session_can_keep_this_account(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CC_GHOSTTY_SAME_ACCOUNT", "1")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/my work")
 
-    assert delegate.claude_command("api") == (
+    assert delegate.claude_command(Path("/repo/api"), "api") == (
         "export CLAUDE_CONFIG_DIR='/cfg/my work' && claude --name api"
     )
 
@@ -196,7 +197,7 @@ def test_keeping_the_default_account_stops_claude_switch_from_picking_one(
 ) -> None:
     monkeypatch.setenv("CC_GHOSTTY_SAME_ACCOUNT", "1")
 
-    assert delegate.claude_command("api") == (
+    assert delegate.claude_command(Path("/repo/api"), "api") == (
         "unset CLAUDE_CONFIG_DIR; export CLAUDE_ACC_RUN_DEFAULT=1 && claude --name api"
     )
 
@@ -251,3 +252,47 @@ def test_a_session_the_plugin_was_loaded_into_gets_its_options_after_a_turn(
 
     assert registry.get("late") is not None
     assert delegate.keeps_account()
+
+
+def test_tabs_run_claude_switch_wrapper_when_installed(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/local/bin/claude")
+    assert real_executable() == "/usr/local/bin/claude"
+
+    wrapper = isolated_home / ".claude-switch" / "bin" / "claude"
+    wrapper.parent.mkdir(parents=True)
+    wrapper.write_text("#!/bin/sh\n")
+    wrapper.chmod(0o755)
+
+    assert real_executable() == str(wrapper)
+
+
+def test_a_new_session_starts_on_the_account_a_new_terminal_there_picks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/this")
+    asked = []
+
+    def picks(directory: Path) -> str:
+        asked.append(directory)
+        return "/cfg/perso"
+
+    monkeypatch.setattr(accounts, "new_terminal_config_dir", picks)
+
+    assert delegate.claude_command(Path("/repo/api"), "api") == (
+        "export CLAUDE_CONFIG_DIR=/cfg/perso && claude --name api"
+    )
+    assert asked == [Path("/repo/api")]
+
+
+def test_keeping_this_account_wins_over_what_a_new_terminal_picks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CC_GHOSTTY_SAME_ACCOUNT", "1")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/this")
+    monkeypatch.setattr(accounts, "new_terminal_config_dir", lambda d: "/cfg/perso")
+
+    assert delegate.claude_command(Path("/repo/api"), "api") == (
+        "export CLAUDE_CONFIG_DIR=/cfg/this && claude --name api"
+    )

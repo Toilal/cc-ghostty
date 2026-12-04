@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import claude, procs, runs
+from cc_ghostty import accounts, claude, procs, runs
 
 # Integration tests drive a real Ghostty: opt in with CC_GHOSTTY_INTEGRATION=1.
 collect_ignore = [] if os.environ.get("CC_GHOSTTY_INTEGRATION") else ["integration"]
@@ -32,6 +32,9 @@ def isolated_home(tmp_path, monkeypatch):
     # never depend on which `claude` is installed.
     monkeypatch.setattr(procs, "environ_var", lambda pid, name: None)
     monkeypatch.setattr(claude, "executable", lambda: "claude")
+    # Asking the user's shell which account a new terminal picks runs their startup
+    # files.
+    monkeypatch.setattr(accounts, "new_terminal_config_dir", lambda directory: None)
     # A detached process outliving the test, in a home that goes with it.
     monkeypatch.setattr(runs, "settle_later", lambda: None)
     claude.account_email.cache_clear()
