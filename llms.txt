@@ -1,0 +1,27 @@
+# cc-ghostty
+
+> A Claude Code plugin for the Ghostty terminal (Linux and macOS). It reopens every Claude Code session after a crash, a reboot or the next morning, each in its window and tab, resumed where it stopped; opens tabs and panes (dev servers, logs, new Claude sessions) from one prompt; and asks before Claude works on another repository, handing the task over to that repository's own Claude tab, which reports back. Free and open source (MIT), standard-library Python, no network requests.
+
+Install, in Claude Code:
+
+```
+/plugin marketplace add Toilal/cc-ghostty
+/plugin install ghostty@cc-ghostty
+```
+
+Then run `/ghostty:doctor` once. The shell commands (`cc-ghostty ps`, `focus`, `close`, `split`, `restore`) also install with `uv tool install cc-ghostty` or `pipx install cc-ghostty`.
+
+Requirements: Claude Code 2.1.332 or later, Python 3.9 or later as `python3`; on Linux, Ghostty 1.4 or later (GTK) and `gdbus`; on macOS, Ghostty 1.3 or later (AppleScript).
+
+## Docs
+
+- [README](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/README.md): features, install, what it runs, reads and stores
+- [Command line reference](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/cli.md): every `cc-ghostty` command and option
+- [How it works](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/how-it-works.md): what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS
+
+## Optional
+
+- [Changelog](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/CHANGELOG.md)
+- [Development](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/development.md): setup, running a working copy as the plugin, releases
+- [Source code](https://github.com/Toilal/cc-ghostty/tree/main)
+- [PyPI package](https://pypi.org/project/cc-ghostty/)
