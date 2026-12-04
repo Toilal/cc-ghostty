@@ -5,7 +5,7 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from cc_ghostty import procs, repos, runs, sessions
+from cc_ghostty import attention, procs, repos, runs, sessions
 from cc_ghostty.commands._pick import as_session
 
 
@@ -18,6 +18,11 @@ def _where(session: sessions.Session) -> str:
     return name if sub == Path() else f"{name}/{sub}"
 
 
+def _state(session: sessions.Session) -> str | None:
+    found = attention.of_session(session.session_id, session.config_dir)
+    return found.state if found else None
+
+
 def run(args: argparse.Namespace) -> int:
     found = [(s, "claude") for s in sessions.live()]
     if not args.account:
@@ -27,8 +32,19 @@ def run(args: argparse.Namespace) -> int:
         found = [(s, k) for s, k in found if root and s.repo == str(root)]
     if args.account:
         found = [(s, k) for s, k in found if s.account and args.account in s.account]
+    states = {
+        s.session_id: _state(s) if kind == "claude" else None for s, kind in found
+    }
     if args.json:
-        print(json.dumps([{**asdict(s), "kind": k} for s, k in found], indent=2))
+        print(
+            json.dumps(
+                [
+                    {**asdict(s), "kind": k, "state": states[s.session_id]}
+                    for s, k in found
+                ],
+                indent=2,
+            )
+        )
         return 0
     if not found:
         print("No running Claude session or cc-ghostty tab.")
@@ -40,6 +56,7 @@ def run(args: argparse.Namespace) -> int:
             "*" if s.pid == own_pid else " ",
             s.name or "-",
             s.account or ("-" if kind == "command" else "?"),
+            states[s.session_id] or "-",
             "yes" if s.in_ghostty else "-",
             str(s.pid),
             "command" if kind == "command" else s.session_id[:8],
@@ -47,7 +64,7 @@ def run(args: argparse.Namespace) -> int:
         )
         for s, kind in found
     ]
-    header = (" ", "NAME", "ACCOUNT", "GHOSTTY", "PID", "SESSION", "WHERE")
+    header = (" ", "NAME", "ACCOUNT", "STATE", "GHOSTTY", "PID", "SESSION", "WHERE")
     widths = [max(len(r[i]) for r in [header, *rows]) for i in range(len(header) - 1)]
     for row in [header, *rows]:
         cells = [cell.ljust(width) for cell, width in zip(row, widths)]

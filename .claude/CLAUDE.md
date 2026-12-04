@@ -19,7 +19,7 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
 ## Layout
 
 - `.claude-plugin/` — plugin manifest and a single-plugin marketplace (the plugin from `main` over HTTPS: a `github` source clones over SSH).
-- `hooks/hooks.json` — `SessionStart` / `Stop` / `SessionEnd` call
+- `hooks/hooks.json` — `SessionStart` / `Stop` / `Notification` / `SessionEnd` call
   `bin/cc-ghostty hook …` (the first two also snapshot the layout, detached), and
   `modules` loads the mod `hooks/register.ts`.
 - `hooks/register.ts` — the mod (Claude Code function hooks, TypeScript): names each
@@ -31,10 +31,11 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   per repository in `$.state`, whose contract is `types/ghostty.d.ts`, until an hour
   without touching it), and the `report_back` tool a session that got a task calls to
   keep the one that handed it over posted (progress, decision needed, done); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
-  keep running or need a human. What Claude must know to use the tools lives in their
+  keep running or need a human; it records (`signal`) when an `AskUserQuestion` dialog
+  opens, ringing the tab, and when the session works again. What Claude must know to use the tools lives in their
   descriptions: an organization's plugin may keep a person's plugins out of the system
   prompt (`prompt.compose`). It delegates all machine work to `bin/cc-ghostty`
-  (`route`, `open-tab`, `split`, `focus`) through `$.process.run`.
+  (`route`, `open-tab`, `split`, `focus`, `signal`) through `$.process.run`.
 - `skills/` — the skills Claude picks from plain requests (`restore`, `tab`,
   `window`, `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
   `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty …`, unquoted so their `allowed-tools`
@@ -48,6 +49,8 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     sessions, transcripts).
   - `restore.py` — interrupted-session detection, batching, account filter, resume
     command.
+  - `attention.py` — whether a session works or waits for its user (`ps`, `next`),
+    recorded by the hooks and the mod (`signal`), and the bell rung on its terminal.
   - `runs.py` — records of every tab cc-ghostty opens (Claude or `--run` command),
     run through `commands/exec_run.py`, the launcher that follows the tab's process
     and Claude session and records how it ended.

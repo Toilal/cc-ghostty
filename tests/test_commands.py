@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import ghostty, procs, registry, restore, runs, sessions
+from cc_ghostty import attention, ghostty, procs, registry, restore, runs, sessions
 from cc_ghostty.cli import main
 from cc_ghostty.ghostty import linux
 from tests.test_delegate import _make_repo, _write_live_session
@@ -64,8 +64,11 @@ def test_ps_table(capsys: pytest.CaptureFixture[str], isolated_home: Path) -> No
     assert main(["ps"]) == 0
 
     out = capsys.readouterr().out.splitlines()
-    assert out[0].split() == ["NAME", "ACCOUNT", "GHOSTTY", "PID", "SESSION", "WHERE"]
+    assert out[0].split() == [
+        "NAME", "ACCOUNT", "STATE", "GHOSTTY", "PID", "SESSION", "WHERE"
+    ]  # fmt: skip
     assert out[1].split()[0] == "api"
+    assert out[1].split()[2] == "-"
     assert out[1].split()[-1] == "repo/src"
 
 
@@ -455,3 +458,38 @@ def test_open_tab_checks_where_panes_go_before_opening(
     assert error in capsys.readouterr().err
     assert starting_backend.calls == []
     assert runs.all_records() == []
+
+
+def test_next_brings_up_a_question_before_a_finished_turn(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    isolated_home: Path,
+    fake_backend: FakeBackend,
+) -> None:
+    repo = _make_repo(isolated_home / "repo")
+    config = isolated_home / ".claude"
+    for session_id, name in (("s-done", "web"), ("s-ask", "api"), ("s-busy", "docs")):
+        _write_live_session(config, session_id, repo, name=name)
+    monkeypatch.setattr(procs, "environ_var", lambda pid, var: "1a2b")
+    attention.record("s-done", attention.DONE)
+    attention.record("s-ask", attention.WAITING)
+    attention.record("s-busy", attention.WORKING)
+
+    assert main(["next"]) == 0
+
+    (call,) = fake_backend.calls
+    assert call[0] == "focus"
+    assert isinstance(call[1], sessions.Session)
+    assert call[1].name == "api"
+    assert "'api' waits for your answer" in capsys.readouterr().out
+
+
+def test_next_says_when_no_session_waits(
+    capsys: pytest.CaptureFixture[str], isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    _write_live_session(isolated_home / ".claude", "s1", isolated_home, name="api")
+
+    assert main(["next"]) == 0
+
+    assert fake_backend.calls == []
+    assert "No session is waiting for you." in capsys.readouterr().out

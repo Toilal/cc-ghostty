@@ -169,3 +169,20 @@ def tab_processes(pid: int, terminal: str = "ghostty") -> list[int]:
         chain.append(parent)
         parent = _parent_pid(parent)
     return []
+
+
+def tty_of(pid: int) -> str | None:
+    """The terminal device a process reads and writes (`/dev/pts/N`, `/dev/ttysN`)."""
+    if LINUX:
+        for fd in (0, 1, 2):
+            try:
+                target = os.readlink(f"/proc/{pid}/fd/{fd}")
+            except OSError:
+                continue
+            if target.startswith(("/dev/pts/", "/dev/tty")):
+                return target
+        return None
+    name = _ps(pid, "tty")
+    if not name or name.strip("?") == "":
+        return None
+    return name if name.startswith("/dev/") else f"/dev/{name}"

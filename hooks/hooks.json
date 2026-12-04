@@ -1,5 +1,5 @@
 {
-  "description": "Records each interactive session when it starts and how it ends, so sessions interrupted by a crash or a kill can be reopened later.",
+  "description": "Records each interactive session when it starts and how it ends, so sessions interrupted by a crash or a kill can be reopened later; rings a session's Ghostty tab when it waits for you.",
   "modules": ["./register.ts"],
   "hooks": {
     "SessionStart": [
@@ -19,6 +19,17 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty\" hook stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty\" hook notification",
             "timeout": 10
           }
         ]

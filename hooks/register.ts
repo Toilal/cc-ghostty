@@ -192,6 +192,19 @@ async function cli($: EngineInterface, args: string[]): Promise<string> {
   return ran.stdout
 }
 
+/** Records whether the session works or waits for its user (`cc-ghostty ps`,
+ * `cc-ghostty next`), ringing its tab when it starts waiting. Never awaited: the
+ * conversation goes on whatever becomes of it. */
+function signal($: EngineInterface, state: 'working' | 'waiting'): void {
+  void $.session
+    .id()
+    .then(id => {
+      const bell = state === 'waiting' && notify !== 'off' ? ['--bell'] : []
+      return cli($, ['signal', state, '--session', id, ...bell])
+    })
+    .catch(() => undefined)
+}
+
 async function route($: EngineInterface, path: string): Promise<Route> {
   return JSON.parse(await cli($, ['route', path])) as Route
 }
@@ -265,6 +278,25 @@ async function choose(
   } finally {
     described.delete(question)
   }
+}
+
+/** An AskUserQuestion call with the descriptions of the plugin's own choices, which
+ * `$.ui.ask` cannot carry. */
+function withDescriptions<T>(e: T): T {
+  const asked = e as unknown as { questions?: { question: string; options?: { label: string }[] }[] }
+  if (!asked.questions?.some(q => described.has(q.question))) return e
+  const questions = asked.questions.map(q => {
+    const choices = described.get(q.question)
+    if (!choices) return q
+    return {
+      ...q,
+      options: (q.options ?? []).map(o => ({
+        ...o,
+        description: choices.find(c => c.label === o.label)?.description ?? '',
+      })),
+    }
+  })
+  return { ...e, questions }
 }
 
 /** Where the user said a task goes, as the hand_over tool takes it. */
@@ -375,6 +407,13 @@ const PANE_SIDES = { right: 'on the right', down: 'below', left: 'on the left', 
 
 let runTarget: RunTarget = 'ask'
 
+/** Which states ring a session's tab, as the `notify` option says. */
+type Notify = 'all' | 'questions' | 'off'
+
+const NOTIFY_CHOICES: readonly Notify[] = ['all', 'questions', 'off']
+
+let notify: Notify = 'all'
+
 /** Where the command runs: the option's choice, else the user's. */
 async function pickRunTarget($: EngineInterface, command: string): Promise<RunTarget> {
   if (runTarget !== 'ask') return runTarget
@@ -451,6 +490,8 @@ async function registerRunTool($: EngineInterface): Promise<void> {
 export const register: Register = (on, options) => {
   const configured = (options as Record<string, unknown> | undefined)?.run_commands
   runTarget = RUN_TARGETS.find(t => t === configured) ?? 'ask'
+  const notifyOption = (options as Record<string, unknown> | undefined)?.notify
+  notify = NOTIFY_CHOICES.find(n => n === notifyOption) ?? 'all'
 
   on('session.start', async ($, e, next) => {
     // Named as early as possible: the name is worked out while the session starts,
@@ -518,26 +559,22 @@ export const register: Register = (on, options) => {
   })
 
   on('prompt.submit', ($, e, next) => {
-    if (!e.command && !e.isMeta) lastPrompt = e.text
+    if (!e.command && !e.isMeta) {
+      lastPrompt = e.text
+      signal($, 'working')
+    }
     return next(e)
    }).catch(($, e, next) => next(e))
 
-  on('tool.call', { tool: 'AskUserQuestion' }, ($, e, next) => {
-    const asked = e as unknown as { questions?: { question: string; options?: { label: string }[] }[] }
-    if (!asked.questions?.some(q => described.has(q.question))) return next(e)
-    const questions = asked.questions.map(q => {
-      const choices = described.get(q.question)
-      if (!choices) return q
-      return {
-        ...q,
-        options: (q.options ?? []).map(o => ({
-          ...o,
-          description: choices.find(c => c.label === o.label)?.description ?? '',
-        })),
-      }
-    })
-    return next({ ...e, questions } as typeof e)
-   }).catch(($, e, next) => next(e))
+  // Claude's questions and the plugin's own (`$.ui.ask`) both come this way.
+  on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
+    signal($, 'waiting')
+    try {
+      return await next(withDescriptions(e))
+    } finally {
+      signal($, 'working')
+    }
+  }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
     const input = e as unknown as { repo_path: string; prompt: string; where?: unknown }
