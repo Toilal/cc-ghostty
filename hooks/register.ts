@@ -72,6 +72,30 @@ const joinPath = (base: string, path: string) =>
 
 const unquote = (word: string) => word.replace(/^(['"])(.*)\1$/, '$2')
 
+/** Commands that change a repository: reading one (`cd`, `git log`, `grep`, a script
+ * that reads) is no work to hand over. */
+const MODIFYING_COMMAND = new RegExp(
+  [
+    '\\bgit\\s+(?:-[Cc]\\s+\\S+\\s+)*(?:commit|push|pull|merge|rebase|reset|checkout|switch|restore|add|rm|mv|stash|cherry-pick|revert|tag|apply|am|clean|init|worktree|submodule|branch\\s+-[dDmMcC])\\b',
+    '(?:^|[;&|(]|\\$\\()\\s*(?:sudo\\s+)?(?:rm|mv|cp|mkdir|rmdir|touch|chmod|chown|ln|truncate|patch)\\s',
+    '\\bsed\\s+(?:-\\S+\\s+)*-[a-zA-Z]*i',
+    '\\bperl\\s+-[a-zA-Z]*i',
+    '(?:^|[^<>&0-9])>{1,2}\\s*(?!&|/dev/null\\b)[^\\s|;&]',
+    '\\btee\\b',
+    '\\b(?:npm|pnpm|yarn|bun)\\s+(?:install|i|ci|add|remove|rm|uninstall|update|upgrade|version|publish)\\b',
+    '\\buv\\s+(?:add|remove|lock|sync|version)\\b',
+    '\\bpip3?\\s+install\\b',
+    '\\bpoetry\\s+(?:add|remove|lock|install|update)\\b',
+    '\\bcargo\\s+(?:add|remove|update|fix)\\b',
+    '\\bgo\\s+(?:get|mod\\s+tidy)\\b',
+    '\\bruff\\s+format\\b',
+    '\\bblack\\s',
+    '--fix\\b',
+    '--write\\b',
+    '\\bgh\\s+(?:pr|release)\\s+(?:create|merge)\\b',
+  ].join('|'),
+)
+
 const BASH_TARGET = /(?:^|&&|;|\|\||\()\s*(?:cd\s+|git\s+-C\s+|pushd\s+)(\S+)/
 
 function bashTarget(command: string): string | undefined {
@@ -80,7 +104,9 @@ function bashTarget(command: string): string | undefined {
 }
 
 function toolTarget(e: { tool: string } & Record<string, unknown>): string | undefined {
-  if (e.tool === 'Bash' && typeof e.command === 'string') return bashTarget(e.command)
+  if (e.tool === 'Bash' && typeof e.command === 'string') {
+    return MODIFYING_COMMAND.test(unquoted(e.command)) ? bashTarget(e.command) : undefined
+  }
   for (const key of ['file_path', 'notebook_path']) {
     if (typeof e[key] === 'string') return e[key]
   }

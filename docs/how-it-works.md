@@ -115,7 +115,10 @@ A mod (Claude Code function hooks, `hooks/register.ts`) adds:
   descriptions rather than in the system prompt, which an organization's plugin may
   keep a person's plugins out of (`prompt.compose`);
 - a guard on `Edit`, `Write`, `NotebookEdit` and `Bash` (`cd`, `git -C`, `pushd`): when
-  one is about to touch another repository, it asks first. A repository in a
+  one is about to change another repository, it asks first. Reading one is no work to
+  hand over: a `Bash` command is asked about only when it changes files (`git commit`,
+  `checkout`, `add`…, `rm`, `mv`, `cp`, `sed -i`, a redirection to a file, installing
+  dependencies, a formatter or `--fix`), text in quotes aside. A repository in a
   temporary directory (`/tmp`, `$TMPDIR`: a session's scratchpad, a clone made there
   to read or try something) is left alone.
 

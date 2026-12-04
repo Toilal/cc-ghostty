@@ -151,7 +151,8 @@ nothing anywhere.
   - adds three tools, `hand_over`, `report_back` (a handed-over task's progress,
     questions and end, sent back to the session that handed it over) and `run_in_terminal`, whose descriptions tell Claude
     when to use them;
-  - asks you before Edit, Write, NotebookEdit or Bash touches another repository, and
+  - asks you before Edit, Write, NotebookEdit or Bash changes another repository
+    (reading one is not asked about), and
     before Bash runs a command that keeps running or needs you (a dev server, a
     login); it never blocks a tool call when it fails;
   - keeps your last prompt in memory, to hand it over to the Claude session you pick
