@@ -566,10 +566,10 @@ function questionsLabel(t: Walked): string {
 type HintPart = { text: string; look: 'plain' | 'greyed' | 'marked' | 'here'; color?: string }
 
 /** The band's buttons as styled text, for the right end of the line under the
- * prompt (its dots go on the row below): no buttons there, the keys walk it. Back and Next always show, greyed out where there
- * is nothing to go to, so the line keeps its shape. */
+ * prompt (its dots go on the row below): no buttons there, the keys walk it. None
+ * while this session is the only one, with nowhere to go. */
 function hintParts(trail: Walked | null, announced: Announced | null): HintPart[] | null {
-  if (trail === null && announced === null) return null
+  if (announced === null && (trail === null || trail.names.length <= 1)) return null
   const t = trail ?? { sessions: [''], names: [''], states: [''], index: 0, movedAt: 0, byHand: false }
   const back = neighbour(t, -1)
   const forth = neighbour(t, 1)
@@ -583,7 +583,6 @@ function hintParts(trail: Walked | null, announced: Announced | null): HintPart[
       ? { text: spare, look: 'greyed' }
       : { text: `${label}${marked ? counting : ''}`, look: marked ? 'marked' : 'plain' }
   return [
-    ...(t.names.length > 1 ? [] : [{ text: 'nothing waits for you  ', look: 'plain' as const }]),
     step(previous, `${backKeys()} ◀ ${previous}`, `${backKeys()} ◀ Back`, toBack),
     { text: t.names[t.index] ? `  ${t.names[t.index]}  ` : '  ', look: 'here' },
     step(following, `${following} ▶ ${nextKeys()}`, `Next ▶ ${nextKeys()}`, toForth),
@@ -855,10 +854,11 @@ let autoSwitchDelay = DEFAULT_AUTO_SWITCH_DELAY
 /** How the band lists the sessions (`cc-ghostty waiting`'s `order`). */
 const ORDERS = ['tabs', 'waiting', 'oldest', 'newest'] as const
 let order: string = 'tabs'
+const BANDS = ['hint', 'above', 'switches'] as const
 /** The `band` option: the band in every session, all the time. */
 let bandAlways = true
 /** `band` set to `hint`: the band as text at the end of the hint line under the prompt. */
-let bandInHint = false
+let bandInHint = true
 
 /** Where the command runs: the option's choice, else the user's. */
 async function pickRunTarget($: EngineInterface, command: string): Promise<RunTarget> {
@@ -943,8 +943,9 @@ export const register: Register = (on, options) => {
   autoSwitchDelay = Number.isFinite(delay) && delay >= 1 ? delay : DEFAULT_AUTO_SWITCH_DELAY
   order = ORDERS.find(o => o === settings.order) ?? 'tabs'
   keyboard = KEYBOARDS.find(k => k === settings.keyboard) ?? 'ctrl-arrow'
-  bandAlways = settings.band !== 'switches'
-  bandInHint = settings.band === 'hint'
+  const band = BANDS.find(b => b === settings.band) ?? 'hint'
+  bandAlways = band !== 'switches'
+  bandInHint = band === 'hint'
   let lastAttention: Attention | undefined
 
   on('session.state', ($, e, next) => {
@@ -1031,7 +1032,7 @@ export const register: Register = (on, options) => {
     if (e.props.hasSurvey || (bandInHint && e.surface === 'terminal')) return next(e)
     const announced = await read($, ANNOUNCED)
     const trail = await read($, TRAIL)
-    if (announced === null && trail === null) return next(e)
+    if (announced === null && (trail === null || trail.names.length <= 1)) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
     // One row after a blank one: the mark and the row on the left, the longest of the
     // notes that fits on the right.
@@ -1062,7 +1063,7 @@ export const register: Register = (on, options) => {
     const previous = backIndex === undefined ? undefined : t.names[backIndex]
     const following = forthIndex === undefined ? undefined : t.names[forthIndex]
     const alone = t.names.length <= 1
-    const where = alone ? 'nothing waits for you ' : `${position(t).map(d => d.text).join('')} `
+    const where = alone ? '' : `${position(t).map(d => d.text).join('')} `
     const back = `${backKeys()} ◀ ${previous ?? 'Back'}`
     const here = t.names[t.index] ? ` ${t.names[t.index]} ` : ' '
     const forth = `${following ?? 'Next'} ▶ ${nextKeys()}`

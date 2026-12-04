@@ -1,7 +1,7 @@
 {
   "name": "ghostty",
   "version": "0.7.0",
-  "description": "Your Claude Code sessions, at home in Ghostty: bring them back after a crash, the next morning or on Monday, in their tabs and windows; one session per repository; tabs, panes and dev servers from one prompt. Unofficial: not affiliated with the Ghostty project.",
+  "description": "Your Claude Code sessions, at home in Ghostty: all of them listed under your prompt, the one that needs you one key away; one session per repository; tabs, panes and dev servers from one prompt; back after a crash, the next morning or on Monday. Unofficial: not affiliated with the Ghostty project.",
   "author": {
     "name": "Toilal",
     "url": "https://github.com/Toilal"
@@ -13,6 +13,8 @@
     "ghostty",
     "terminal",
     "session",
+    "agents",
+    "navigation",
     "restore",
     "tabs"
   ],
@@ -21,13 +23,13 @@
     "same_account": {
       "type": "boolean",
       "title": "Open new sessions on this session's account",
-      "description": "Claude sessions that cc-ghostty opens (tabs, windows, panes, hand-over) start on the account of the session opening them. Off: claude picks the account as in a new terminal (claude-switch: from the directory). Restoring always reopens a session on its own account.",
+      "description": "On: the Claude sessions cc-ghostty opens (tabs, windows, panes, hand-overs) start on the account of the session opening them. Off: on the account a new terminal would start claude on in their directory (with claude-switch, the directory's). Restored sessions always reopen on their own account.",
       "default": false
     },
     "notify": {
       "type": "string",
       "title": "Ring a session's tab when it waits for you",
-      "description": "Ghostty marks the tab with a 🔔 until you visit it: when the session asks a question or a permission and when its turn is over (all), only for questions and permissions (questions), or never (off).",
+      "description": "Rings the bell of a session's terminal when it starts waiting for you, which has Ghostty put a 🔔 in its tab's title and flag its window until you visit it: on a question, a permission or a finished turn (all), on a question or a permission only (questions), or never (off).",
       "options": [
         "all",
         "questions",
@@ -37,19 +39,19 @@
     },
     "band": {
       "type": "string",
-      "title": "When to show the band of the sessions waiting for you",
-      "description": "A band above the prompt lists the sessions waiting for you, a question or a finished turn, and the ones you went through, to walk them (Back, Next; 4 and 6 or Ctrl+← → in the empty prompt box, round the list; 7 or Alt+← the first, 9 or Alt+→ the last, 0 or Ctrl+↑ the oldest question): in every session all the time (always), as text at the right end of the line under the prompt, with no line of its own nor buttons to click, only the keys (hint), or for 30 seconds after an automatic switch, until you type (switches).",
+      "title": "Where the band of your sessions shows",
+      "description": "Once another Claude session is open in Ghostty, a band lists them all: a dot per session in its state's color (orange a question, green a finished turn, red at work), the sessions before and after this one, the questions waiting, how many sessions are at work, and the countdown of an automatic switch; the keyboard option's keys walk it. hint: at the right end of the line under the prompt, keys only. above: on a line of its own above the prompt, with buttons to click. switches: above the prompt, only around automatic switches (auto_switch on): during a countdown, and for 30 seconds in the session a switch brought you to, until you type.",
       "options": [
-        "always",
         "hint",
+        "above",
         "switches"
       ],
-      "default": "always"
+      "default": "hint"
     },
     "keyboard": {
       "type": "string",
       "title": "The keys that walk the band",
-      "description": "Which keys, typed in the empty prompt box, walk the band, and which ones it shows: the arrows with Ctrl (ctrl-arrow; Alt ← → too for the first and the last), Shift (shift-arrow) or Alt (alt-arrow), ← → before and after, ↑ the oldest question, ↓ the next session at work, Home and End the first and the last, the digits typing as ever; or the numeric keypad's, alone (pad) or with Ctrl (ctrl-pad), Shift (shift-pad) or Alt (alt-pad): 4 and 6 before and after, 7 and 9 the first and the last, 0 the oldest question, 1 the next session at work, 5 the switches again, the arrows left alone.",
+      "description": "Keys typed in the empty prompt box while the band shows, which it names. ctrl-arrow, shift-arrow, alt-arrow: the arrows with Ctrl, Shift or Alt: ← and → the session before and after, round the list; ↑ the oldest question; ↓ the next session at work; Home and End the first and the last (with ctrl-arrow, Alt+← and Alt+→ too). pad, ctrl-pad, shift-pad, alt-pad: the keypad's digits, alone or with Ctrl, Shift or Alt: 4 and 6 before and after, 7 and 9 the first and the last, 0 the oldest question, 1 the next session at work, 5 the automatic switches again after walking by hand.",
       "options": [
         "ctrl-arrow",
         "shift-arrow",
@@ -64,7 +66,7 @@
     "order": {
       "type": "string",
       "title": "The order of the sessions in the band",
-      "description": "How the band lists the sessions open in Ghostty, which 4 and 6 walk: as Ghostty's tabs, window by window, the panes of a tab together (tabs); questions first, then finished turns, each the longest waiting first, then the sessions at work (waiting); by when they started, the oldest first (oldest) or the newest first (newest).",
+      "description": "How the band lists the sessions, hence which ones come before and after: as Ghostty's tabs, window by window, a tab's panes together (tabs); questions first, then finished turns, each the longest waiting first, then the sessions at work (waiting); by start, the oldest first (oldest) or the newest first (newest).",
       "options": [
         "tabs",
         "waiting",
@@ -75,8 +77,8 @@
     },
     "auto_switch": {
       "type": "string",
-      "title": "Switch to the sessions waiting for you, once you are idle",
-      "description": "When you have touched nothing for a few seconds in a Claude session that is not asking you a question or a permission, cc-ghostty brings the next session waiting for you to the front, after a countdown on the band you can call off: questions and permissions first, then finished turns (all), only questions and permissions (questions), or never (off). Once none is left, it brings you back where you were.",
+      "title": "Take you to the sessions waiting for you, once you are idle",
+      "description": "Once you have touched neither keyboard nor mouse for auto_switch_delay seconds, on a Claude session in Ghostty that is not asking you a question or a permission, the band counts down 5 seconds, then cc-ghostty brings the next session waiting for you to the front; any input, or a draft in the prompt box, calls the switch off. Which sessions: questions and permissions first, then finished turns (all), questions and permissions only (questions), none (off). One switch per idle spell; a switch you do nothing after for 30 seconds is undone, and once none is left you are brought back where you were.",
       "options": [
         "off",
         "questions",
@@ -86,14 +88,14 @@
     },
     "auto_switch_delay": {
       "type": "number",
-      "title": "Seconds idle before switching to a session waiting for you",
-      "description": "How long you must have touched neither keyboard nor mouse before auto_switch announces a switch (the countdown adds 5 seconds).",
+      "title": "Seconds idle before an automatic switch is announced",
+      "description": "How long you must have touched neither keyboard nor mouse before auto_switch starts its 5-second countdown (1 at least).",
       "default": 3
     },
     "run_commands": {
       "type": "string",
-      "title": "Where commands to watch or answer run",
-      "description": "Commands that keep running, that you will watch, or that need you (a dev server, logs, a login): ask each time, run them here as without the plugin, in a pane of this session (pane-right, pane-down, pane-left, pane-up) or in a new tab.",
+      "title": "Where commands you watch or answer run",
+      "description": "Commands Claude starts that keep running, that you would watch or that need you (a dev server, logs, a login): ask where each time (ask); let Claude run them in this session, as without the plugin (here); or, without asking, in a pane beside this session (pane-right, pane-down, pane-left, pane-up) or a new tab (tab), where you watch and answer them while Claude goes on without their output. Outside Ghostty they always run here.",
       "options": [
         "ask",
         "here",

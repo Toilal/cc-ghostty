@@ -22,7 +22,7 @@ async function dots(ui: { findAll: (q: { type: 'Text'; text: RegExp }) => Promis
 
 const ANNOUNCED = { toName: 'web', kind: 'waiting', seconds: 4, frame: 0 }
 
-test('the countdown runs right of the button it switches to, on every surface', async ($, on) => {
+test('the countdown runs right of the button it switches to, on every surface', { options: { band: 'above' } }, async ($, on) => {
   const trail = { names: ['', 'web'], index: 0, movedAt: 0 }
   on('state.get', (_, e) => ({
     value: e.key === 'announced' ? { value: ANNOUNCED } : e.key === 'trail' ? { value: trail } : {},
@@ -42,7 +42,7 @@ test('the countdown runs right of the button it switches to, on every surface', 
   }
 })
 
-test('a return counts down right of Back', async ($, on) => {
+test('a return counts down right of Back', { options: { band: 'above' } }, async ($, on) => {
   const trail = { names: ['api', 'web'], index: 1, movedAt: 1 }
   const announced = { toName: 'api', kind: 'return', seconds: 2, frame: 3 }
   on('state.get', (_, e) => ({
@@ -56,7 +56,7 @@ test('a return counts down right of Back', async ($, on) => {
   await ui.unmount()
 })
 
-test('the band walks the round back and forth', async ($, on) => {
+test('the band walks the round back and forth', { options: { band: 'above' } }, async ($, on) => {
   const trail = { names: ['api', 'web', 'docs'], index: 1, movedAt: 1 }
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
 
@@ -71,7 +71,7 @@ test('the band walks the round back and forth', async ($, on) => {
   }
 })
 
-test('the band goes round: Back from the first session takes to the last', async ($, on) => {
+test('the band goes round: Back from the first session takes to the last', { options: { band: 'above' } }, async ($, on) => {
   const trail = { names: ['api', 'web', 'docs'], index: 0, movedAt: 1 }
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
 
@@ -81,18 +81,17 @@ test('the band goes round: Back from the first session takes to the last', async
   await ui.unmount()
 })
 
-test('the band greys Back and Next out with no other session', async ($, on) => {
+test('no band while this session is the only one', { options: { band: 'above' } }, async ($, on) => {
   const trail = { names: ['api'], index: 0, movedAt: 1 }
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
 
-  expect(await ui.find({ type: 'Button', key: 'back' })).toBeFalsy()
-  expect(await ui.find({ type: 'Button', key: 'forward' })).toBeFalsy()
+  expect(await ui.find({ type: 'Text', text: /Back|Next|api/ })).toBeFalsy()
   await ui.unmount()
 })
 
-test('no band while nothing is announced', async ($, on) => {
+test('no band while nothing is announced', { options: { band: 'above' } }, async ($, on) => {
   on('state.get', () => ({ value: {} }))
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
@@ -105,7 +104,7 @@ test('no band while nothing is announced', async ($, on) => {
   await ui.unmount()
 })
 
-test('the band yields to a survey, which answers digits too', async ($, on) => {
+test('the band yields to a survey, which answers digits too', { options: { band: 'above' } }, async ($, on) => {
   const trail = { names: ['api', 'web'], index: 0, movedAt: 1 }
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
   on('ui.render', ($, e) => {
@@ -120,7 +119,7 @@ test('the band yields to a survey, which answers digits too', async ($, on) => {
   await ui.unmount()
 })
 
-test('the band keeps its buttons and shortens its note to fit one row', async ($, on) => {
+test('the band keeps its buttons and shortens its note to fit one row', { options: { band: 'above' } }, async ($, on) => {
   const trail = { names: ['api', 'web', 'docs'], index: 1, movedAt: 1 }
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
   const mount = (bodyColumns: number) =>
@@ -140,7 +139,7 @@ test('the band keeps its buttons and shortens its note to fit one row', async ($
   await ui.unmount()
 })
 
-test('a long round counts instead of drawing dots', async ($, on) => {
+test('a long round counts instead of drawing dots', { options: { band: 'above' } }, async ($, on) => {
   const trail = { names: Array.from({ length: 25 }, (_, i) => `s${i}`), index: 2, movedAt: 1 }
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
 
@@ -150,7 +149,7 @@ test('a long round counts instead of drawing dots', async ($, on) => {
   await ui.unmount()
 })
 
-test('walked by hand, the band offers to switch again while a session waits', async ($, on) => {
+test('walked by hand, the band offers to switch again while a session waits', { options: { band: 'above' } }, async ($, on) => {
   const trail = { names: ['api', 'web'], index: 0, movedAt: 1, byHand: true }
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
 
@@ -185,17 +184,13 @@ test('band hint: the round goes at the right end of the prompt footer, the band 
   await band.unmount()
 })
 
-test('band hint: Back and Next keep their place, greyed out, while nothing waits', { options: { band: 'hint' } }, async ($, on) => {
-  const trail = { names: [''], index: 0, movedAt: 0, byHand: false }
+test('band hint: nothing in the footer while this session is the only one', { options: { band: 'hint' } }, async ($, on) => {
+  const trail = { names: ['api'], index: 0, movedAt: 0, byHand: false }
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
 
   const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
 
-  expect((await footer.find({ type: 'Text', text: /nothing waits/ }))?.props.dimColor).toBe(true)
-  expect((await footer.find({ type: 'Text', text: /◀/ }))?.text).toBe('(Ctrl ←) ◀ Back')
-  expect((await footer.find({ type: 'Text', text: /◀/ }))?.props.color).toBe('subtle')
-  expect((await footer.find({ type: 'Text', text: /▶/ }))?.text).toBe('Next ▶ (Ctrl →)')
-  expect((await footer.find({ type: 'Text', text: /▶/ }))?.props.color).toBe('subtle')
+  expect(await footer.find({ type: 'Text', text: /◀|▶/ })).toBeFalsy()
   await footer.unmount()
 })
 
@@ -224,7 +219,7 @@ test('a question elsewhere shows 0 to reach it in the footer', { options: { band
   await footer.unmount()
 })
 
-test('a question elsewhere gets a 0 button on the band', async ($, on) => {
+test('a question elsewhere gets a 0 button on the band', { options: { band: 'above' } }, async ($, on) => {
   const trail = { names: ['api', 'web'], states: ['waiting', 'done'], index: 1, movedAt: 1, byHand: false }
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
 
@@ -261,7 +256,7 @@ test('no 0 while the question is the session shown', { options: { band: 'hint' }
   await footer.unmount()
 })
 
-test('without a band, 4 and 6 type as ever', async ($, on) => {
+test('without a band, 4 and 6 type as ever', { options: { band: 'above' } }, async ($, on) => {
   on('prompt.edit', (_, e) => ({
     text: e.text.slice(0, e.start) + e.inputText + e.text.slice(e.end),
     cursor: e.start + e.inputText.length,
@@ -328,7 +323,7 @@ test('the sessions at work are counted, with the key that cycles through them', 
   await footer.unmount()
 })
 
-test('with the keypad, 1 cycles through the sessions at work', { options: { keyboard: 'pad' } }, async ($, on) => {
+test('with the keypad, 1 cycles through the sessions at work', { options: { band: 'above', keyboard: 'pad' } }, async ($, on) => {
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: BUSY } : {} }))
 
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
@@ -355,4 +350,16 @@ test('no count of the sessions working below two', { options: { band: 'hint' } }
   const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
   expect(await footer.find({ type: 'Text', text: /working$/ })).toBeFalsy()
   await footer.unmount()
+})
+
+test('by default, the round goes in the prompt footer, with no band of its own', async ($, on) => {
+  const trail = { names: ['api', 'web', 'docs'], index: 1, movedAt: 1, byHand: false }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+
+  const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
+  expect((await footer.find({ type: 'Text', text: /◀/ }))?.text).toBe('(Ctrl ←) ◀ api')
+  await footer.unmount()
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await band.find({ type: 'Button', key: 'forward' })).toBeFalsy()
+  await band.unmount()
 })
