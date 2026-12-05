@@ -50,8 +50,10 @@ name, and layout snapshots place them by their `▶ <name>` title.
 
 ### Windows and tab order
 
-The hooks snapshot the layout in the background, at most every 20 seconds: when a
-session starts and when Claude finishes a turn. A snapshot lists, per Ghostty window,
+The watcher snapshots the layout each time it reads Ghostty's tabs: when the sessions
+or the focused terminal change, else once a minute. When it does not run, the hooks
+do, in the background, at most every 20 seconds: when a session starts and when
+Claude finishes a turn. A snapshot lists, per Ghostty window,
 the sessions of its tabs in order (panes of one tab in a row), read from Ghostty
 (AppleScript on macOS, the accessibility tree on Linux). Tabs are matched to sessions
 by title: Claude Code shows the session's name, else its conversation title. The last
@@ -142,8 +144,10 @@ Every second it reads:
 - which terminal has the keyboard: the focused Ghostty window's title (Ghostty titles
   a window after its focused tab's focused pane), matched to a session's name (a
   session without one is never switched from). On Linux the accessibility tree tells which window is
-  active, through one system Python process kept running (`atspi.py --serve`, a few
-  milliseconds per look); on macOS AppleScript's `front window`, when Ghostty is
+  active, read over the accessibility bus with cc-ghostty's own D-Bus client
+  (`ghostty/a11y.py`, under a millisecond per look), asking only Ghostty: libatspi
+  would open a direct connection to every application, which at-spi2-core before
+  2.62 never releases, and gnome-shell would spend its frames on the dead ones; on macOS AppleScript's `front window`, when Ghostty is
   frontmost. No title, another application, or a title no Claude session has (a
   shell, a dev server): no switch.
 
@@ -370,8 +374,8 @@ Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):
   gives a tab's surface, so a plain shell tab, or a title several tabs share, stays
   behind.
 - Which window object (`/com/mitchellh/ghostty/window/N`) holds the active pane comes
-  from the accessibility tree (AT-SPI, through the system Python's PyGObject), whose
-  windows come in the same order. With a single window, it is not needed.
+  from the accessibility tree (AT-SPI, over the accessibility bus), whose windows
+  come in the same order. With a single window, it is not needed.
 - The included file also turns off Ghostty's "configuration reloaded" toast
   (`app-notifications = no-config-reload`).
 

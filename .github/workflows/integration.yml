@@ -33,13 +33,13 @@ jobs:
           echo "Ghostty $version"
 
       - name: Install a headless desktop and Ghostty's build dependencies
-        # Xvfb and Mesa's software OpenGL to draw Ghostty; AT-SPI and PyGObject to
-        # read its tabs; GTK 4 and libadwaita to build and run it.
+        # Xvfb and Mesa's software OpenGL to draw Ghostty; the AT-SPI bus to read its
+        # tabs; GTK 4 and libadwaita to build and run it.
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             xvfb dbus dbus-x11 at-spi2-core libgl1-mesa-dri \
-            python3-gi gir1.2-atspi-2.0 fonts-dejavu-core \
+            fonts-dejavu-core \
             libgtk-4-dev libadwaita-1-dev libgtk4-layer-shell-dev gettext libxml2-utils
 
       - name: Cache Ghostty

@@ -30,7 +30,7 @@ push, pull request and nightly):
   Automation prompt there.
 
 Screenshots and Ghostty's log are uploaded as artifacts of each run. Locally (Linux),
-with Ghostty, Xvfb and `python3-gi` installed:
+with Ghostty, Xvfb and `at-spi2-core` installed:
 
 ```sh
 CC_GHOSTTY_INTEGRATION=1 dbus-run-session -- uv run pytest tests/integration

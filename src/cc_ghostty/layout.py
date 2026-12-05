@@ -3,8 +3,9 @@ interrupted sessions in their windows, in their order.
 
 A snapshot lists, per window, the session ids of its tabs in order (panes of one tab
 in a row). Tabs are matched to sessions by title: Claude Code shows the session's
-name, else its conversation title, behind a status glyph. Snapshots are taken in the
-background by the hooks; a crash leaves the last ones on disk.
+name, else its conversation title, behind a status glyph. The watcher takes them as
+it reads Ghostty's tabs, when they may have changed; without it, the hooks do, in the
+background. A crash leaves the last ones on disk.
 """
 
 from __future__ import annotations
@@ -114,7 +115,13 @@ def match(
 
 def take(backend: Backend) -> Snapshot | None:
     """Snapshot the current layout; saved when it differs from the last one."""
-    windows = match(backend.layout(), sessions.live(), runs.live("command"))
+    return record(backend.layout(), sessions.live())
+
+
+def record(titles: list[list[str]], live: list[sessions.Session]) -> Snapshot | None:
+    """Snapshot the layout read as `titles` (`Backend.layout`); saved when it
+    differs from the last one."""
+    windows = match(titles, live, runs.live("command"))
     if not windows:
         return None
     snapshot = Snapshot(time.time(), windows)

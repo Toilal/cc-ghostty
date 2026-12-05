@@ -59,20 +59,21 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     that, with `auto_switch` on, brings them to the front in turn once the user is
     idle, announcing each switch.
   - `idle.py` — seconds since the last keyboard or mouse input (Mutter, IOKit).
-  - `dbus.py` — D-Bus session bus calls over one kept connection, standard library
-    only (a `u` or `t` reply): what the watcher asks every second, without a `gdbus`
-    each time.
+  - `dbus.py` — D-Bus calls over one kept connection per bus, standard library only
+    (string arguments, any reply): the idle time and the accessibility tree the
+    watcher asks every second, without a `gdbus` or PyGObject.
   - `runs.py` — records of every tab cc-ghostty opens (Claude or `--run` command),
     run through `commands/exec_run.py`, the launcher that follows the tab's process
     and Claude session and records how it ended.
   - `selfcmd.py` — argv to run cc-ghostty itself in another process.
-  - `layout.py` — snapshots of windows and tab order (taken in the background by the
-    `SessionStart` and `Stop` hooks), and the grouping `restore` follows.
+  - `layout.py` — snapshots of windows and tab order (taken by the watcher as it reads
+    the tabs, else in the background by the `SessionStart` and `Stop` hooks), and the
+    grouping `restore` follows.
   - `ghostty/` — one backend per platform behind `ghostty.backend()`: `linux.py`
     (`+new-tab`, D-Bus, the new-window bootstrap script, splits through an included
     config), `macos.py` (AppleScript via `osascript`, values passed as `on run argv`
-    arguments), `atspi.py` (windows and tabs from the accessibility tree; a script run
-    by the system Python, which has PyGObject).
+    arguments), `a11y.py` (windows and tabs from the accessibility tree, over the
+    accessibility bus through `dbus.py`, asking only Ghostty).
   - `sessions.py` — running sessions across config dirs (name, account, repo, tab),
     lookup by name or id.
   - `delegate.py` — sessions of a repository (`route`), unique session names, the
@@ -184,8 +185,15 @@ Ghostty:
 - A second Ghostty instance via `--class=…`, launched from a Claude Bash tool, gets no
   D-Bus name: dead end for targeting a window.
 - A window's title is its focused tab's focused pane's: AT-SPI's active frame names
-  the terminal that has the keyboard. Walking every tab costs 100-200 ms; the frames
-  alone, from a Python kept running, under 10 ms.
+  the terminal that has the keyboard. Over the accessibility bus, the frames' names
+  and states take under a millisecond, every tab (`org.a11y.atspi.Cache.GetItems`,
+  the whole tree in one call) about 10 ms.
+- Never use libatspi (PyGObject's `Atspi`): it opens a direct connection to every
+  application it meets, which at-spi2-core before 2.62 (Ubuntu 26.04 ships 2.60)
+  never releases. Each client process leaves 3 pidfds and a main-loop source in
+  gnome-shell and every GTK3 app, and gnome-shell, iterating every frame, ends up
+  at 100 % of a core. Ask the bus for apps' pids (`GetConnectionUnixProcessID`) and
+  call Ghostty alone; GTK4 refuses direct connections.
 - GNOME's idle time: `org.gnome.Mutter.IdleMonitor` `GetIdletime` on
   `/org/gnome/Mutter/IdleMonitor/Core` (ms, keyboard and mouse, Wayland too). A tty's
   atime is no substitute: the kernel updates it at most every few seconds.

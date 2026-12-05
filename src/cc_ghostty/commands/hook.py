@@ -27,6 +27,15 @@ def _due(name: str, interval: float) -> bool:
     return True
 
 
+def _snapshot_soon(interval: float = layout.MIN_INTERVAL_SECONDS) -> None:
+    """A snapshot in the background, unless the watcher runs: it takes them itself,
+    from the tabs it reads anyway, without starting a process."""
+    from cc_ghostty import waiting
+
+    if not waiting.is_watching():
+        layout.snapshot_soon(interval)
+
+
 def run(args: argparse.Namespace) -> int:
     # A hook must never break the Claude session: swallow every error.
     try:
@@ -39,7 +48,7 @@ def run(args: argparse.Namespace) -> int:
             attention.prune(RECORD_RETENTION_SECONDS)
             if registry.is_interactive_session():
                 runs.settle_closed_tabs()
-                layout.snapshot_soon(START_SNAPSHOT_INTERVAL)
+                _snapshot_soon(START_SNAPSHOT_INTERVAL)
         elif args.event == "session-end":
             ended = registry.record_end(hook_input)
             if session_id:
@@ -50,7 +59,7 @@ def run(args: argparse.Namespace) -> int:
             registry.record_turn(hook_input)
             if _due("settle.stamp", TURN_SETTLE_INTERVAL):
                 runs.settle_closed_tabs()
-            layout.snapshot_soon()
+            _snapshot_soon()
     except Exception as error:
         print(f"cc-ghostty: {error}", file=sys.stderr)
     return 0

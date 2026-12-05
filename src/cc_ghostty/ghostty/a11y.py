@@ -1,0 +1,109 @@
+"""Ghostty's windows as the accessibility tree (AT-SPI) shows them, on Linux, read
+over the accessibility bus with cc-ghostty's own D-Bus client.
+
+Ghostty has no D-Bus call listing its windows or tabs; the accessibility tree does,
+in order (the order of its `/com/mitchellh/ghostty/window/N` objects). Only the
+accessibility bus, its registry and Ghostty are asked: libatspi opens a direct
+connection to every application it meets, which at-spi2-core before 2.62 never
+releases, and gnome-shell then spends its frames on the dead ones.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from cc_ghostty import dbus
+
+ACCESSIBLE = "org.a11y.atspi.Accessible"
+ROOT = "/org/a11y/atspi/accessible/root"
+REGISTRY = "org.a11y.atspi.Registry"
+CACHE, CACHE_PATH = "org.a11y.atspi.Cache", "/org/a11y/atspi/cache"
+PROPERTIES = "org.freedesktop.DBus.Properties"
+BUS = "org.freedesktop.DBus"
+ROLE_PAGE_TAB = 37
+STATE_ACTIVE = 1
+MAX_DEPTH = 30
+
+_address: str | None = None
+_app: tuple[int, str] | None = None
+
+
+def _bus_address() -> str:
+    global _address
+    if _address is None:
+        (_address,) = dbus.call(
+            dbus.session_address(), "org.a11y.Bus", "/org/a11y/bus",
+            "org.a11y.Bus", "GetAddress",
+        )  # fmt: skip
+    return _address
+
+
+def _app_name(address: str, pid: int) -> str | None:
+    """Ghostty's name on the accessibility bus, asked of the bus, not of each
+    application the registry lists."""
+    global _app
+    if _app is not None and _app[0] == pid:
+        return _app[1]
+    (apps,) = dbus.call(address, REGISTRY, ROOT, ACCESSIBLE, "GetChildren")
+    for name, _ in apps:
+        try:
+            owner = dbus.call(address, BUS, "/" + BUS.replace(".", "/"), BUS,
+                              "GetConnectionUnixProcessID", name)  # fmt: skip
+        except dbus.Refused:
+            continue
+        if owner == [pid]:
+            _app = (pid, str(name))
+            return _app[1]
+    return None
+
+
+def _tabs(address: str, app: str) -> dict[str, list[str]]:
+    """Each window's tab titles, by its path, from the whole tree in one call."""
+    (items,) = dbus.call(address, app, CACHE_PATH, CACHE, "GetItems")
+    roles: dict[str, tuple[int, str]] = {}
+    children: dict[str, list[tuple[int, str]]] = {}
+    for item in items:
+        if len(item) != 10:
+            return {}
+        (_, path), _, (_, parent), index, _, _, label, role, _, _ = item
+        roles[path] = (role, label)
+        children.setdefault(parent, []).append((index, path))
+
+    def walk(path: str, found: list[str], depth: int = 0) -> list[str]:
+        role, label = roles.get(path, (-1, ""))
+        if role == ROLE_PAGE_TAB:
+            found.append(label)
+        elif depth < MAX_DEPTH:
+            for _, child in sorted(children.get(path, [])):
+                walk(child, found, depth + 1)
+        return found
+
+    return {path: walk(path, []) for _, path in children.get(ROOT, [])}
+
+
+def _windows(pid: int, with_tabs: bool) -> list[dict[str, Any]]:
+    address = _bus_address()
+    app = _app_name(address, pid)
+    if app is None:
+        return []
+    (frames,) = dbus.call(address, app, ROOT, ACCESSIBLE, "GetChildren")
+    tabs = _tabs(address, app) if with_tabs else {}
+    found = []
+    for name, path in frames:
+        (title,) = dbus.call(address, name, path, PROPERTIES, "Get", ACCESSIBLE, "Name")
+        (state,) = dbus.call(address, name, path, ACCESSIBLE, "GetState")
+        active = bool(state) and bool(state[0] >> STATE_ACTIVE & 1)
+        found.append({"title": title, "active": active, "tabs": tabs.get(path, [])})
+    return found
+
+
+def windows(pid: int, with_tabs: bool = True) -> list[dict[str, Any]] | None:
+    """Ghostty's windows, `{"title", "active", "tabs"}` each, in creation order
+    (`tabs` empty unless `with_tabs`); None where the tree cannot be read."""
+    global _address, _app
+    for _ in (1, 2):
+        try:
+            return _windows(pid, with_tabs)
+        except dbus.Error:
+            _address, _app = None, None
+    return None

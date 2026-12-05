@@ -660,12 +660,9 @@ class Watcher:
     def follow_tabs(
         self, now: float, title: str | None, live: list[sessions.Session]
     ) -> None:
-        """Each session's place among Ghostty's tabs, for the `tabs` order: walking
-        every tab costs the accessibility tree a lot, so only when it may have
-        changed."""
-        if order() != TABS:
-            self._walked = None
-            return
+        """Each session's place among Ghostty's tabs, for the `tabs` order, and the
+        layout snapshot `restore` follows: walking every tab costs the
+        accessibility tree a lot, so only when it may have changed."""
         ids = frozenset(s.session_id for s in live)
         focused = layout.title_key(title or "")
         if self._walked is not None:
@@ -676,8 +673,13 @@ class Watcher:
                 and now - at < LAYOUT_REFRESH_SECONDS
             ):
                 return
-        self.places = self.tabs.update(self.backend.layout(), live)
+        titles = self.backend.layout()
         self._walked = (now, ids, focused)
+        self.places = self.tabs.update(titles, live)
+        try:
+            layout.record(titles, live)
+        except OSError as error:
+            log_event(f"no layout snapshot: {error}")
 
     def _set_pending(self, pending: Pending | None, why: str = "") -> None:
         if pending == self.pending:
@@ -1000,11 +1002,6 @@ def watch(backend: Backend) -> None:
             write_roster(None)
             log_event("watcher restarted on new code" if renewed else "watcher stopped")
     if renewed:
-        # The new code knows nothing of this one's helpers: they would end as
-        # zombies of the watcher.
-        release = getattr(backend, "release", None)
-        if release is not None:
-            release()
         command = selfcmd.argv("watch")
         os.execv(command[0], command)
 

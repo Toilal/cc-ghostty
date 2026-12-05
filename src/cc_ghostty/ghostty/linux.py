@@ -18,10 +18,8 @@ for the split's instant it sets `command` to a one-shot script.
 from __future__ import annotations
 
 import fcntl
-import json
 import os
 import re
-import select
 import shlex
 import shutil
 import signal
@@ -32,18 +30,16 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from cc_ghostty import dbus, layout, procs, registry, runs, sessions
-from cc_ghostty.ghostty import Beside, SplitDirection, Target, Unsupported
+from cc_ghostty.ghostty import Beside, SplitDirection, Target, Unsupported, a11y
 from cc_ghostty.sessions import Session
 
 DBUS_NAME = "com.mitchellh.ghostty"
 DBUS_PATH = "/com/mitchellh/ghostty"
 TAB_START_DELAY = 0.7
 PANE_START_TIMEOUT = 10.0
-ATSPI_SCRIPT = Path(__file__).with_name("atspi.py")
 # What the included config holds between splits: splits reload the config, and
 # Ghostty would otherwise toast each reload.
 PANE_CONFIG_IDLE = "app-notifications = no-config-reload\n"
-SYSTEM_PYTHON = "/usr/bin/python3"
 
 
 def pane_config() -> Path:
@@ -151,72 +147,11 @@ def window_paths() -> list[str]:
     return [f"{DBUS_PATH}/window/{n}" for n in numbers]
 
 
-def accessible_windows() -> list[dict[str, object]] | None:
+def accessible_windows(with_tabs: bool = True) -> list[dict[str, object]] | None:
     """Ghostty's windows from the accessibility tree, with their tabs, or None where
-    it cannot be read (no PyGObject for the system Python, no AT-SPI bus)."""
-    return _probe.windows(with_tabs=True)
-
-
-class _WindowsProbe:
-    """The accessibility tree's windows, asked of one long-running system Python."""
-
-    TIMEOUT = 5.0
-    TABS_TIMEOUT = 15.0
-
-    def __init__(self) -> None:
-        self._process: subprocess.Popen[str] | None = None
-        self._pid: int | None = None
-
-    def _start(self, pid: int) -> subprocess.Popen[str] | None:
-        if not Path(SYSTEM_PYTHON).exists():
-            return None
-        try:
-            return subprocess.Popen(
-                [SYSTEM_PYTHON, str(ATSPI_SCRIPT), "--serve", str(pid)],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                text=True,
-            )
-        except OSError:
-            return None
-
-    def stop(self) -> None:
-        if self._process is not None:
-            self._process.kill()
-            self._process.wait()
-        self._process = None
-
-    def windows(self, with_tabs: bool = False) -> list[dict[str, object]] | None:
-        pid = ghostty_pid()
-        if pid is None:
-            self.stop()
-            return None
-        if (
-            self._process is None
-            or self._process.poll() is not None
-            or pid != self._pid
-        ):
-            self.stop()
-            self._process, self._pid = self._start(pid), pid
-        process = self._process
-        if process is None or process.stdin is None or process.stdout is None:
-            return None
-        timeout = self.TABS_TIMEOUT if with_tabs else self.TIMEOUT
-        try:
-            process.stdin.write("tabs\n" if with_tabs else "\n")
-            process.stdin.flush()
-            ready, _, _ = select.select([process.stdout], [], [], timeout)
-            found = json.loads(process.stdout.readline()) if ready else None
-        except (OSError, ValueError):
-            found = None
-        if not isinstance(found, list):
-            self.stop()
-            return None
-        return found
-
-
-_probe = _WindowsProbe()
+    it cannot be read (no accessibility bus)."""
+    pid = ghostty_pid()
+    return None if pid is None else a11y.windows(pid, with_tabs)
 
 
 def active_window_path() -> str:
@@ -226,8 +161,8 @@ def active_window_path() -> str:
     windows = accessible_windows()
     if windows is None or len(windows) != len(paths):
         raise Unsupported(
-            "cannot tell which Ghostty window is active: install PyGObject for the "
-            "system Python (python3-gi, gir1.2-atspi-2.0)"
+            "cannot tell which Ghostty window is active: the accessibility bus "
+            "does not answer"
         )
     for path, window in zip(paths, windows):
         if window.get("active"):
@@ -390,10 +325,6 @@ class LinuxBackend:
         # Ghostty's D-Bus window actions have no `equalize_splits`.
         return False
 
-    def release(self) -> None:
-        """Stop the helper process kept to read the accessibility tree."""
-        _probe.stop()
-
     def layout(self) -> list[list[str]]:
         layout = []
         for window in accessible_windows() or []:
@@ -404,7 +335,7 @@ class LinuxBackend:
         return layout
 
     def focused_title(self) -> str | None:
-        windows = _probe.windows()
+        windows = accessible_windows(with_tabs=False)
         active = [w for w in windows or [] if w.get("active")]
         if len(active) != 1:
             return None

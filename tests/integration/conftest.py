@@ -95,12 +95,13 @@ class Ghostty:
 
     def windows(self) -> list[dict[str, Any]]:
         """Each window's title and tab titles, through AT-SPI (Linux)."""
+        code = (
+            f"import json, sys; sys.path.insert(0, {str(ROOT / 'src')!r}); "
+            "from cc_ghostty.ghostty import a11y; "
+            f"print(json.dumps(a11y.windows({self.pid})))"
+        )
         done = subprocess.run(
-            [
-                "/usr/bin/python3",
-                str(ROOT / "src/cc_ghostty/ghostty/atspi.py"),
-                str(self.pid),
-            ],
+            [sys.executable, "-c", code],
             env=self.env,
             capture_output=True,
             text=True,

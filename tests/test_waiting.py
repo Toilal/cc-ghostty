@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import attention, idle, procs, sessions, waiting
+from cc_ghostty import attention, idle, layout, procs, sessions, waiting
 from cc_ghostty.cli import main
 from cc_ghostty.commands.waiting import duration_seconds
 from cc_ghostty.ghostty import linux
@@ -447,7 +447,7 @@ def test_linux_focused_title_is_the_active_window(
         {"title": "✳ web", "active": False, "tabs": []},
         {"title": "◑ api", "active": True, "tabs": []},
     ]
-    monkeypatch.setattr(linux._probe, "windows", lambda: windows)
+    monkeypatch.setattr(linux, "accessible_windows", lambda with_tabs=True: windows)
 
     assert linux.LinuxBackend().focused_title() == "◑ api"
 
@@ -1013,16 +1013,17 @@ def test_the_tabs_are_walked_again_only_when_they_may_have_changed(
     assert len(walks) == 4
 
 
-def test_new_code_stops_the_helpers_before_restarting(
-    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+def test_the_watcher_snapshots_the_tabs_it_walks_whatever_the_order(
+    desktop: Desktop, live: list[sessions.Session]
 ) -> None:
-    stamps = iter([1.0, 1.0, 2.0])
-    monkeypatch.setattr(waiting, "_code_stamp", lambda: next(stamps))
-    monkeypatch.setattr(waiting.Watcher, "tick", lambda self, now: True)
-    monkeypatch.setattr(waiting.os, "execv", lambda path, argv: None)
-    released: list[bool] = []
-    desktop.release = lambda: released.append(True)  # type: ignore[attr-defined]
+    waiting.set_order("waiting")
+    desktop.tabs = [["api", "web"], ["docs"]]
+    by_name = {s.name: s.session_id for s in live}
 
-    waiting.watch(desktop)  # type: ignore[arg-type]
+    _watcher(desktop).tick(T0)
 
-    assert released == [True]
+    saved = layout.snapshots()
+    assert saved[0].windows == [
+        [by_name["api"], by_name["web"]],
+        [by_name["docs"]],
+    ]

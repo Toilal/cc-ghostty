@@ -178,8 +178,7 @@ hands work over), Python 3.9+ as `python3` (standard library only; on macOS, the
 comes with the Xcode Command Line Tools is enough), and
 
 - **Linux:** Ghostty 1.4+ (GTK) and `gdbus`; for restoring tabs in their windows and
-  order, the accessibility bus and PyGObject (`python3-gi`, `gir1.2-atspi-2.0`, already
-  there on GNOME desktops);
+  order, the accessibility bus (`at-spi2-core`, there on every desktop);
 - **macOS:** Ghostty 1.3+, driven through its AppleScript support: macOS asks once to
   let your terminal control Ghostty.
 
@@ -224,8 +223,7 @@ nothing anywhere.
 - **What it stores:** session, tab, layout and session state records under
   `~/.local/state/cc-ghostty/`. Records older than 14 days are deleted, and only the
   last 50 layout snapshots are kept.
-- **What it runs:** `ghostty`, `gdbus` and the system `python3` (accessibility tree)
-  on Linux, `osascript` and `ioreg` (idle time) on macOS, and `claude` to start or resume sessions in the tabs
+- **What it runs:** `ghostty` and `gdbus` on Linux, `osascript` and `ioreg` (idle time) on macOS, and `claude` to start or resume sessions in the tabs
   it opens.
 - **What it changes:** nothing in Claude Code's settings or permissions.
   `cc-ghostty setup` (offered by `/ghostty:doctor`, on Linux) adds one `config-file`

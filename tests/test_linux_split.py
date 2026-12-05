@@ -97,7 +97,7 @@ def test_active_window_needs_accessibility_with_several_windows(
     monkeypatch.setattr(linux, "window_paths", lambda: ["/w/1", "/w/4"])
     monkeypatch.setattr(linux, "accessible_windows", lambda: None)
 
-    with pytest.raises(Unsupported, match="python3-gi"):
+    with pytest.raises(Unsupported, match="accessibility bus"):
         linux.active_window_path()
 
 

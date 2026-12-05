@@ -127,6 +127,28 @@ def test_an_error_reply_is_an_error(bus) -> None:  # type: ignore[no-untyped-def
         )
 
 
+def test_a_reply_of_structs_and_variants_is_decoded(bus) -> None:  # type: ignore[no-untyped-def]
+    body = bytearray()
+    entries = bytearray()
+    for name, path in ((":1.9", "/a"), (":1.10", "/b/c")):
+        dbus._pad(entries, 8)
+        dbus._string(entries, name)
+        dbus._string(entries, path)
+    body.extend(struct.pack("<I", len(entries)))
+    dbus._pad(body, 8)
+    body.extend(entries)
+    body.extend(b"\x01s\0")
+    dbus._string(body, "✳ api")
+    fake = bus({"Mixed": (2, "a(so)v", bytes(body))})
+
+    reply = dbus.call(dbus.session_address(), "a.b", "/a", "a.b", "Mixed", "x", "y")
+
+    assert reply == [[(":1.9", "/a"), (":1.10", "/b/c")], "✳ api"]
+    assert fake.calls[1][2] == (
+        struct.pack("<I", 1) + b"x\0\0\0" + struct.pack("<I", 1) + b"y\0"
+    )
+
+
 def test_no_session_bus_is_an_error() -> None:
     with pytest.raises(dbus.Error):
         dbus.call_uint("a.b", "/a", "a.b", "C")
