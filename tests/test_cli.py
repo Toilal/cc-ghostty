@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import registry, runs
+from cc_ghostty import layout, registry, runs
 from cc_ghostty.cli import main
 from tests.conftest import write_transcript
 
@@ -36,8 +36,14 @@ def test_hooks_then_restore_dry_run(
     repo.mkdir()
     write_transcript(isolated_home / ".claude", "s1", str(repo), title="api")
     monkeypatch.setenv("CLAUDE_PID", str(DEAD_PID))
+    snapshots: list[float] = []
+    monkeypatch.setattr(
+        layout, "snapshot_soon", lambda interval: snapshots.append(interval)
+    )
     _run_hook(monkeypatch, "session-start", {"session_id": "s1", "cwd": str(repo)})
     _run_hook(monkeypatch, "session-end", {"session_id": "s1", "reason": "other"})
+
+    assert len(snapshots) == 1
 
     assert main(["list"]) == 0
     assert "s1" in capsys.readouterr().out

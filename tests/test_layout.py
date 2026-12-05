@@ -11,6 +11,7 @@ import pytest
 from cc_ghostty import layout, registry, restore, runs, waiting
 from cc_ghostty.cli import main
 from cc_ghostty.sessions import Session
+from tests.conftest import real_snapshot_soon
 
 
 def _session(session_id: str, name: str | None) -> Session:
@@ -235,6 +236,7 @@ def test_snapshot_soon_is_rate_limited(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
     spawned: list[list[str]] = []
+    monkeypatch.setattr(layout, "snapshot_soon", real_snapshot_soon)
     monkeypatch.setattr(
         layout.subprocess, "Popen", lambda argv, **kw: spawned.append(argv)
     )

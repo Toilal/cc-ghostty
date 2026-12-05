@@ -80,8 +80,11 @@ jobs:
       - name: Install Dependencies
         run: uv sync --locked --no-dev --group test
 
+      # One cell enforces the floor: macOS and Linux cover different branches.
       - name: Test
-        run: uv run --no-sync pytest --cov=cc_ghostty --cov-report=term-missing
+        run: >-
+          uv run --no-sync pytest --cov=cc_ghostty --cov-report=term-missing
+          ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' && '--cov-fail-under=85' || '' }}
 
   commitizen:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
@@ -142,6 +145,16 @@ jobs:
 
       - name: Build
         run: uv build
+
+      # bin/cc-ghostty reads the stamped checkout: the wheel must carry its version,
+      # and install on the oldest Python it claims.
+      - name: Smoke-test the wheel
+        run: |
+          uv venv --python 3.9 "$RUNNER_TEMP/smoke"
+          uv pip install --python "$RUNNER_TEMP/smoke" dist/*.whl
+          expected="$(python3 bin/cc-ghostty --version)"
+          test "$("$RUNNER_TEMP/smoke/bin/cc-ghostty" --version)" = "$expected"
+          test "$("$RUNNER_TEMP/smoke/bin/python" -m cc_ghostty --version)" = "$expected"
 
       - uses: actions/upload-artifact@v7
         with:
