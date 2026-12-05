@@ -207,18 +207,40 @@ type Attention = 'working' | 'waiting' | 'done'
 const covers = (setting: Setting, state: Attention) =>
   state === 'waiting' ? setting !== 'off' : state === 'done' && setting === 'all'
 
+/** The state to record next, once the `signal` process running ends. */
+let unsignalled: Attention | undefined
+let signalling = false
+
 /** Records whether the session works or waits for its user (`cc-ghostty ps`,
  * `next`, the band's queue), ringing its tab when it starts waiting as `notify`
- * says. Never awaited: the conversation goes on whatever becomes of it. */
+ * says. Never awaited: the conversation goes on whatever becomes of it. One
+ * `signal` process at a time, each writing the session's record: run together, the
+ * last to write would win, not the latest state. A state replaced before its turn
+ * is never sent. */
 function signal($: EngineInterface, state: Attention): void {
-  void $.session
-    .id()
-    .then(id => {
-      const bell = covers(notify, state) ? ['--bell'] : []
-      const focus = ['--auto-switch', autoSwitch, '--delay', String(autoSwitchDelay), '--order', order]
-      return cli($, ['signal', state, '--session', id, ...bell, ...focus])
-    })
-    .catch(() => undefined)
+  unsignalled = state
+  if (signalling) return
+  signalling = true
+  void drainSignals($)
+}
+
+async function drainSignals($: EngineInterface): Promise<void> {
+  try {
+    while (unsignalled !== undefined) {
+      const state = unsignalled
+      unsignalled = undefined
+      await sendSignal($, state).catch(() => undefined)
+    }
+  } finally {
+    signalling = false
+  }
+}
+
+async function sendSignal($: EngineInterface, state: Attention): Promise<void> {
+  const id = await $.session.id()
+  const bell = covers(notify, state) ? ['--bell'] : []
+  const focus = ['--auto-switch', autoSwitch, '--delay', String(autoSwitchDelay), '--order', order]
+  await cli($, ['signal', state, '--session', id, ...bell, ...focus])
 }
 
 /** What Claude Code's state means for the user: `idle` is a finished turn only
