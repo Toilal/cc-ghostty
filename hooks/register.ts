@@ -941,6 +941,17 @@ const PANE_SIDES = { right: 'on the right', down: 'below', left: 'on the left', 
 
 let runTarget: RunTarget = 'ask'
 
+/** Whether the cross-repository question is asked (the `hand_over` option): always,
+ * in Ghostty only, or never. */
+const HAND_OVER_MODES = ['ask', 'ghostty', 'here'] as const
+let handOverMode: (typeof HAND_OVER_MODES)[number] = 'ask'
+/** The `auto_name` option: new sessions named after their repository. */
+let autoName = true
+
+async function asksHandOver($: EngineInterface): Promise<boolean> {
+  return handOverMode === 'ask' || (handOverMode === 'ghostty' && (await insideGhostty($)))
+}
+
 /** Which states ring a session's tab, as the `notify` option says. */
 type Setting = 'all' | 'questions' | 'off'
 
@@ -1008,6 +1019,32 @@ async function runInTerminal(
   return `a Ghostty pane ${PANE_SIDES[side]}`
 }
 
+async function registerHandOverTool($: EngineInterface): Promise<void> {
+  await $.tool.register({
+    name: TOOL_NAME,
+    description: HAND_OVER_DESCRIPTION,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        repo_path: { type: 'string', description: 'Absolute path inside the target repository.' },
+        prompt: {
+          type: 'string',
+          description: 'Self-contained instructions for the session that will do the work.',
+        },
+        where: {
+          type: 'string',
+          enum: [...HAND_OVER_WHERE],
+          description:
+            'Only when the user said where the work should go: a new tab, or the Claude tab already ' +
+            'open on that repository. It skips the question.',
+        },
+      },
+      required: ['repo_path', 'prompt'],
+    },
+    isDeferred: false,
+  })
+}
+
 async function registerRunTool($: EngineInterface): Promise<void> {
   await $.tool.register({
     name: RUN_TOOL_NAME,
@@ -1045,6 +1082,8 @@ export const register: Register = (on, options) => {
   const band = BANDS.find(b => b === settings.band) ?? 'hint'
   bandAlways = band !== 'switches'
   bandInHint = band === 'hint'
+  handOverMode = HAND_OVER_MODES.find(m => m === settings.hand_over) ?? 'ask'
+  autoName = settings.auto_name !== false
   let lastAttention: Attention | undefined
 
   on('session.state', ($, e, next) => {
@@ -1059,35 +1098,13 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     // Named as early as possible: the name is worked out while the session starts,
     // and `/rename` runs the moment the session takes commands.
-    if (e.isInteractive) {
+    if (e.isInteractive && autoName) {
       const naming = startsAfresh($)
         .then(fresh => (fresh ? suggestedName($) : ''))
         .catch(() => '')
       $.clock.after(0, () => void rename($, naming))
     }
-    await $.tool.register({
-      name: TOOL_NAME,
-      description: HAND_OVER_DESCRIPTION,
-      inputSchema: {
-        type: 'object',
-        properties: {
-          repo_path: { type: 'string', description: 'Absolute path inside the target repository.' },
-          prompt: {
-            type: 'string',
-            description: 'Self-contained instructions for the session that will do the work.',
-          },
-          where: {
-            type: 'string',
-            enum: [...HAND_OVER_WHERE],
-            description:
-              'Only when the user said where the work should go: a new tab, or the Claude tab already ' +
-              'open on that repository. It skips the question.',
-          },
-        },
-        required: ['repo_path', 'prompt'],
-      },
-      isDeferred: false,
-    })
+    if (await asksHandOver($).catch(() => true)) await registerHandOverTool($)
     await $.tool.register({
       name: REPORT_TOOL_NAME,
       description:
@@ -1419,7 +1436,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit', 'Bash'] }, async ($, e, next) => {
-    if (e.agentId !== undefined) return next(e)
+    if (e.agentId !== undefined || !(await asksHandOver($))) return next(e)
     const targets = toolTargets(e as unknown as { tool: string } & Record<string, unknown>)
     if (!targets.length) return next(e)
     const here = await currentRoot($)

@@ -104,7 +104,8 @@ session's, named or not: the mod leaves alone a session that starts with a
 conversation (`claude --resume`, `--continue`, `restore`). Sessions in the tabs
 cc-ghostty opens are named when it opens them (`claude --name`), or resumed: the
 launcher sets `CC_GHOSTTY_RUN_ID` for their command, and the mod leaves them alone too.
-`CC_GHOSTTY_AUTO_NAME=0` in the environment turns it off.
+The `auto_name` plugin option turns it off (no `auto-name` process, no `/rename`), and
+so does `CC_GHOSTTY_AUTO_NAME=0` in the environment.
 
 ## Sessions waiting for you
 
@@ -330,6 +331,11 @@ SendMessage instead.
 
 Worktrees count as their main repository. If anything fails, the mod lets the tool call
 through: it never blocks your work.
+
+The `hand_over` plugin option turns the question off: `here` never asks (no `hand_over`
+tool, no guard: the work stays in the session, as without the plugin), `ghostty` asks
+only in sessions running in Ghostty; `ask`, the default, asks in every session.
+`report_back` stays either way: a session takes tasks whatever its own option.
 
 ### Commands to watch or answer
 

@@ -95,7 +95,7 @@ export function world(on: On, setup: Setup = {}): World {
     return {
       value: {
         exitCode: fails ? 1 : 0,
-        stdout: args[0] === 'route' ? JSON.stringify(route) : '',
+        stdout: command === 'route' ? JSON.stringify(route) : command === 'auto-name' ? 'web\n' : '',
         stderr: fails ? `cc-ghostty: ${args[0]} failed` : '',
         isStdoutTruncated: false,
         isStderrTruncated: false,

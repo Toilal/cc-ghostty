@@ -25,11 +25,13 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
 - `hooks/register.ts` — the mod (Claude Code function hooks, TypeScript): names each
   new session after its repository (`/rename` through `$.command.run`, from a
   `$.clock.after` timer since the start hook may not run commands), unless it starts
-  with a conversation (resumed) or in a tab cc-ghostty opened (`CC_GHOSTTY_RUN_ID`); the `hand_over`
+  with a conversation (resumed) or in a tab cc-ghostty opened (`CC_GHOSTTY_RUN_ID`),
+  or `auto_name` is off; the `hand_over`
   tool, plus a `tool.call` guard asking before
   Edit/Write/NotebookEdit/Bash touch another repository ("Keep working here" is kept
   per repository in `$.state`, whose contract is `types/ghostty.d.ts`, until an hour
-  without touching it), and the `report_back` tool a session that got a task calls to
+  without touching it), both left out as the `hand_over` option says (`here`, or
+  `ghostty` outside Ghostty), and the `report_back` tool a session that got a task calls to
   keep the one that handed it over posted (progress, decision needed, done); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
   keep running or need a human; it records (`signal`) the session's `session.state`
   (working, waiting, done), which rings the tab and feeds the queue of sessions waiting, and
