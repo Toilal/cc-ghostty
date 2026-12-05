@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import time
 from dataclasses import dataclass
@@ -120,11 +119,13 @@ def test_an_unreadable_table_falls_back_too(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_a_snapshot_forks_nothing_on_linux(monkeypatch: pytest.MonkeyPatch) -> None:
+    shell = procs.ProcInfo(parent=1, comm="zsh", start="777")
     monkeypatch.setattr(procs, "LINUX", True)
+    monkeypatch.setattr(procs, "_linux_info", {42: shell}.get)
     monkeypatch.setattr(procs, "_run_ps", lambda *args: pytest.fail("ps"))
 
     with procs.snapshot():
-        assert procs.info(os.getpid()) is not None
+        assert procs.info(42) == shell
 
 
 def _tab(fake_ps: FakePs, sessions: Path, index: int) -> int:
