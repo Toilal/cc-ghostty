@@ -307,9 +307,10 @@ question. The choice is kept with the conversation (`$.state`, declared in
 calls made together on one repository share one question.
 
 Ask for the work in another tab afterwards ("do it in a new tab", "send it to the api
-tab") and that wins: Claude passes `where` to `hand_over`, which skips the question and
-forgets "Keep working here" for that repository, so the next change to it from this
-session asks again.
+tab") and that wins: Claude passes `where` to `hand_over`, which puts that answer first
+in the question (still asked: a new tab starts a session on Claude's text, and `where`
+is Claude's word) and forgets "Keep working here" for that repository, so the next
+change to it from this session asks again. The question quotes the task's first line.
 
 The question (Claude Code's own dialog, each option saying what it leads to) offers,
 depending on what runs:
@@ -361,6 +362,19 @@ without the plugin: no question, no `run_in_terminal` tool), `pane-right`, `pane
 `pane-left`, `pane-up` or `tab`; `ask`, the default, asks. When the request says where
 ("on the right", "in a new tab"), Claude passes it as the tool's `where`, which wins over
 the option and skips the question.
+
+`where` and `run_commands` pick the place, never whether the command runs: that stays
+Claude Code's decision for the same command run with Bash. The mod answers
+`run_in_terminal`'s permission check (`tool.check`) with Claude Code's verdict on
+`Bash(command)` (`$.tool.check`) and serves the tool only once the call is allowed
+(`tool.run`): a command your rules allow runs unasked, one Claude Code would ask about
+brings its permission dialog first (refused where nobody can be asked), one a deny rule
+covers never starts. Under the sandbox, an allow that no rule of yours gives is asked
+about too: a pane runs outside the sandbox. The `Bash` guard acts once Bash's own check
+has let the command run (`tool.run`), and stays out under the sandbox. The skills allow
+unprompted only the cc-ghostty commands that start nothing (`ps`, `focus`, `next`,
+`waiting`, `list`, `doctor`); `open-tab`, `open-tabs`, `split`, `restore`, `close` and
+`setup` meet Claude Code's permission prompt, which shows the whole command line.
 
 ## Driving Ghostty
 

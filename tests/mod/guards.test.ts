@@ -136,7 +136,8 @@ test('a command that keeps running, sent to a pane on the right, is denied here'
 
   const r = await $.tool.call(bash('npm run dev'))
 
-  expect(r.deny).toStartWith('cc-ghostty: the user started this command in a Ghostty pane on the right')
+  expect(r.isError).toBe(true)
+  expect(r.text).toContain('cc-ghostty: the user started this command in a Ghostty pane on the right')
   expect(opened(w)).toEqual([['split', 'right', WEB, '--run', 'npm run dev']])
   expect(w.passed).toEqual([])
 })

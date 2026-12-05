@@ -32,11 +32,11 @@ test('to a new tab, open-tab runs once with the task as one argument', async ($,
 })
 
 test('a task starting with a dash stays one --prompt= argument', async ($, on) => {
-  const w = world(on)
+  const w = world(on, { answers: ['Open a new tab'] })
 
   await $.tool.call(handOver('new-tab', '--name=api do it'))
 
-  expect(w.asked).toEqual([])
+  expect(w.asked).toHaveLength(1)
   expect(opened(w)[0]?.[2]).toStartWith('--prompt=--name=api do it\n\n')
 })
 
@@ -109,13 +109,14 @@ test('a dismissed second question keeps the work here', async ($, on) => {
   expect(r.result).toStartWith('The user wants this done here, in this session. Go ahead with it.')
 })
 
-test('where open-tab does not answer the question after a failure', async ($, on) => {
-  const w = world(on, { sessions: [tab('api')], answers: ['Keep working here'], send: () => GONE })
+test('where open-tab is offered first, and asked again after a failure', async ($, on) => {
+  const w = world(on, { sessions: [tab('api')], answers: ['Send to an open tab', 'Keep working here'], send: () => GONE })
 
   const r = await $.tool.call(handOver('open-tab'))
 
   expect(w.sent).toHaveLength(1)
-  expect(w.asked.map(q => q.question)).toEqual([
+  expect(w.asked[0]?.options[0]).toBe('Send to an open tab')
+  expect(w.asked.map(q => q.question).slice(1)).toEqual([
     'api (api) could not be reached (gone). Where should the work on api be done?',
   ])
   expect(r.result).toContain('(gone)')

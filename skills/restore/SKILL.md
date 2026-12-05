@@ -2,7 +2,7 @@
 name: restore
 description: "Reopen Claude sessions and Ghostty tabs after a crash, a reboot or a night: 'my computer crashed', 'restore my sessions', 'bring back my tabs', 'where was I', 'reopen the tab I just closed'."
 argument-hint: "[SESSION...] [--repo PATH] [--all] [--since HOURS] [--summary | --no-summary] [--account TEXT] [--scan | --closed] [--target new-window|current-window]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty:*)"]
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list:*)"]
 ---
 
 # Restore interrupted sessions
