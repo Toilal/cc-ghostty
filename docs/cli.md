@@ -125,10 +125,17 @@ interrupted and for `--scan`.
 ## Checking the setup
 
 ```sh
-cc-ghostty doctor         # Ghostty, D-Bus, which claude new tabs run, accounts, hook records
+cc-ghostty doctor         # Ghostty, Claude Code, accounts, the watcher and the mod
 cc-ghostty doctor --full  # ... home paths and emails unmasked
 cc-ghostty setup          # Linux: let split open panes (one include line in Ghostty's config)
 ```
+
+`doctor` checks, read-only: Ghostty (its version, D-Bus and the accessibility bus on
+Linux, Ghostty.app and AppleScript on macOS), the pane include, which `claude` new
+tabs run and its version, the Claude accounts, the hook records, the idle time
+`auto_switch` needs, whether the watcher runs and the mod reports the sessions'
+states, and whether the running sessions' plugin is this cc-ghostty's version. It
+exits 1 on a `FAIL` only.
 
 `doctor` and `waiting log` print what an issue needs: by default, the home directory
 shows as `~`, an email as `j…@e….com`, a `login@host` terminal title as `…@…`, so

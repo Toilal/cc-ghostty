@@ -5,7 +5,34 @@ import os
 
 import pytest
 
-from cc_ghostty import registry
+from cc_ghostty import __version__, registry
+
+
+def test_record_start_records_the_plugin_version(monkeypatch):
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+
+    registry.record_start({"session_id": "s1", "cwd": "/repo"})
+
+    assert registry.get("s1").plugin_version == __version__
+
+
+def test_a_turn_records_the_plugin_updated_under_the_session():
+    registry.SessionRecord(session_id="s1", cwd="/repo", plugin_version="0.0.1").save()
+
+    registry.record_turn({"session_id": "s1", "cwd": "/repo"})
+
+    assert registry.get("s1").plugin_version == __version__
+
+
+def test_a_record_without_plugin_version_loads():
+    path = registry.sessions_dir() / "old.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"session_id": "old", "cwd": "/repo"}))
+
+    record = registry.get("old")
+
+    assert record is not None
+    assert record.plugin_version is None
 
 
 def test_record_start_captures_session_context(monkeypatch, tmp_path):
