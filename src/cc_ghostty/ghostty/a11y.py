@@ -21,6 +21,7 @@ CACHE, CACHE_PATH = "org.a11y.atspi.Cache", "/org/a11y/atspi/cache"
 PROPERTIES = "org.freedesktop.DBus.Properties"
 BUS = "org.freedesktop.DBus"
 ROLE_PAGE_TAB = 37
+ROLE_PAGE_TAB_LIST = 38
 STATE_ACTIVE = 1
 MAX_DEPTH = 30
 
@@ -58,7 +59,9 @@ def _app_name(address: str, pid: int) -> str | None:
 
 
 def _tabs(address: str, app: str) -> dict[str, list[str]]:
-    """Each window's tab titles, by its path, from the whole tree in one call."""
+    """Each window's tab titles, by its path. The whole tree in one call finds each
+    window's tab bar; the bar's tabs are asked of the bar itself, since the cache
+    leaves out some of a window's tabs until they are drawn."""
     (items,) = dbus.call(address, app, CACHE_PATH, CACHE, "GetItems")
     roles: dict[str, tuple[int, str]] = {}
     children: dict[str, list[tuple[int, str]]] = {}
@@ -69,9 +72,23 @@ def _tabs(address: str, app: str) -> dict[str, list[str]]:
         roles[path] = (role, label)
         children.setdefault(parent, []).append((index, path))
 
+    def bar_tabs(bar: str) -> list[str]:
+        found = []
+        (entries,) = dbus.call(address, app, bar, ACCESSIBLE, "GetChildren")
+        for _, entry in entries:
+            (inside,) = dbus.call(address, app, entry, ACCESSIBLE, "GetChildren")
+            for _, tab in [(app, entry), *inside]:
+                (role,) = dbus.call(address, app, tab, ACCESSIBLE, "GetRole")
+                if role == ROLE_PAGE_TAB:
+                    found.append(_name(address, app, tab))
+                    break
+        return found
+
     def walk(path: str, found: list[str], depth: int = 0) -> list[str]:
         role, label = roles.get(path, (-1, ""))
-        if role == ROLE_PAGE_TAB:
+        if role == ROLE_PAGE_TAB_LIST:
+            found.extend(bar_tabs(path))
+        elif role == ROLE_PAGE_TAB:
             found.append(label)
         elif depth < MAX_DEPTH:
             for _, child in sorted(children.get(path, [])):
@@ -79,6 +96,11 @@ def _tabs(address: str, app: str) -> dict[str, list[str]]:
         return found
 
     return {path: walk(path, []) for _, path in children.get(ROOT, [])}
+
+
+def _name(address: str, app: str, path: str) -> str:
+    (name,) = dbus.call(address, app, path, PROPERTIES, "Get", ACCESSIBLE, "Name")
+    return str(name)
 
 
 def _windows(pid: int, with_tabs: bool) -> list[dict[str, Any]]:
@@ -90,7 +112,7 @@ def _windows(pid: int, with_tabs: bool) -> list[dict[str, Any]]:
     tabs = _tabs(address, app) if with_tabs else {}
     found = []
     for name, path in frames:
-        (title,) = dbus.call(address, name, path, PROPERTIES, "Get", ACCESSIBLE, "Name")
+        title = _name(address, name, path)
         (state,) = dbus.call(address, name, path, ACCESSIBLE, "GetState")
         active = bool(state) and bool(state[0] >> STATE_ACTIVE & 1)
         found.append({"title": title, "active": active, "tabs": tabs.get(path, [])})

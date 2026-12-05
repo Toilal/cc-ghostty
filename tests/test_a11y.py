@@ -17,14 +17,32 @@ def _item(path: str, parent: str, index: int, role: int, name: str) -> tuple:
     )  # fmt: skip
 
 
+# The cache leaves out the first of w2's tabs: its bar is asked for them.
 ITEMS = [
-    _item("/w2/bar", "/w2", 0, 38, ""),
+    _item("/w2/box", "/w2", 0, 39, ""),
+    _item("/w2/box/bar", "/w2/box", 0, a11y.ROLE_PAGE_TAB_LIST, ""),
     _item("/w1/tab", "/w1", 0, a11y.ROLE_PAGE_TAB, "✳ api"),
-    _item("/w2/bar/b", "/w2/bar", 1, a11y.ROLE_PAGE_TAB, "▶ web dev"),
-    _item("/w2/bar/a", "/w2/bar", 0, a11y.ROLE_PAGE_TAB, "✳ web"),
+    _item("/w2/box/bar/b", "/w2/box/bar", 2, 99, ""),
+    _item("/w2/box/bar/b/tab", "/w2/box/bar/b", 0, a11y.ROLE_PAGE_TAB, "▶ web dev"),
     _item("/w1", ROOT, 0, 23, "✳ api"),
     _item("/w2", ROOT, 1, 23, "✳ web"),
 ]
+BAR = {
+    "/w2/box/bar": ["/w2/box/bar/a", "/w2/box/bar/sep", "/w2/box/bar/b"],
+    "/w2/box/bar/a": ["/w2/box/bar/a/tab"],
+    "/w2/box/bar/sep": [],
+    "/w2/box/bar/b": ["/w2/box/bar/b/tab"],
+}
+ROLES = {
+    "/w2/box/bar/a/tab": a11y.ROLE_PAGE_TAB,
+    "/w2/box/bar/b/tab": a11y.ROLE_PAGE_TAB,
+}
+NAMES = {
+    "/w1": "✳ api",
+    "/w2": "✳ web",
+    "/w2/box/bar/a/tab": "✳ web",
+    "/w2/box/bar/b/tab": "▶ web dev",
+}
 
 
 @pytest.fixture
@@ -42,10 +60,14 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str]]:
         if dest == a11y.REGISTRY:
             return [[(OTHER, ROOT), (GHOSTTY, ROOT)]]
         assert dest == GHOSTTY
-        if member == "GetChildren":
+        if member == "GetChildren" and path == ROOT:
             return [[(GHOSTTY, "/w1"), (GHOSTTY, "/w2")]]
+        if member == "GetChildren":
+            return [[(GHOSTTY, child) for child in BAR[path]]]
+        if member == "GetRole":
+            return [ROLES.get(path, 99)]
         if member == "Get":
-            return [{"/w1": "✳ api", "/w2": "✳ web"}[path]]
+            return [NAMES[path]]
         if member == "GetState":
             return [[1 << a11y.STATE_ACTIVE if path == "/w2" else 0, 0]]
         if member == "GetItems":
