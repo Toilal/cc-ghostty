@@ -65,11 +65,6 @@ function tabLabels(sessions: readonly TabSession[]): string[] {
   })
 }
 
-let lastPrompt: string | undefined
-
-/** Commands the user chose to run here: not offered a pane again. */
-const runHere = new Set<string>()
-let sessionRoot: Promise<string | null> | undefined
 
 const KEPT_HERE = { plugin: 'ghostty', key: 'keptHere' } as const
 /** How long "Keep working here" holds for a repository this session leaves alone. */
@@ -121,27 +116,26 @@ async function handedOverBy($: EngineInterface, id: string): Promise<boolean> {
   return id in value || (await $.env.get('CC_GHOSTTY_HANDED_OVER_BY')) === id
 }
 
-/** Questions on their way, by repository: tool calls made together ask once. */
-const asking = new Map<string, Promise<HandedOver>>()
 
 /** Asks where work on `root` goes, unless the user chose this session for it
  * lately; resolves where it went, if anywhere. `target` gives the route the
  * question offers, its sessions as they are when it is asked. */
 function handOverOnce(
   $: EngineInterface,
+  s: Session,
   root: string,
   prompt: string,
   target: () => Promise<Route & { root: string }>,
 ): Promise<HandedOver> {
-  const pending = asking.get(root)
+  const pending = s.asking.get(root)
   if (pending) return pending
   const answer = (async (): Promise<HandedOver> => {
     if (await keepsHere($, root).catch(() => false)) return { unreachable: [] }
-    const handed = await handOver($, await target(), prompt)
+    const handed = await handOver($, s, await target(), prompt)
     if (!handed.went) await keepHere($, root).catch(() => undefined)
     return handed
-  })().finally(() => asking.delete(root))
-  asking.set(root, answer)
+  })().finally(() => s.asking.delete(root))
+  s.asking.set(root, answer)
   return answer
 }
 
@@ -175,9 +169,6 @@ type Attention = 'working' | 'waiting' | 'done'
 const covers = (setting: Setting, state: Attention) =>
   state === 'waiting' ? setting !== 'off' : state === 'done' && setting === 'all'
 
-/** The state to record next, once the `signal` process running ends. */
-let unsignalled: Attention | undefined
-let signalling = false
 
 /** Records whether the session works or waits for its user (`cc-ghostty ps`,
  * `next`, the band's queue), ringing its tab when it starts waiting as `notify`
@@ -185,22 +176,22 @@ let signalling = false
  * `signal` process at a time, each writing the session's record: run together, the
  * last to write would win, not the latest state. A state replaced before its turn
  * is never sent. */
-function signal($: EngineInterface, o: Options, state: Attention): void {
-  unsignalled = state
-  if (signalling) return
-  signalling = true
-  void drainSignals($, o)
+function signal($: EngineInterface, s: Session, o: Options, state: Attention): void {
+  s.unsignalled = state
+  if (s.signalling) return
+  s.signalling = true
+  void drainSignals($, s, o)
 }
 
-async function drainSignals($: EngineInterface, o: Options): Promise<void> {
+async function drainSignals($: EngineInterface, s: Session, o: Options): Promise<void> {
   try {
-    while (unsignalled !== undefined) {
-      const state = unsignalled
-      unsignalled = undefined
+    while (s.unsignalled !== undefined) {
+      const state = s.unsignalled
+      s.unsignalled = undefined
       await sendSignal($, o, state).catch(() => undefined)
     }
   } finally {
-    signalling = false
+    s.signalling = false
   }
 }
 
@@ -230,8 +221,6 @@ const TAG_WIDTH = `${TAG} `.length
 const NOTE_GAP = 2
 const SPINNER = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
 const SPINNER_MS = 100
-/** Turns the spinner while a switch is announced. */
-let spinning: Timer | undefined
 const ANNOUNCED_POLL_MS = 500
 /** How often the watcher's files are looked at when nothing moves: with other
  * sessions on the band, and alone. */
@@ -240,17 +229,15 @@ const FOLLOW_ALONE_MS = 3000
 /** How often at most a keystroke is noted for the watcher. */
 const KEYSTROKE_NOTE_MS = 500
 
-let waitingDir: string | undefined
-let keystrokeNotedAt = 0
 
 /** Notes for the watcher that a key was pressed here (`<dir>/keyboard`): unlike the
  * mouse, a key always means the user is at work. */
-async function noteKeystroke($: EngineInterface, o: Options): Promise<void> {
+async function noteKeystroke($: EngineInterface, s: Session, o: Options): Promise<void> {
   if (o.autoSwitch === 'off') return
   const now = await $.clock.now()
-  if (!waitingDir || now - keystrokeNotedAt < KEYSTROKE_NOTE_MS) return
-  keystrokeNotedAt = now
-  await $.fs.write(`${waitingDir}/keyboard`, String(now / 1000))
+  if (!s.waitingDir || now - s.keystrokeNotedAt < KEYSTROKE_NOTE_MS) return
+  s.keystrokeNotedAt = now
+  await $.fs.write(`${s.waitingDir}/keyboard`, String(now / 1000))
 }
 
 const ANNOUNCED = atom({ plugin: 'ghostty', key: 'announced' } as const, null as Announced | null)
@@ -281,37 +268,11 @@ type RosterFile = { session: string; name: string; state: string; since?: number
 /** How long the trail's band stays in a session the round brought the user to. */
 const TRAIL_BAND_MS = 30_000
 
-/** The trail band this session showed when the user typed here: put away for good. */
-let dismissedTrail: number | undefined
-/** The trail band shown, as the `ui.key` hook reads it: a key cannot wait on state. */
-let shownTrail: Walked | null = null
-/** When the trail band went away by itself: a walking key typed as it did is dropped. */
-let trailGoneAt = -Infinity
-/** A key's hooks must answer within 50 ms, or the key goes on into the prompt box:
- * held down, a walking key repeats faster than awaiting anything allows. What the
- * decision needs is kept here instead: when the band was last followed, whether the
- * prompt box is empty (each edit, each poll), whether a walk is under way. */
-let polledAt = 0
-let draftEmpty = true
-let walking = false
-
-/** The session the walking keys picked, not gone to yet: held down, they move the
- * band's pick in place (the tab switch would stop the key's repeat), and the switch
- * happens once they rest for SETTLE_MS, longer than a key takes to start repeating. */
-let picked: string | null = null
-/** Whether the pick is the question 0 went to: answered, the watcher brings the
- * user back. */
-let pickedToAnswer = false
-let settling: Timer | undefined
 const SETTLE_MS = 600
 
-/** When this session's mod started, and whether it asked for its reload: a reload
- * asked for after (`cc-ghostty waiting reload`) reloads it. */
-let startedAt = Infinity
-let reloading = false
 
 /** The band's place shown: the session picked, else this one. */
-function pickedIndex(t: Walked): number {
+function pickedIndex(t: Walked, picked: string | null): number {
   const i = picked === null ? -1 : t.sessions.indexOf(picked)
   return i >= 0 ? i : t.index
 }
@@ -319,42 +280,42 @@ function pickedIndex(t: Walked): number {
 /** Moves the pick by `step`, round the list, to its first or last session, to the
  * oldest question, or on to the next session at work, round the list: what the user
  * follows once nothing waits for them. */
-function pick($: EngineInterface, o: Options, step: -1 | 1 | 'first' | 'last' | 'question' | 'working'): void {
-  const t = shownTrail
+function pick($: EngineInterface, s: Session, o: Options, step: -1 | 1 | 'first' | 'last' | 'question' | 'working'): void {
+  const t = s.shownTrail
   if (t === null) return
   const n = t.names.length
   const i =
     step === 'first' ? 0
     : step === 'last' ? n - 1
     : step === 'question' ? askingIndex(t)
-    : step === 'working' ? nextWorking(t)
-    : (pickedIndex(t) + step + n) % n
-  if (i < 0 || i >= n || i === pickedIndex(t)) return
-  picked = t.sessions[i] ?? null
-  pickedToAnswer = step === 'question'
+    : step === 'working' ? nextWorking(t, s.picked)
+    : (pickedIndex(t, s.picked) + step + n) % n
+  if (i < 0 || i >= n || i === pickedIndex(t, s.picked)) return
+  s.picked = t.sessions[i] ?? null
+  s.pickedToAnswer = step === 'question'
   void update($, TRAIL, () => ({ ...t, index: i })).catch(() => undefined)
-  settling?.cancel()
-  settling = $.clock.after(SETTLE_MS, () => void settle($, o).catch(() => undefined))
+  s.settling?.cancel()
+  s.settling = $.clock.after(SETTLE_MS, () => void settle($, s, o).catch(() => undefined))
 }
 
-async function settle($: EngineInterface, o: Options): Promise<void> {
-  settling = undefined
-  const target = picked
-  const t = shownTrail
-  const toAnswer = pickedToAnswer
-  picked = null
-  pickedToAnswer = false
-  if (target === null || t === null || target === t.sessions[t.index] || walking) {
+async function settle($: EngineInterface, s: Session, o: Options): Promise<void> {
+  s.settling = undefined
+  const target = s.picked
+  const t = s.shownTrail
+  const toAnswer = s.pickedToAnswer
+  s.picked = null
+  s.pickedToAnswer = false
+  if (target === null || t === null || target === t.sessions[t.index] || s.walking) {
     if (t !== null) await update($, TRAIL, () => t)
     return
   }
-  walking = true
+  s.walking = true
   try {
     const pause = o.bandAlways && o.autoSwitch !== 'off'
     const answer = toAnswer ? ['--answer'] : []
     await cli($, ['waiting', 'to', target, '--from', await $.session.id(), ...(pause ? ['--pause'] : []), ...answer])
   } finally {
-    walking = false
+    s.walking = false
   }
 }
 
@@ -407,26 +368,25 @@ function keyName(keyboard: Keyboard, digit: string, arrow: string): string {
   return modifier === undefined ? key : `${MODIFIER_NAMES[modifier]} ${key}`
 }
 
-/** The watcher's files as last read, by name, with the size and time they had. */
-const watched = new Map<string, { mtimeMs: number; size: number; value: unknown }>()
 
 /** A file of the watcher's, read again only when it changed (`files`: the
  * directory's listing); null when absent. */
 async function readWatched<T>(
   $: EngineInterface,
+  s: Session,
   dir: string,
   files: Map<string, { mtimeMs: number; size: number }>,
   name: string,
 ): Promise<T | null> {
   const entry = files.get(name)
   if (!entry) {
-    watched.delete(name)
+    s.watched.delete(name)
     return null
   }
-  const known = watched.get(name)
+  const known = s.watched.get(name)
   if (known && known.mtimeMs === entry.mtimeMs && known.size === entry.size) return known.value as T
   const value = JSON.parse(await $.fs.read(`${dir}/${name}`)) as T
-  watched.set(name, { mtimeMs: entry.mtimeMs, size: entry.size, value })
+  s.watched.set(name, { mtimeMs: entry.mtimeMs, size: entry.size, value })
   return value
 }
 
@@ -438,15 +398,16 @@ async function readWatched<T>(
  * once changed; returns the sessions listed and when to look again. */
 async function followWatcher(
   $: EngineInterface,
+  s: Session,
   o: Options,
   dir: string,
   sessionId: string,
 ): Promise<{ listed: string[]; nextMs: number }> {
   const now = await $.clock.now()
-  polledAt = now
+  s.polledAt = now
   const files = new Map((await $.fs.list(dir)).map(f => [f.name, f]))
   let announced: Announced | null = null
-  const pending = await readWatched<PendingFile>($, dir, files, 'pending.json')
+  const pending = await readWatched<PendingFile>($, s, dir, files, 'pending.json')
   if (pending?.from_session === sessionId) {
     if ((await $.prompt.read()).text.trim()) {
       await cancelAnnounced($, 'a draft in the prompt box')
@@ -457,13 +418,13 @@ async function followWatcher(
     announced = { toName: pending.to_name, kind: pending.kind, seconds: Math.ceil(left), frame }
   }
   let trail: Walked | null = null
-  const roster = (await readWatched<RosterFile>($, dir, files, 'sessions.json')) ?? []
-  const file = await readWatched<TrailFile>($, dir, files, 'trail.json')
+  const roster = (await readWatched<RosterFile>($, s, dir, files, 'sessions.json')) ?? []
+  const file = await readWatched<TrailFile>($, s, dir, files, 'trail.json')
   const walkedHere =
     file !== null &&
     file.sessions.includes(sessionId) &&
     now - file.moved_at * 1000 < TRAIL_BAND_MS &&
-    dismissedTrail !== file.moved_at
+    s.dismissedTrail !== file.moved_at
   // Walking by hand pauses the switches: the band then offers to resume them while a
   // session waits, which needs it on screen.
   const byHand = o.autoSwitch !== 'off' && files.has('by-hand')
@@ -484,21 +445,21 @@ async function followWatcher(
   if (JSON.stringify(await read($, ANNOUNCED)) !== JSON.stringify(announced)) {
     await update($, ANNOUNCED, () => announced)
   }
-  if (announced && !spinning) {
-    spinning = $.clock.every(SPINNER_MS, () => {
+  if (announced && !s.spinning) {
+    s.spinning = $.clock.every(SPINNER_MS, () => {
       void update($, ANNOUNCED, a => a && { ...a, frame: (a.frame + 1) % SPINNER.length }).catch(() => undefined)
     })
-  } else if (!announced && spinning) {
-    spinning.cancel()
-    spinning = undefined
+  } else if (!announced && s.spinning) {
+    s.spinning.cancel()
+    s.spinning = undefined
   }
-  if (shownTrail !== null && trail === null) trailGoneAt = now
-  shownTrail = trail
-  const shown = trail && { ...trail, index: pickedIndex(trail) }
+  if (s.shownTrail !== null && trail === null) s.trailGoneAt = now
+  s.shownTrail = trail
+  const shown = trail && { ...trail, index: pickedIndex(trail, s.picked) }
   if (JSON.stringify(await read($, TRAIL)) !== JSON.stringify(shown)) await update($, TRAIL, () => shown)
-  const reload = await readWatched<number>($, dir, files, 'reload')
-  if (reload !== null && reload * 1000 > startedAt && !reloading) {
-    reloading = true
+  const reload = await readWatched<number>($, s, dir, files, 'reload')
+  if (reload !== null && reload * 1000 > s.startedAt && !s.reloading) {
+    s.reloading = true
     await $.command.run({ command: 'reload-plugins' })
   }
   const listed = roster.map(r => r.session)
@@ -559,9 +520,9 @@ function askingIndex(t: Walked): number {
 const busy = (state: string | undefined) => state === 'working' || state === 'waiting'
 
 /** The next busy session after the one picked, round the list; -1 for none. */
-function nextWorking(t: Walked): number {
+function nextWorking(t: Walked, picked: string | null): number {
   const n = t.names.length
-  const from = pickedIndex(t)
+  const from = pickedIndex(t, picked)
   for (let k = 1; k < n; k++) {
     const i = (from + k) % n
     if (busy(t.states?.[i])) return i
@@ -572,12 +533,12 @@ function nextWorking(t: Walked): number {
 /** `3 sessions working` and the key that goes through them: every busy session, the
  * one shown too; a single one only when at work elsewhere (a question has its own
  * key); null when there is nowhere to go. */
-function atWork(t: Walked, keyboard: Keyboard): [string, string] | null {
+function atWork(t: Walked, keyboard: Keyboard, picked: string | null): [string, string] | null {
   const states = t.states ?? []
   const n = states.filter(busy).length
-  const from = pickedIndex(t)
+  const from = pickedIndex(t, picked)
   const elsewhere = states.some((s, i) => s === 'working' && i !== from)
-  if (nextWorking(t) < 0 || (n < 2 && !elsewhere)) return null
+  if (nextWorking(t, picked) < 0 || (n < 2 && !elsewhere)) return null
   return [`${n} ${n === 1 ? 'session' : 'sessions'} working`, `(${keyName(keyboard, '1', '↓')})`]
 }
 
@@ -635,22 +596,22 @@ async function cancelAnnounced($: EngineInterface, why: string): Promise<void> {
 
 /** Walking a band shown all the time takes over from the automatic switches; a band that
  * comes with the switches leaves it on. */
-async function walkTrail($: EngineInterface, o: Options, step: 'back' | 'forward'): Promise<void> {
-  if (walking) return
-  walking = true
+async function walkTrail($: EngineInterface, s: Session, o: Options, step: 'back' | 'forward'): Promise<void> {
+  if (s.walking) return
+  s.walking = true
   try {
     const pause = o.bandAlways && o.autoSwitch !== 'off'
     await cli($, ['waiting', step, await $.session.id(), ...(pause ? ['--pause'] : [])])
   } finally {
-    walking = false
+    s.walking = false
   }
 }
 
 /** Whether a walking key belongs to the band now: shown, or gone a moment ago, and
  * held with its modifier or typed in the empty prompt box. */
-function bandTakes(trail: Walked | null, keyboard: Keyboard): boolean {
+function bandTakes(s: Session, trail: Walked | null, keyboard: Keyboard): boolean {
   const typed = layout(keyboard).modifier === undefined
-  return (draftEmpty || !typed) && (trail !== null || polledAt - trailGoneAt < WALK_KEY_GRACE_MS)
+  return (s.draftEmpty || !typed) && (trail !== null || s.polledAt - s.trailGoneAt < WALK_KEY_GRACE_MS)
 }
 
 async function resumeAutoSwitch($: EngineInterface): Promise<void> {
@@ -680,22 +641,21 @@ async function route($: EngineInterface, path: string): Promise<Route> {
  * question asks for afresh. One in no repository is looked at again after
  * UNROUTED_MS: a clone or a `git init` since. */
 type Routed = { root: string | null; temporary: boolean; at: number }
-const routed = new Map<string, Routed>()
 const UNROUTED_MS = 60_000
 const MAX_ROUTED = 200
 
 /** The repository `dir` lies in, from what the guard met or a `route` process;
  * `fresh`: the route, when one ran. */
-async function routeOf($: EngineInterface, dir: string): Promise<Routed & { fresh?: Route }> {
+async function routeOf($: EngineInterface, s: Session, dir: string): Promise<Routed & { fresh?: Route }> {
   const now = await $.clock.now()
-  const known = routed.get(dir)
+  const known = s.routed.get(dir)
   if (known && (known.root !== null || now - known.at < UNROUTED_MS)) return known
   const fresh = await route($, dir)
-  routed.delete(dir)
-  const oldest = routed.keys().next()
-  if (routed.size >= MAX_ROUTED && !oldest.done) routed.delete(oldest.value)
+  s.routed.delete(dir)
+  const oldest = s.routed.keys().next()
+  if (s.routed.size >= MAX_ROUTED && !oldest.done) s.routed.delete(oldest.value)
   const found = { root: fresh.root, temporary: fresh.temporary, at: now }
-  routed.set(dir, found)
+  s.routed.set(dir, found)
   return { ...found, fresh }
 }
 
@@ -705,12 +665,12 @@ async function findRoot($: EngineInterface): Promise<string | null> {
 }
 
 /** The session's repository, found once; a failure is tried again on the next call. */
-function currentRoot($: EngineInterface): Promise<string | null> {
-  sessionRoot ??= findRoot($).catch((error: unknown) => {
-    sessionRoot = undefined
+function currentRoot($: EngineInterface, s: Session): Promise<string | null> {
+  s.root ??= findRoot($).catch((error: unknown) => {
+    s.root = undefined
     throw error
   })
-  return sessionRoot
+  return s.root
 }
 
 async function resolvePath($: EngineInterface, raw: string): Promise<string> {
@@ -721,8 +681,6 @@ async function resolvePath($: EngineInterface, raw: string): Promise<string> {
 
 const RENAME_RETRY_MS = 250
 const RENAME_ATTEMPTS = 40
-/** The names `/rename` was run with by this mod, whose answer it hides. */
-const autoRenames = new Set<string>()
 
 /** The name this session should take (its repository's), empty to keep its own. */
 async function suggestedName($: EngineInterface): Promise<string> {
@@ -737,50 +695,49 @@ async function startsAfresh($: EngineInterface): Promise<boolean> {
 }
 
 /** Runs `/rename` as soon as the session takes commands (not while it starts). */
-async function rename($: EngineInterface, naming: Promise<string>, attempt = 0): Promise<void> {
+async function rename($: EngineInterface, s: Session, naming: Promise<string>, attempt = 0): Promise<void> {
   const name = await naming
   if (!name) return
   try {
-    autoRenames.add(name)
+    s.autoRenames.add(name)
     await $.command.run({ command: 'rename', args: name })
   } catch {
     if (attempt < RENAME_ATTEMPTS) {
-      $.clock.after(RENAME_RETRY_MS, () => void rename($, naming, attempt + 1))
+      $.clock.after(RENAME_RETRY_MS, () => void rename($, s, naming, attempt + 1))
     }
   }
 }
 
 type Choice = { label: string; description: string }
 
-// $.ui.ask takes labels only: its AskUserQuestion call gets their descriptions here.
-const described = new Map<string, Choice[]>()
 
 /** Asks in Claude Code's own question dialog, each option saying what it leads to;
  * resolves the label picked, or undefined when nobody answered. */
 async function choose(
   $: EngineInterface,
+  s: Session,
   question: string,
   header: string,
   options: Choice[],
 ): Promise<string | undefined> {
-  described.set(question, options)
+  s.described.set(question, options)
   try {
     const answer = await $.ui.ask(question, { options: options.map(o => o.label), header })
     return options.some(o => o.label === answer) ? answer : undefined
   } catch {
     return undefined
   } finally {
-    described.delete(question)
+    s.described.delete(question)
   }
 }
 
 /** An AskUserQuestion call with the descriptions of the plugin's own choices, which
  * `$.ui.ask` cannot carry. */
-function withDescriptions<T>(e: T): T {
+function withDescriptions<T>(s: Session, e: T): T {
   const asked = e as unknown as { questions?: { question: string; options?: { label: string }[] }[] }
-  if (!asked.questions?.some(q => described.has(q.question))) return e
+  if (!asked.questions?.some(q => s.described.has(q.question))) return e
   const questions = asked.questions.map(q => {
-    const choices = described.get(q.question)
+    const choices = s.described.get(q.question)
     if (!choices) return q
     return {
       ...q,
@@ -827,10 +784,11 @@ function handOverChoices(repo: string, open: readonly OpenTab[]): Choice[] {
   return options
 }
 
-async function pickTab($: EngineInterface, repo: string, open: readonly OpenTab[]): Promise<OpenTab | undefined> {
+async function pickTab($: EngineInterface, s: Session, repo: string, open: readonly OpenTab[]): Promise<OpenTab | undefined> {
   if (open.length === 1) return open[0]
   const label = await choose(
     $,
+    s,
     `Which Claude session on ${repo} should get the task?`,
     'Tab',
     open.map(o => ({ label: o.label, description: `${o.session.account ?? 'default account'}, in ${o.session.cwd}` })),
@@ -842,17 +800,18 @@ async function pickTab($: EngineInterface, repo: string, open: readonly OpenTab[
  * tab the task cannot be delivered to is dropped from the choices, and the user asked again. */
 async function handOver(
   $: EngineInterface,
+  s: Session,
   target: Route & { root: string },
   prompt: string,
   where?: HandOverWhere,
 ): Promise<HandedOver> {
-  const here = await currentRoot($)
+  const here = await currentRoot($, s)
   const repo = basename(target.root)
   const listed = target.sessions.slice(0, 4)
   const labels = tabLabels(listed)
   let open: OpenTab[] = listed.map((session, i) => ({ session, label: labels[i] ?? session.session_id }))
   const unreachable: string[] = []
-  const task = prompt + (await reportBackNote($))
+  const task = prompt + (await reportBackNote($, s))
   const from = here ? ` from the Claude session on ${here}` : ''
   // What the user said goes first; the question is asked all the same, since `where`
   // is the model's word: a new tab starts a session on the model's text.
@@ -861,14 +820,14 @@ async function handOver(
   for (;;) {
     const choices = handOverChoices(repo, open)
     const said = choices.find(o => o.label === named)
-    const choice = await choose($, question, 'Hand-over', said ? [said, ...choices.filter(o => o !== said)] : choices)
+    const choice = await choose($, s, question, 'Hand-over', said ? [said, ...choices.filter(o => o !== said)] : choices)
     if (choice === NEW_TAB) {
       // One argument: a task starting with a dash is no option to cc-ghostty's parser.
       await cli($, ['open-tab', target.root, `--prompt=${task}`, `--handed-over-by=${await $.session.id()}`])
       return { went: `a new Ghostty tab on ${target.root}`, unreachable }
     }
     if (choice !== EXISTING_TAB) return { unreachable }
-    const picked = await pickTab($, repo, open)
+    const picked = await pickTab($, s, repo, open)
     if (!picked) return { unreachable }
     const sent = await $.session
       .send({ to: { sessionId: picked.session.session_id }, text: `Task handed over${from}:\n\n${task}` })
@@ -901,8 +860,8 @@ function firstLine(text: string, max = 80): string {
 }
 
 /** What a handed-over task ends with: how to keep the session handing it over posted. */
-async function reportBackNote($: EngineInterface): Promise<string> {
-  const here = await currentRoot($)
+async function reportBackNote($: EngineInterface, s: Session): Promise<string> {
+  const here = await currentRoot($, s)
   const from = here ? `the Claude session on ${here}` : 'the Claude session that handed this over'
   return (
     `\n\nKeep ${from} posted ${reportBackTo(await $.session.id())}: ` +
@@ -923,9 +882,9 @@ async function asksHandOver($: EngineInterface, o: Options): Promise<boolean> {
 }
 
 /** Where the command runs: the option's choice, else the user's. */
-async function pickRunTarget($: EngineInterface, o: Options, command: string): Promise<RunTarget> {
+async function pickRunTarget($: EngineInterface, s: Session, o: Options, command: string): Promise<RunTarget> {
   if (o.runTarget !== 'ask') return o.runTarget
-  const choice = await choose($, `Where should \`${command}\` run?`, 'Command', [
+  const choice = await choose($, s, `Where should \`${command}\` run?`, 'Command', [
     {
       label: RUN_HERE,
       description: 'Claude runs it in this session, as usual: it reads the output, and keeps a long-running command in the background.',
@@ -979,13 +938,14 @@ async function commandVerdict($: EngineInterface, command: string): Promise<Verd
  * undefined to run it here. */
 async function runInTerminal(
   $: EngineInterface,
+  s: Session,
   o: Options,
   command: string,
   name?: string,
   directory?: string,
   where?: RunTarget,
 ): Promise<string | undefined> {
-  const target = where && where !== 'ask' ? where : await pickRunTarget($, o, command)
+  const target = where && where !== 'ask' ? where : await pickRunTarget($, s, o, command)
   if (target === 'here' || target === 'ask') return undefined
   const dir = directory ? await resolvePath($, directory) : await $.session.cwd()
   const named = name ? ['--name', name] : []
@@ -1049,6 +1009,90 @@ async function registerRunTool($: EngineInterface): Promise<void> {
   })
 }
 
+/** What one session's mod keeps between its hooks: created by `register`, passed
+ * along next to `$`, never at module level. */
+type Session = {
+  /** The user's last prompt, the task a hand-over started by the guard carries. */
+  lastPrompt: string | undefined
+  /** Commands the user chose to run here: not offered a pane again. */
+  runHere: Set<string>
+  /** The session's repository, found once; a failure is tried again on the next call. */
+  root: Promise<string | null> | undefined
+  /** Questions on their way, by repository: tool calls made together ask once. */
+  asking: Map<string, Promise<HandedOver>>
+  routed: Map<string, Routed>
+  lastAttention: Attention | undefined
+  /** The state to record next, once the `signal` process running ends. */
+  unsignalled: Attention | undefined
+  signalling: boolean
+  /** Turns the spinner while a switch is announced. */
+  spinning: Timer | undefined
+  waitingDir: string | undefined
+  keystrokeNotedAt: number
+  /** The watcher's files as last read, by name, with the size and time they had. */
+  watched: Map<string, { mtimeMs: number; size: number; value: unknown }>
+  /** The trail band this session showed when the user typed here: put away for good. */
+  dismissedTrail: number | undefined
+  /** The trail band shown, as the `ui.key` hook reads it: a key cannot wait on state. */
+  shownTrail: Walked | null
+  /** When the trail band went away by itself: a walking key typed as it did is dropped. */
+  trailGoneAt: number
+  /** A key's hooks must answer within 50 ms, or the key goes on into the prompt box:
+   * held down, a walking key repeats faster than awaiting anything allows. What the
+   * decision needs is kept here instead: when the band was last followed, whether the
+   * prompt box is empty (each edit, each poll), whether a walk is under way. */
+  polledAt: number
+  draftEmpty: boolean
+  walking: boolean
+  /** The session the walking keys picked, not gone to yet: held down, they move the
+   * band's pick in place (the tab switch would stop the key's repeat), and the switch
+   * happens once they rest for SETTLE_MS, longer than a key takes to start repeating. */
+  picked: string | null
+  /** Whether the pick is the question 0 went to: answered, the watcher brings the
+   * user back. */
+  pickedToAnswer: boolean
+  settling: Timer | undefined
+  /** When this session's mod started, and whether it asked for its reload: a reload
+   * asked for after (`cc-ghostty waiting reload`) reloads it. */
+  startedAt: number
+  reloading: boolean
+  /** The names `/rename` was run with by this mod, whose answer it hides. */
+  autoRenames: Set<string>
+  /** `$.ui.ask` takes labels only: its AskUserQuestion call gets their descriptions
+   * here. */
+  described: Map<string, Choice[]>
+}
+
+function newSession(): Session {
+  return {
+    lastPrompt: undefined,
+    runHere: new Set(),
+    root: undefined,
+    asking: new Map(),
+    routed: new Map(),
+    lastAttention: undefined,
+    unsignalled: undefined,
+    signalling: false,
+    spinning: undefined,
+    waitingDir: undefined,
+    keystrokeNotedAt: 0,
+    watched: new Map(),
+    dismissedTrail: undefined,
+    shownTrail: null,
+    trailGoneAt: -Infinity,
+    polledAt: 0,
+    draftEmpty: true,
+    walking: false,
+    picked: null,
+    pickedToAnswer: false,
+    settling: undefined,
+    startedAt: Infinity,
+    reloading: false,
+    autoRenames: new Set(),
+    described: new Map(),
+  }
+}
+
 const entries = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string' && v.trim() !== '')
 
@@ -1075,13 +1119,13 @@ function optionsOf(options: unknown): Options {
 
 export const register: Register = (on, options) => {
   const o = optionsOf(options)
-  let lastAttention: Attention | undefined
+  const s = newSession()
 
   on('session.state', ($, e, next) => {
-    const now = attentionOf(e, lastAttention)
-    if (now !== undefined && now !== lastAttention) {
-      lastAttention = now
-      signal($, o, now)
+    const now = attentionOf(e, s.lastAttention)
+    if (now !== undefined && now !== s.lastAttention) {
+      s.lastAttention = now
+      signal($, s, o, now)
     }
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -1093,7 +1137,7 @@ export const register: Register = (on, options) => {
       const naming = startsAfresh($)
         .then(fresh => (fresh ? suggestedName($) : ''))
         .catch(() => '')
-      $.clock.after(0, () => void rename($, naming))
+      $.clock.after(0, () => void rename($, s, naming))
     }
     if (await asksHandOver($, o).catch(() => true)) await registerHandOverTool($)
     await $.tool.register({
@@ -1121,10 +1165,10 @@ export const register: Register = (on, options) => {
     const inGhostty = await insideGhostty($).catch(() => false)
     if (o.runTarget !== 'here' && inGhostty) await registerRunTool($)
     if (e.isInteractive && inGhostty && (o.autoSwitch !== 'off' || o.bandAlways)) {
-      startedAt = await $.clock.now()
+      s.startedAt = await $.clock.now()
       const dir = (await cli($, ['waiting', 'where']).catch(() => '')).trim()
       if (!dir) return next(e)
-      waitingDir = dir
+      s.waitingDir = dir
       void cli($, ['waiting', 'start', '--order', o.order]).catch(() => undefined)
       const own = await $.session.id()
       // The watcher knows the session by its tab's id, which a conversation Claude
@@ -1133,7 +1177,7 @@ export const register: Register = (on, options) => {
       let tabSession = own
       let tabAskedAt = -Infinity
       const follow = async (): Promise<number> => {
-        const { listed, nextMs } = await followWatcher($, o, dir, tabSession)
+        const { listed, nextMs } = await followWatcher($, s, o, dir, tabSession)
         const now = await $.clock.now()
         if (listed.length > 0 && !listed.includes(tabSession) && now - tabAskedAt >= TAB_SESSION_REFRESH_MS) {
           tabAskedAt = now
@@ -1207,13 +1251,13 @@ export const register: Register = (on, options) => {
     const offered = offer(t, o.keyboard)
     const answer = offered?.[0] ?? ''
     const press = offered?.[1] ?? ''
-    const working = atWork(t, o.keyboard)
+    const working = atWork(t, o.keyboard, s.picked)
     const answering = answer
       ? [
           h(Text, { dimColor: true }, working ? ' · ' : '  '),
           h(
             Button,
-            { key: 'question', label: answer, onPress: async () => pick($, o, 'question'), ...(terminal ? { plain: true as const } : {}) },
+            { key: 'question', label: answer, onPress: async () => pick($, s, o, 'question'), ...(terminal ? { plain: true as const } : {}) },
             h(Text, { color: QUESTION_COLOR }, answer),
           ),
           h(Text, { dimColor: true }, ` ${press}`),
@@ -1224,7 +1268,7 @@ export const register: Register = (on, options) => {
           h(Text, {}, '  '),
           h(
             Button,
-            { key: 'working', label: working[0], onPress: async () => pick($, o, 'working'), ...(terminal ? { plain: true as const } : {}) },
+            { key: 'working', label: working[0], onPress: async () => pick($, s, o, 'working'), ...(terminal ? { plain: true as const } : {}) },
             h(Text, { color: 'error' }, working[0]),
           ),
           h(Text, { dimColor: true }, ` ${working[1]}`),
@@ -1242,10 +1286,10 @@ export const register: Register = (on, options) => {
       where.length + back.length + forth.length + here.length + counting.length + (resume ? resume.length + 1 : 0) + (answer ? answer.length + press.length + 3 : 0) + (working ? working[0].length + working[1].length + 3 : 0),
       notes,
       ...(alone ? [h(Text, {}, where)] : [...dotTexts(t).map(([props, text]) => h(Text, props, text)), h(Text, {}, ' ')]),
-      previous === undefined ? greyed(back) : pressable('back', back, () => walkTrail($, o, 'back'), toBack),
+      previous === undefined ? greyed(back) : pressable('back', back, () => walkTrail($, s, o, 'back'), toBack),
       ...(toBack ? countdown : []),
       h(Text, {}, here),
-      following === undefined ? greyed(forth) : pressable('forward', forth, () => walkTrail($, o, 'forward'), toForth),
+      following === undefined ? greyed(forth) : pressable('forward', forth, () => walkTrail($, s, o, 'forward'), toForth),
       ...(toBack ? [] : countdown),
       ...resuming,
       ...followingWork,
@@ -1269,7 +1313,7 @@ export const register: Register = (on, options) => {
     // change from one session to the next, the dots stay put. The question 0 goes to
     // comes before them.
     const offered = trail ? offer(trail, o.keyboard) : null
-    const working = trail ? atWork(trail, o.keyboard) : null
+    const working = trail ? atWork(trail, o.keyboard, s.picked) : null
     const dots =
       trail !== null && trail.names.length > 1
         ? [
@@ -1293,24 +1337,24 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('ui.key', ($, e, next) => {
-    const trail = shownTrail
+    const trail = s.shownTrail
     const step = walkStep(o.keyboard, e)
     if (step && e.component === 'Prompt') {
-      if (bandTakes(trail, o.keyboard)) {
-        void noteKeystroke($, o).catch(() => undefined)
+      if (bandTakes(s, trail, o.keyboard)) {
+        void noteKeystroke($, s, o).catch(() => undefined)
         if (step === 'resume') {
           if (trail?.byHand) void resumeAutoSwitch($).catch(() => undefined)
           return {}
         }
-        pick($, o, step === 'back' ? -1 : step === 'forward' ? 1 : step)
+        pick($, s, o, step === 'back' ? -1 : step === 'forward' ? 1 : step)
         return {}
       }
     }
     const passed = next(e)
-    void noteKeystroke($, o).catch(() => undefined)
+    void noteKeystroke($, s, o).catch(() => undefined)
     if (trail && !o.bandAlways) {
-      dismissedTrail = trail.movedAt
-      shownTrail = null
+      s.dismissedTrail = trail.movedAt
+      s.shownTrail = null
       void update($, TRAIL, () => null).catch(() => undefined)
     }
     return passed
@@ -1318,12 +1362,12 @@ export const register: Register = (on, options) => {
 
   on('prompt.edit', async ($, e, next) => {
     // A walking digit that slipped past `ui.key` still never lands in the empty box.
-    if (e.key && !e.key.ctrl && !e.key.meta && o.keyboard === 'pad' && WALK_DIGITS[e.key.key] && !e.text && bandTakes(shownTrail, o.keyboard)) {
+    if (e.key && !e.key.ctrl && !e.key.meta && o.keyboard === 'pad' && WALK_DIGITS[e.key.key] && !e.text && bandTakes(s, s.shownTrail, o.keyboard)) {
       return { text: e.text, cursor: e.cursor }
     }
     if ((await read($, ANNOUNCED)) !== null) void cancelAnnounced($, 'prompt edited').catch(() => undefined)
     const edited = await next(e)
-    draftEmpty = !edited.text
+    s.draftEmpty = !edited.text
     return edited
   }).catch(($, e, next) => next(e))
 
@@ -1331,14 +1375,14 @@ export const register: Register = (on, options) => {
   // drawn (its echo line is the engine's, which no hook reaches; a `/rename` the
   // person types keeps its answer).
   on('ui.render', { component: 'CommandOutput' }, ($, e, next) => {
-    if (e.props.command !== 'rename' || !autoRenames.has(e.props.args)) return next(e)
+    if (e.props.command !== 'rename' || !s.autoRenames.has(e.props.args)) return next(e)
     const { Box } = $.ui.resolve(e)
     return h(Box, {}) as RenderElement
   })
 
   on('prompt.submit', ($, e, next) => {
-    if (!e.command && !e.isMeta) lastPrompt = e.text
-    draftEmpty = true
+    if (!e.command && !e.isMeta) s.lastPrompt = e.text
+    s.draftEmpty = true
     return next(e)
    }).catch(($, e, next) => next(e))
 
@@ -1350,7 +1394,7 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  on('tool.call', { tool: 'AskUserQuestion' }, ($, e, next) => next(withDescriptions(e))).catch(
+  on('tool.call', { tool: 'AskUserQuestion' }, ($, e, next) => next(withDescriptions(s, e))).catch(
     ($, e, next) => next(e),
   )
 
@@ -1363,8 +1407,8 @@ export const register: Register = (on, options) => {
     if (where) await forgetKeptHere($, target.root).catch(() => undefined)
     const root = target.root
     const { went, unreachable } = where
-      ? await handOver($, { ...target, root }, input.prompt, where)
-      : await handOverOnce($, root, input.prompt, async () => ({ ...target, root }))
+      ? await handOver($, s, { ...target, root }, input.prompt, where)
+      : await handOverOnce($, s, root, input.prompt, async () => ({ ...target, root }))
     const failed = unreachableNote(unreachable)
     if (!went) {
       return { result: `The user wants this done here, in this session. Go ahead with it.${failed}` }
@@ -1386,7 +1430,7 @@ export const register: Register = (on, options) => {
           'Report only to the session_id the task handed over gives.',
       }
     }
-    const here = await currentRoot($)
+    const here = await currentRoot($, s)
     const to = here ? ` to the Claude session on ${here}` : ''
     const sent = await $.session.send({
       to: { sessionId: input.session_id },
@@ -1415,9 +1459,9 @@ export const register: Register = (on, options) => {
     if (!(await insideGhostty($))) {
       return { result: 'This session does not run in Ghostty: run the command with Bash.' }
     }
-    const went = await runInTerminal($, o, input.command, input.name, input.directory, where)
+    const went = await runInTerminal($, s, o, input.command, input.name, input.directory, where)
     if (!went) {
-      runHere.add(input.command)
+      s.runHere.add(input.command)
       return { result: 'The user wants it run here, in this session: run it with Bash.' }
     }
     return {
@@ -1440,15 +1484,15 @@ export const register: Register = (on, options) => {
     if (
       o.runTarget === 'here' ||
       typeof command !== 'string' ||
-      runHere.has(command) ||
+      s.runHere.has(command) ||
       !watchedCommand(command, o.runRules)
     ) {
       return next(e)
     }
     if (!(await insideGhostty($)) || (await sandboxed($))) return next(e)
-    const went = await runInTerminal($, o, command)
+    const went = await runInTerminal($, s, o, command)
     if (!went) {
-      runHere.add(command)
+      s.runHere.add(command)
       return next(e)
     }
     return {
@@ -1460,18 +1504,18 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined || !(await asksHandOver($, o))) return next(e)
     const targets = toolTargets(e as unknown as { tool: string } & Record<string, unknown>)
     if (!targets.length) return next(e)
-    const here = await currentRoot($)
+    const here = await currentRoot($, s)
     for (const raw of targets) {
       const path = await resolvePath($, raw)
       if (here && (path === here || path.startsWith(`${here}/`))) continue
       const dir = e.tool === 'Bash' ? path : dirname(path)
-      const found = await routeOf($, dir)
+      const found = await routeOf($, s, dir)
       // A clone in a scratchpad is read or tried out, not a project to hand over.
       if (!found.root || found.root === here || found.temporary) continue
 
       const root = found.root
-      const prompt = lastPrompt ?? `Continue this in ${root}.`
-      const { went, unreachable } = await handOverOnce($, root, prompt, async () => ({
+      const prompt = s.lastPrompt ?? `Continue this in ${root}.`
+      const { went, unreachable } = await handOverOnce($, s, root, prompt, async () => ({
         ...(found.fresh ?? (await route($, dir))),
         root,
       }))
