@@ -13,7 +13,7 @@ from cc_ghostty import cli as cli_module
 from cc_ghostty.cli import main
 from cc_ghostty.commands.waiting import duration_seconds
 from cc_ghostty.ghostty import linux
-from cc_ghostty.waiting import files
+from cc_ghostty.waiting import files, roster
 
 T0 = 1_000_000.0
 
@@ -57,7 +57,7 @@ class Desktop:
 @pytest.fixture(autouse=True)
 def waiting_first() -> None:
     """Most tests here are about the queue: the band in waiting order."""
-    waiting.set_order("waiting")
+    roster.set_order("waiting")
 
 
 @pytest.fixture
@@ -110,7 +110,7 @@ def test_the_queue_takes_questions_first_then_the_longest_waiting(
     _record("ops", attention.WORKING, at=0)
     _record("elsewhere", attention.WAITING, at=0)
 
-    found = waiting.queue(live, attention.all_recorded(), leaving_out="id-web")
+    found = roster.queue(live, attention.all_recorded(), leaving_out="id-web")
 
     assert [e.name for e in found] == ["docs", "api"]
 
@@ -125,7 +125,7 @@ def test_the_watcher_switches_only_where_auto_switch_lets_it(
     _run(watcher, desktop, [(0, 5), (3, 8)])
 
     assert files.read_pending() is None
-    listed = json.loads(waiting._roster_path().read_text())
+    listed = json.loads(roster.roster_path().read_text())
     assert [(e["name"], e["queued"]) for e in listed] == [
         ("web", True),
         ("docs", False),
@@ -137,7 +137,7 @@ def test_a_visited_session_leaves_the_queue(live: list[sessions.Session]) -> Non
     _record("web", attention.DONE, at=1)
     attention.mark_served("id-web")
 
-    assert waiting.queue(live, attention.all_recorded()) == []
+    assert roster.queue(live, attention.all_recorded()) == []
 
 
 def test_idle_announces_then_switches_to_the_next_session(desktop: Desktop) -> None:
@@ -374,7 +374,7 @@ def test_it_never_switches_where_idle_time_cannot_be_told(
     assert watcher.tick(T0 + 20)
 
     assert files.read_pending() is None
-    assert waiting._roster_path().exists()
+    assert roster.roster_path().exists()
 
 
 def test_one_watcher_at_a_time(desktop: Desktop) -> None:
@@ -629,7 +629,7 @@ def test_the_list_goes_questions_first_then_finished_turns_then_the_rest(
     _record("ops", attention.DONE, at=1)
     _record("elsewhere", attention.WAITING, at=0)
 
-    listed = waiting.roster(live, attention.all_recorded())
+    listed = roster.roster(live, attention.all_recorded())
 
     assert [e.name for e in listed] == ["docs", "ops", "web", "idle", "api"]
 
@@ -644,7 +644,7 @@ def test_the_watcher_lists_every_session_in_ghostty_for_the_bands(
 
     _run(watcher, desktop, [(0, 0.5)])
 
-    listed = json.loads(waiting._roster_path().read_text())
+    listed = json.loads(roster.roster_path().read_text())
     assert [(e["name"], e["state"]) for e in listed] == [
         ("docs", "waiting"),
         ("web", "done"),
@@ -838,11 +838,11 @@ def test_reload_is_asked_of_every_session() -> None:
 
 
 def _listed() -> list[str]:
-    return [e["name"] for e in json.loads(waiting._roster_path().read_text())]
+    return [e["name"] for e in json.loads(roster.roster_path().read_text())]
 
 
 def test_the_band_follows_the_tabs_window_by_window(desktop: Desktop) -> None:
-    waiting.set_order("tabs")
+    roster.set_order("tabs")
     desktop.tabs = [["docs"], ["web", "api"]]
     _record("api", attention.WAITING, at=0)
 
@@ -854,7 +854,7 @@ def test_the_band_follows_the_tabs_window_by_window(desktop: Desktop) -> None:
 def test_the_panes_of_a_tab_follow_it_once_the_user_moved_between_them(
     desktop: Desktop, live: list[sessions.Session]
 ) -> None:
-    waiting.set_order("tabs")
+    roster.set_order("tabs")
     for session, started in zip(live, (1.0, 2.0, 3.0)):
         session.started_at = started
     watcher = waiting.Watcher(desktop)
@@ -875,17 +875,17 @@ def test_the_band_lists_by_start_either_way(
     for session, started in zip(live, (2.0, 1.0, 3.0)):
         session.started_at = started
 
-    waiting.set_order("oldest")
+    roster.set_order("oldest")
     waiting.Watcher(desktop).tick(T0)
     assert _listed() == ["web", "api", "docs"]
 
-    waiting.set_order("newest")
+    roster.set_order("newest")
     waiting.Watcher(desktop).tick(T0)
     assert _listed() == ["docs", "api", "web"]
 
 
 def test_walking_follows_the_band_as_listed(desktop: Desktop) -> None:
-    waiting.set_order("newest")
+    roster.set_order("newest")
     for session, started in zip(sessions.live(), (1.0, 2.0, 3.0)):
         session.started_at = started
     waiting.Watcher(desktop).tick(T0)
@@ -900,10 +900,10 @@ def test_a_session_changing_state_shows_in_the_list_at_once(desktop: Desktop) ->
     assert main(["signal", "done", "--session", "id-web", "--order", "tabs"]) == 0
 
     states = {
-        e["name"]: e["state"] for e in json.loads(waiting._roster_path().read_text())
+        e["name"]: e["state"] for e in json.loads(roster.roster_path().read_text())
     }
     assert states["web"] == "done"
-    assert waiting.order() == "tabs"
+    assert roster.order() == "tabs"
 
 
 def test_a_question_answered_takes_the_user_back(desktop: Desktop) -> None:
@@ -1028,7 +1028,7 @@ def test_without_automatic_switches_the_desktop_is_not_asked_for_input(
 def test_the_tabs_are_walked_again_only_when_they_may_have_changed(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop, live: list[sessions.Session]
 ) -> None:
-    waiting.set_order("tabs")
+    roster.set_order("tabs")
     desktop.tabs = [["api", "web", "docs"]]
     walks: list[float] = []
     walk = desktop.layout
@@ -1054,7 +1054,7 @@ def test_the_tabs_are_walked_again_only_when_they_may_have_changed(
 def test_the_watcher_snapshots_the_tabs_it_walks_whatever_the_order(
     desktop: Desktop, live: list[sessions.Session]
 ) -> None:
-    waiting.set_order("waiting")
+    roster.set_order("waiting")
     desktop.tabs = [["api", "web"], ["docs"]]
     by_name = {s.name: s.session_id for s in live}
 
@@ -1120,7 +1120,7 @@ def test_the_watcher_gives_up_after_ten_failures_in_a_row(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop, sleeps: list[float]
 ) -> None:
     calls = _ticks(monkeypatch, *[OSError("disk full")] * 10)
-    waiting.write_roster([])
+    roster.write_roster([])
 
     waiting.watch(desktop)  # type: ignore[arg-type]
 
@@ -1132,7 +1132,7 @@ def test_the_watcher_gives_up_after_ten_failures_in_a_row(
         "watcher gave up",
         "watcher stopped",
     ]
-    assert not waiting._roster_path().exists()
+    assert not roster.roster_path().exists()
 
 
 def test_a_tick_that_succeeds_resets_the_failures(
