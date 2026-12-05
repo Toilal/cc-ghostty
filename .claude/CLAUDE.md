@@ -77,7 +77,9 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     - `moves.py` — the moves made from a band (`waiting back`, `forward`, `to`);
     - `watcher.py` — the watcher (`watch`, one per machine, running while sessions
       are open in Ghostty) that, with `auto_switch` on, brings them to the front in
-      turn once the user is idle, announcing each switch.
+      turn once the user is idle, announcing each switch. Each tick reads
+      (`observe`), writes what it saw (`publish`), then applies `decide`, which
+      touches no file.
   - `idle.py` — seconds since the last keyboard or mouse input (Mutter, IOKit), and
     the spells of idleness the watcher follows (`Activity`: a key ends one, mouse
     input only when seen again within a second).

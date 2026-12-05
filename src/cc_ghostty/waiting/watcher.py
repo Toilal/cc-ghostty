@@ -12,6 +12,7 @@ import time
 import traceback
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -41,6 +42,45 @@ ANSWER_REACH_SECONDS = 10.0
 
 def _lock_path() -> Path:
     return files.state_dir() / "watch.lock"
+
+
+@dataclass
+class Seen:
+    """One look at the desktop: the sessions and their states, the user's input,
+    the terminal with the keyboard (`current`, the session it shows), the queue
+    (`waiting`), the round's trail without the sessions gone (`gone_from_trail`
+    when some were, for `publish` to write), and whether the switches are paused
+    or walked by hand (`paused`)."""
+
+    now: float
+    live: list[sessions.Session]
+    states: dict[str, attention.Attention]
+    idle_known: bool
+    idle_for: float
+    last_input: float | None
+    title: str | None
+    current: str | None
+    waiting: list[roster.Entry]
+    trail: files.Trail | None
+    paused: bool
+    gone_from_trail: bool = False
+    by_id: dict[str, sessions.Session] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        self.by_id = {s.session_id: s for s in self.live}
+
+    def input_after(self, moment: float) -> bool:
+        return self.last_input is not None and self.last_input > moment
+
+
+@dataclass(frozen=True)
+class Decision:
+    """At most one of: a switch to announce, why to call the one announced off, the
+    switch to carry out now. None of them: nothing to do."""
+
+    announce: files.Pending | None = None
+    call_off: str | None = None
+    switch: files.Pending | None = None
 
 
 class Watcher:
@@ -172,26 +212,46 @@ class Watcher:
         self.activity.observe(now, raw, files.last_keystroke())
         return True
 
-    def tick(self, now: float) -> bool:
-        """One look at the desktop; False once there is nothing left to watch."""
-        if reason := files.take_cancel():
-            self._set_pending(None, reason)
-            self.switched_while_idle = True
+    def observe(self, now: float) -> Seen:
+        """Every read of one look at the desktop: the sessions and their states, the
+        user's input, the terminal with the keyboard, the round's trail and the
+        pause."""
         live = self.live(now)
-        by_id = {s.session_id: s for s in live}
         states = attention.all_recorded()
+        alive = {s.session_id for s in live}
         # The user's input matters only to automatic switches: without any, the
         # desktop is not asked for it.
         self.needs_idle = self.pending is not None or any(
             state.auto_switch != attention.SETTING_OFF
             for sid, state in states.items()
-            if sid in by_id
+            if sid in alive
         )
         if not self.needs_idle:
             self.activity = idle.Activity()
-        idle_known = self.needs_idle and self.sample(now)
-        self.idle_known = idle_known
-        if self.needs_idle and not idle_known:
+        self.idle_known = self.needs_idle and self.sample(now)
+        title = self.backend.focused_title()
+        current = roster.focused_session(title, live)
+        on_disk = files.read_trail()
+        trail = files.without_gone(on_disk, live) if on_disk is not None else None
+        return Seen(
+            now=now,
+            live=live,
+            states=states,
+            idle_known=self.idle_known,
+            idle_for=self.activity.idle_for(now),
+            last_input=self.activity.last_input,
+            title=title,
+            current=current,
+            waiting=roster.queue(live, states, leaving_out=current),
+            trail=trail,
+            gone_from_trail=trail is not on_disk,
+            paused=files.paused_until() is not None or files.by_hand(),
+        )
+
+    def _heed_input(self, seen: Seen) -> None:
+        """The switch announced called off by input, or when input cannot be told;
+        a new idle spell, which allows a new switch."""
+        if self.needs_idle and not seen.idle_known:
             self._set_pending(None, "idle time unknown")
         if self.pending and self.activity.input_after(self.pending.announced_at):
             self._set_pending(None, "keyboard or mouse input")
@@ -200,21 +260,18 @@ class Watcher:
             if self.idle_spell is not None:
                 self.switched_while_idle = False
             self.idle_spell = self.activity.idle_since
-        idle_for = self.activity.idle_for(now)
 
-        self._drop_gone_from_trail(live)
-        title = self.backend.focused_title()
-        current = roster.focused_session(title, live)
-        self.follow_tabs(now, title, live)
-        if current and current in states:
-            attention.mark_served(current)
-            states[current].served = True
-        if self.home and (self.home not in by_id or current == self.home):
-            self.home = None
-        self._back_from_answer(current, states, by_id, now)
-        waiting = roster.queue(live, states, leaving_out=current)
-        queued = {e.session.session_id for e in waiting}
-        listed_now = roster.roster(live, states, roster.order(), self.places)
+    def publish(self, seen: Seen) -> list[roster.Entry]:
+        """What a look found, written for the others: the trail without the
+        sessions gone, the tabs, the session reached marked as visited, and the
+        band's list (`sessions.json`), which it returns."""
+        if seen.gone_from_trail:
+            files.write_trail(seen.trail)
+        self.follow_tabs(seen.now, seen.title, seen.live)
+        if seen.current and seen.current in seen.states:
+            attention.mark_served(seen.current)
+        listed_now = roster.roster(seen.live, seen.states, roster.order(), self.places)
+        queued = {e.session.session_id for e in seen.waiting}
         listed = [
             (e.session.session_id, e.name, e.state, e.session.session_id in queued)
             for e in listed_now
@@ -222,110 +279,60 @@ class Watcher:
         if listed != self.listed:
             self.listed = listed
             roster.write_roster(listed_now, queued)
+        return listed_now
 
-        settled = not waiting and self.home is None and self.pending is None
-        if settled and files.read_trail() is not None:
+    def tick(self, now: float) -> bool:
+        """One look at the desktop; False once there is nothing left to watch."""
+        # Ahead of the look: a switch called off changes whether it asks the idle
+        # time.
+        if reason := files.take_cancel():
+            self._set_pending(None, reason)
+            self.switched_while_idle = True
+        seen = self.observe(now)
+        self._heed_input(seen)
+        if self.home and (self.home not in seen.by_id or seen.current == self.home):
+            self.home = None
+        listed = self.publish(seen)
+        self._back_from_answer(seen.current, seen.states, seen.by_id, now)
+        settled = not seen.waiting and self.home is None and self.pending is None
+        if settled and seen.trail is not None:
             files.write_trail(None)
             files.log_event("nothing waits any more: the round is over")
-        if not listed_now and settled:
+        if not listed and settled:
             self.empty_ticks += 1
             return self.empty_ticks < EMPTY_TICKS_BEFORE_EXIT
         self.empty_ticks = 0
-        if not idle_known or settled:
-            return True
-        if files.paused_until() is not None or files.by_hand():
-            self._set_pending(None, "paused")
-            return True
-        if self.pending is not None:
-            self._follow_pending(now, current, waiting, by_id)
-            return True
-        if returning := self._return_due(now, current):
-            self._set_pending(returning)
-            return True
-        if self.switched_while_idle or current is None:
-            return True
-        here = states.get(current)
-        if (
-            here is None
-            or here.auto_switch == attention.SETTING_OFF
-            or here.state == attention.WAITING
-            or idle_for < here.delay
-        ):
-            return True
-        switchable = [
-            e
-            for e in waiting
-            if attention.applies(e.state, states[e.session.session_id].auto_switch)
-        ]
-        if switchable:
-            target = switchable[0]
-            self._set_pending(
-                files.Pending(
-                    current,
-                    target.session.session_id,
-                    target.name,
-                    target.state,
-                    now,
-                    now + COUNTDOWN_SECONDS,
-                )
-            )
-        elif self.home and self.home != current:
-            home = by_id[self.home]
-            name = home.name or home.session_id[:8]
-            self._set_pending(
-                files.Pending(
-                    current, self.home, name, files.HOME, now, now + COUNTDOWN_SECONDS
-                )
-            )
+        decision = decide(seen, self.pending, self.home, self.switched_while_idle)
+        if decision.call_off is not None:
+            self._set_pending(None, decision.call_off)
+        elif decision.announce is not None:
+            self._set_pending(decision.announce)
+        elif decision.switch is not None:
+            self._switch(decision.switch, seen)
         return True
 
-    def _follow_pending(
-        self,
-        now: float,
-        current: str | None,
-        waiting: list[roster.Entry],
-        by_id: dict[str, sessions.Session],
-    ) -> None:
-        pending = self.pending
-        assert pending is not None
-        target = by_id.get(pending.to_session)
-        still_waits = pending.kind in (files.HOME, files.RETURN) or any(
-            e.session.session_id == pending.to_session for e in waiting
-        )
-        if current != pending.from_session or target is None or not still_waits:
-            why = (
-                f"focus now on {self.backend.focused_title()!r}"
-                if current != pending.from_session
-                else "target gone"
-                if target is None
-                else "target no longer waits"
-            )
-            self._set_pending(None, why)
-            return
-        if now < pending.deadline:
-            return
+    def _switch(self, pending: files.Pending, seen: Seen) -> None:
         self._set_pending(None)
         self.switched_while_idle = True
-        if not self.backend.focus(target):
+        if not self.backend.focus(seen.by_id[pending.to_session]):
             files.log_event(f"could not focus {pending.to_name}")
             return
         files.log_event(f"switched to {pending.to_name}")
         if pending.kind in (files.HOME, files.RETURN):
-            self._went_back(pending, now)
+            self._went_back(pending, seen.now)
             return
-        left = by_id.get(pending.from_session)
+        left = seen.by_id.get(pending.from_session)
         left_name = (left.name if left else None) or pending.from_session[:8]
         files.extend_trail(
-            pending.from_session, left_name, pending.to_session, pending.to_name, now
+            pending.from_session,
+            left_name,
+            pending.to_session,
+            pending.to_name,
+            seen.now,
         )
         attention.mark_served(pending.to_session)
         if self.home is None:
             self.home = pending.from_session
-
-    def _drop_gone_from_trail(self, live: list[sessions.Session]) -> None:
-        trail = files.read_trail()
-        if trail is not None and (kept := files.without_gone(trail, live)) is not trail:
-            files.write_trail(kept)
 
     def _went_back(self, pending: files.Pending, now: float) -> None:
         """Back where the round started, or the last switch undone: the session
@@ -346,28 +353,105 @@ class Watcher:
             if left is not None:
                 attention.ring(left.pid)
 
-    def _return_due(self, now: float, current: str | None) -> files.Pending | None:
-        """The last switch, with nothing done since: undone, announced in time for
-        its countdown to end RETURN_SECONDS after it."""
-        trail = files.read_trail()
-        if (
-            trail is None
-            or not trail.auto
-            or trail.index == 0
-            or current != trail.current
-            or self.activity.input_after(trail.moved_at)
-            or now < trail.moved_at + RETURN_SECONDS - COUNTDOWN_SECONDS
-        ):
-            return None
-        back_to = trail.sessions[trail.index - 1]
-        return files.Pending(
-            current,
-            back_to,
-            trail.names[trail.index - 1],
-            files.RETURN,
-            now,
-            now + COUNTDOWN_SECONDS,
+
+def decide(
+    seen: Seen,
+    pending: files.Pending | None,
+    home: str | None,
+    switched_while_idle: bool,
+) -> Decision:
+    """What to do after a look: announce a switch (to the next session of the queue
+    `auto_switch` lets the user be taken to, back to the session the last switch
+    left, or home once the queue is empty), call the one announced off, or carry it
+    out once its countdown ends. One switch per idle spell (`switched_while_idle`),
+    none away from a question, none while paused."""
+    settled = not seen.waiting and home is None and pending is None
+    if not seen.idle_known or settled:
+        return Decision()
+    if seen.paused:
+        return Decision(call_off="paused")
+    if pending is not None:
+        return _follow(seen, pending)
+    if returning := _return_due(seen):
+        return Decision(announce=returning)
+    current = seen.current
+    if switched_while_idle or current is None:
+        return Decision()
+    here = seen.states.get(current)
+    if (
+        here is None
+        or here.auto_switch == attention.SETTING_OFF
+        or here.state == attention.WAITING
+        or seen.idle_for < here.delay
+    ):
+        return Decision()
+    switchable = [
+        e
+        for e in seen.waiting
+        if attention.applies(e.state, seen.states[e.session.session_id].auto_switch)
+    ]
+    now = seen.now
+    if switchable:
+        target = switchable[0]
+        return Decision(
+            announce=files.Pending(
+                current,
+                target.session.session_id,
+                target.name,
+                target.state,
+                now,
+                now + COUNTDOWN_SECONDS,
+            )
         )
+    if home and home != current:
+        found = seen.by_id[home]
+        name = found.name or found.session_id[:8]
+        return Decision(
+            announce=files.Pending(
+                current, home, name, files.HOME, now, now + COUNTDOWN_SECONDS
+            )
+        )
+    return Decision()
+
+
+def _follow(seen: Seen, pending: files.Pending) -> Decision:
+    """The switch announced, called off once the user, its target or the target's
+    wait is gone, carried out at its deadline."""
+    if seen.current != pending.from_session:
+        return Decision(call_off=f"focus now on {seen.title!r}")
+    if pending.to_session not in seen.by_id:
+        return Decision(call_off="target gone")
+    still_waits = pending.kind in (files.HOME, files.RETURN) or any(
+        e.session.session_id == pending.to_session for e in seen.waiting
+    )
+    if not still_waits:
+        return Decision(call_off="target no longer waits")
+    if seen.now < pending.deadline:
+        return Decision()
+    return Decision(switch=pending)
+
+
+def _return_due(seen: Seen) -> files.Pending | None:
+    """The last switch, with nothing done since: undone, announced in time for its
+    countdown to end RETURN_SECONDS after it."""
+    trail = seen.trail
+    if (
+        trail is None
+        or not trail.auto
+        or trail.index == 0
+        or seen.current != trail.current
+        or seen.input_after(trail.moved_at)
+        or seen.now < trail.moved_at + RETURN_SECONDS - COUNTDOWN_SECONDS
+    ):
+        return None
+    return files.Pending(
+        trail.current,
+        trail.sessions[trail.index - 1],
+        trail.names[trail.index - 1],
+        files.RETURN,
+        seen.now,
+        seen.now + COUNTDOWN_SECONDS,
+    )
 
 
 @contextmanager
