@@ -273,7 +273,8 @@ cc-ghostty run outside Claude. `restore` always resumes a session on its own acc
 
 ## Handing work over to another repository
 
-A mod (Claude Code function hooks, `hooks/register.ts`) adds:
+A mod (Claude Code function hooks, `hooks/register.ts` and the modules it imports,
+`hand-over.ts` for this part) adds:
 
 - a `hand_over` tool, whose description has Claude offer the hand-over when you ask
   for work in another repository. What Claude needs to know lives in the tools'

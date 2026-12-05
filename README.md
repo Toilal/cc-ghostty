@@ -237,7 +237,8 @@ nothing anywhere.
   directory, `CLAUDE_CONFIG_DIR`, Claude's pid, Ghostty tab) and how it ended. The
   first two also start a background snapshot of Ghostty's windows and tab titles, at
   most every 20 seconds. A hook never fails a session: errors are swallowed.
-- **The mod** (`hooks/register.ts`, loaded by `hooks/hooks.json`):
+- **The mod** (`hooks/register.ts` and the modules it imports, loaded by
+  `hooks/hooks.json`):
   - names each new session you start yourself after its repository, by running
     `/rename` (resumed and restored sessions keep theirs);
   - adds three tools, `hand_over`, `report_back` (a handed-over task's progress,

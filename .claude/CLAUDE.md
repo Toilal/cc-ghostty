@@ -22,7 +22,10 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
 - `hooks/hooks.json` — `SessionStart` / `Stop` / `SessionEnd` call
   `bin/cc-ghostty hook …` (the first two also snapshot the layout, detached), and
   `modules` loads the mod `hooks/register.ts`.
-- `hooks/register.ts` — the mod (Claude Code function hooks, TypeScript): names each
+- `hooks/register.ts` — the mod (Claude Code function hooks, TypeScript), whose
+  entry reads the options into an `Options` value, creates the `Session` value the
+  hooks keep their state in (passed next to `$`; no module-level state) and
+  registers the hooks, the work done by the modules below. It names each
   new session after its repository (`/rename` through `$.command.run`, from a
   `$.clock.after` timer since the start hook may not run commands), unless it starts
   with a conversation (resumed) or in a tab cc-ghostty opened (`CC_GHOSTTY_RUN_ID`),
@@ -41,8 +44,19 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   descriptions: an organization's plugin may keep a person's plugins out of the system
   prompt (`prompt.compose`). It delegates all machine work to `bin/cc-ghostty`
   (`route`, `open-tab`, `split`, `focus`, `signal`) through `$.process.run`.
-- `hooks/bash-targets.ts` — the places a `Bash` command line writes, read from its
-  text (a small lexer, the `cd`s followed), for the mod's cross-repository guard.
+- The mod's modules, imported from `register.ts` (`hooks.json` names the entry
+  only). Pure ones, importing only types and each other: `shell.ts` (the Bash
+  lexer), `paths.ts`, `bash-targets.ts` (the places a `Bash` command line writes,
+  the `cd`s followed, for the cross-repository guard), `watched.ts` (whether a
+  command line starts something that keeps running, is watched or needs a human,
+  with `run_commands_also`/`run_commands_never`), `options.ts`, `keys.ts` (the
+  walking keys and their names), `band-model.ts` (what the band shows, one model
+  for both bands). The others take `$`: `cli.ts` (`cc-ghostty` runs, routes,
+  paths), `session.ts`, `signal.ts`, `ask.ts`, `kept-here.ts`, `hand-over.ts`
+  (`hand_over`, `report_back`, the cross-repository guard), `run.ts`
+  (`run_in_terminal` and the `Bash` guard), `naming.ts`, `watcher.ts` (the
+  watcher's files followed, the walks), `band.ts` (the band drawn above the prompt
+  or in the hint line).
 - `skills/` — the skills Claude picks from plain requests (`restore`, `tab`
   (and windows), `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
   `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty …`, unquoted so their `allowed-tools`
@@ -195,7 +209,9 @@ it needs and never import `cc_ghostty.commands` from library modules.
   `osascript`, `gdbus` or `ghostty` (patch `ghostty.backend` or `subprocess.run`).
 - The mod must never block work by failing: the guard's `.catch` lets the tool call
   through. `claude plugin validate` requires helpers that take `$` to be top-level
-  function declarations.
+  function declarations (in an imported file too), `$` never stored, and a state
+  value the state library reads or writes (`read`, `update`) named by an `atom` in
+  the file that uses it: `register.ts` and `watcher.ts` each name the band's two.
 
 ## Hard-won facts (verified on Ghostty 1.4.0 GTK, Claude Code 2.1)
 
