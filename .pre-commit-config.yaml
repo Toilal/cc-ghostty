@@ -1,0 +1,24 @@
+# The hooks the main checkout installed run this branch's config: ruff and the
+# commit message check, through uvx (this branch has no project of its own).
+default_install_hook_types: [pre-commit, commit-msg]
+
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uvx ruff@0.17.6 check --fix
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: ruff-format
+        name: ruff format
+        entry: uvx ruff@0.17.6 format
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: commitizen
+        name: commitizen check
+        entry: uvx --from commitizen@4.20.1 cz check --commit-msg-file
+        language: system
+        stages: [commit-msg]

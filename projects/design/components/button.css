@@ -1,0 +1,13 @@
+.btn {
+  border: 1px solid var(--brew-roast);
+  border-radius: 999px;
+  padding: 0.4rem 1rem;
+  background: transparent;
+  color: var(--brew-roast);
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: var(--brew-roast);
+  color: var(--brew-cream);
+}
