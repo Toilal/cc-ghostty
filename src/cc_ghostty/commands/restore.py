@@ -42,7 +42,7 @@ def _caller_window_alone(terminal: ghostty.Backend) -> bool:
     window opened after a reboot to ask for the restore does."""
     try:
         return terminal.caller_window_tabs() == 1
-    except (OSError, subprocess.SubprocessError, ghostty.Unsupported):
+    except (OSError, subprocess.SubprocessError, ghostty.Error):
         return False
 
 
@@ -91,10 +91,14 @@ def run(args: argparse.Namespace) -> int:
     elif args.target is None and _caller_window_alone(terminal):
         # The window that asked gets the first window's tabs, the others new ones.
         here, elsewhere = commands[0], commands[1:]
-    if here:
-        terminal.focus_caller()
-        terminal.open_tabs(here, "current-window")
-    for window in elsewhere:
-        terminal.open_tabs(window, "new-window")
+    try:
+        if here:
+            terminal.focus_caller()
+            terminal.open_tabs(here, "current-window")
+        for window in elsewhere:
+            terminal.open_tabs(window, "new-window")
+    except ghostty.Error as error:
+        print(f"cc-ghostty: {error}.", file=sys.stderr)
+        return 1
     print(_report(len(here), elsewhere))
     return 0

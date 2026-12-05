@@ -66,6 +66,8 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     run through `commands/exec_run.py`, the launcher that follows the tab's process
     and Claude session and records how it ended.
   - `selfcmd.py` — argv to run cc-ghostty itself in another process.
+  - `locks.py` — exclusive file locks given up at a deadline (the split and tab
+    locks).
   - `layout.py` — snapshots of windows and tab order (taken by the watcher as it reads
     the tabs, else in the background by the `SessionStart` and `Stop` hooks), and the
     grouping `restore` follows.

@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import subprocess
 import sys
+import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from cc_ghostty.cli import main
-from cc_ghostty.ghostty import Unsupported, linux
+from cc_ghostty.commands import doctor
+from cc_ghostty.ghostty import Error, Unresponsive, Unsupported, linux
 from cc_ghostty.sessions import Session
 
 
@@ -59,9 +63,8 @@ def test_split_sets_the_command_for_the_split_only(
         calls.append((path, action))
         if action.startswith("split-"):
             seen_config.append(linux.pane_config().read_text())
-            script = Path(seen_config[-1].split()[-1])
-            assert script.read_text().endswith("claude --name api\n")
-            script.unlink()
+            assert linux.pending_pane().read_text().endswith("claude --name api\n")
+            linux.pending_pane().unlink()
 
     monkeypatch.setattr(linux, "_gdbus_activate", activate)
 
@@ -74,7 +77,7 @@ def test_split_sets_the_command_for_the_split_only(
         ("/w/2", "split-down"),
         (linux.DBUS_PATH, "reload-config"),
     ]
-    assert "\ncommand = " in seen_config[0]
+    assert seen_config[0].endswith(f"\ncommand = /bin/sh {linux.pane_dispatcher()}\n")
     assert linux.pane_config().read_text() == linux.PANE_CONFIG_IDLE
 
 
@@ -124,7 +127,7 @@ def test_split_gives_the_focus_back_to_the_tab_that_had_it(
         if action == "present-surface":
             presented.append(parameter)
         if action.startswith("split-"):
-            Path(linux.pane_config().read_text().split()[-1]).unlink()
+            linux.pending_pane().unlink()
 
     monkeypatch.setattr(linux, "_gdbus_activate", activate)
 
@@ -149,3 +152,259 @@ def test_known_tab_surface_needs_a_single_match(
     assert linux._known_tab_surface("✳ web") is None
     assert linux._known_tab_surface("▶ web") is None
     assert linux._known_tab_surface("bash") is None
+
+
+def _split_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+    linux.include_pane_config()
+    monkeypatch.setattr(linux, "active_window_path", lambda: "/w/2")
+    monkeypatch.setattr(linux, "_focused_known_surface", lambda: None)
+
+
+def test_a_failed_split_leaves_no_pending_pane_and_the_config_idle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _split_ready(monkeypatch)
+
+    def activate(path: str, action: str, parameter: str = "[]") -> None:
+        if action.startswith("split-"):
+            raise Error("Ghostty's split-down failed: no window")
+        if action == "reload-config" and not linux.pane_config_left_set():
+            raise Unresponsive("Ghostty did not answer Ghostty's reload-config")
+
+    monkeypatch.setattr(linux, "_gdbus_activate", activate)
+
+    with pytest.raises(Error, match="split-down failed"):
+        linux.LinuxBackend().split("claude", "down")
+
+    assert not linux.pending_pane().exists()
+    assert linux.pane_config().read_text() == linux.PANE_CONFIG_IDLE
+    assert not list(linux.registry.state_dir().glob("pane-*"))
+
+
+def test_a_split_gives_up_on_a_lock_held_too_long(
+    monkeypatch: pytest.MonkeyPatch, fake_clock: Any
+) -> None:
+    _split_ready(monkeypatch)
+    monkeypatch.setattr(
+        linux, "_gdbus_activate", lambda *a: pytest.fail("no call under a held lock")
+    )
+
+    held = linux.locks.exclusive(linux.registry.state_dir() / "ghostty-pane.lock", 0)
+    refused = pytest.raises(Error, match="another split is still under way")
+    with held, refused:
+        linux.LinuxBackend().split("claude", "down")
+
+    assert fake_clock.slept == pytest.approx(linux.PANE_LOCK_TIMEOUT, abs=0.2)
+
+
+@pytest.mark.parametrize(
+    ("raised", "expected", "message"),
+    [
+        (
+            subprocess.TimeoutExpired(["gdbus"], 5),
+            Unresponsive,
+            "Ghostty did not answer Ghostty's split-down within 5 s",
+        ),
+        (
+            subprocess.CalledProcessError(
+                1, ["gdbus"], stderr="Error: GDBus.Error\nNo such object\n"
+            ),
+            Error,
+            "Ghostty's split-down failed: No such object",
+        ),
+        (
+            FileNotFoundError(2, "No such file or directory"),
+            Error,
+            "Ghostty's split-down: cannot run gdbus: No such file or directory",
+        ),
+    ],
+)
+def test_a_failing_call_is_one_line(
+    monkeypatch: pytest.MonkeyPatch,
+    raised: Exception,
+    expected: type[Error],
+    message: str,
+) -> None:
+    def run(argv: list[str], **kwargs: Any) -> None:
+        raise raised
+
+    monkeypatch.setattr(linux.subprocess, "run", run)
+
+    with pytest.raises(expected) as caught:
+        linux._gdbus_activate("/w/1", "split-down")
+
+    assert str(caught.value) == message
+
+
+def test_every_call_has_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[dict[str, Any]] = []
+
+    def run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append({"argv": argv, **kwargs})
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    def no_bus(*args: object) -> int:
+        raise linux.dbus.Error("no bus address")
+
+    monkeypatch.setattr(linux.subprocess, "run", run)
+    monkeypatch.setattr(linux.dbus, "call_uint", no_bus)
+    backend = linux.LinuxBackend()
+
+    linux._gdbus_activate("/w/1", "split-down")
+    linux._owner_pid()
+    linux.window_paths()
+    backend.open_tabs(["claude"], "current-window")
+    backend.open_tabs(["claude"], "new-window")
+
+    assert [c["argv"][:2] for c in calls] == [
+        ["gdbus", "call"],
+        ["gdbus", "call"],
+        ["gdbus", "introspect"],
+        ["ghostty", "+new-tab"],
+        ["ghostty", "+new-window"],
+    ]
+    assert all(c["timeout"] for c in calls)
+
+
+def _stuck() -> None:
+    linux.include_pane_config()
+    linux.pane_config().write_text(
+        f"{linux.PANE_CONFIG_IDLE}command = /bin/sh /gone/pane.sh\n"
+    )
+    linux.pending_pane().write_text('# until 0\nrm -f -- "$0"\nclaude\n')
+
+
+def test_repair_puts_back_the_idle_config_and_reloads_ghostty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _stuck()
+    monkeypatch.setattr(linux, "ghostty_pid", lambda: 1234)
+    calls: list[str] = []
+    monkeypatch.setattr(
+        linux, "_gdbus_activate", lambda path, action: calls.append(action)
+    )
+
+    assert linux.repair_pane_config()
+
+    assert linux.pane_config().read_text() == linux.PANE_CONFIG_IDLE
+    assert not linux.pending_pane().exists()
+    assert calls == ["reload-config"]
+    assert not linux.repair_pane_config()
+
+
+def test_repair_leaves_a_running_split_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    _stuck()
+    monkeypatch.setattr(linux, "ghostty_pid", lambda: pytest.fail("not asked"))
+
+    with linux.locks.exclusive(linux.registry.state_dir() / "ghostty-pane.lock", 0):
+        assert not linux.repair_pane_config()
+
+    assert linux.pane_config_left_set()
+    assert linux.pending_pane().exists()
+
+
+def test_repair_runs_no_gdbus_when_ghostty_is_off_the_bus(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _stuck()
+
+    def refused(*args: object) -> int:
+        raise linux.dbus.Refused("NameHasNoOwner")
+
+    monkeypatch.setattr(linux.dbus, "call_uint", refused)
+    monkeypatch.setattr(
+        linux.subprocess, "run", lambda *a, **kw: pytest.fail("no gdbus expected")
+    )
+
+    assert linux.repair_pane_config()
+    assert linux.pane_config().read_text() == linux.PANE_CONFIG_IDLE
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="setup is a no-op on macOS")
+def test_setup_repairs_a_stuck_config(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _stuck()
+    monkeypatch.setattr(linux, "ghostty_pid", lambda: None)
+
+    assert main(["setup"]) == 0
+
+    assert linux.pane_config().read_text() == linux.PANE_CONFIG_IDLE
+    assert "interrupted split" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="Linux checks")
+def test_doctor_warns_about_a_stuck_config(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _stuck()
+    monkeypatch.setattr(doctor, "_run", lambda argv: None)
+
+    main(["doctor"])
+
+    assert any(
+        line.startswith("[warn] pane config") and "cc-ghostty setup" in line
+        for line in capsys.readouterr().out.splitlines()
+    )
+
+
+@pytest.fixture
+def pane_shell(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A stand-in for the user's shell: `-l` alone records a login shell, `-l FILE`
+    runs FILE."""
+    out = tmp_path / "out"
+    shell = tmp_path / "shell"
+    shell.write_text(
+        '#!/bin/sh\n[ "$1" = "-l" ] && shift\n'
+        'if [ $# -eq 0 ]; then echo login >> "$OUT"; exit 0; fi\n'
+        'exec /bin/sh "$@"\n'
+    )
+    shell.chmod(0o700)
+    monkeypatch.setenv("OUT", str(out))
+    monkeypatch.setenv("SHELL", str(shell))
+    linux.include_pane_config()
+    return out
+
+
+def _new_terminal() -> None:
+    subprocess.run(
+        ["/bin/sh", str(linux.pane_dispatcher())],
+        stdin=subprocess.DEVNULL,
+        check=True,
+        timeout=10,
+    )
+
+
+def _pending(until: float) -> None:
+    linux.pending_pane().write_text(
+        f'# until {int(until)}\nrm -f -- "$0"\necho pane >> "$OUT"\n'
+    )
+
+
+def test_the_dispatcher_runs_a_fresh_pane_once(pane_shell: Path) -> None:
+    _pending(time.time() + 60)
+
+    _new_terminal()
+    _new_terminal()
+
+    assert pane_shell.read_text().splitlines() == ["pane", "login"]
+    assert not list(linux.registry.state_dir().glob("pane-pending*"))
+
+
+def test_the_dispatcher_gives_a_login_shell_past_the_deadline(
+    pane_shell: Path,
+) -> None:
+    _pending(time.time() - 1)
+
+    _new_terminal()
+
+    assert pane_shell.read_text().splitlines() == ["login"]
+    assert not list(linux.registry.state_dir().glob("pane-pending*"))
+
+
+def test_the_dispatcher_gives_a_login_shell_with_nothing_pending(
+    pane_shell: Path,
+) -> None:
+    _new_terminal()
+
+    assert pane_shell.read_text().splitlines() == ["login"]

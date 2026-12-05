@@ -13,6 +13,10 @@ def run(args: argparse.Namespace) -> int:
         return 0
     from cc_ghostty.ghostty import linux
 
+    if linux.repair_pane_config():
+        print(
+            f"Emptied the `command` an interrupted split left in {linux.pane_config()}."
+        )
     if linux.pane_config_included():
         print(f"Ghostty already includes {linux.pane_config()}.")
         return 0

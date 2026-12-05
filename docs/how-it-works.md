@@ -377,11 +377,22 @@ Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):
 - The D-Bus `split-*` actions of a window take no command: a new pane runs the
   `command` of Ghostty's config. So `cc-ghostty setup` adds, once, an include of a file
   cc-ghostty owns (`config-file = ?~/.local/state/cc-ghostty/ghostty-pane.conf`). For
-  a split, cc-ghostty writes the session's command to a one-shot script, points
-  `command` at it, reloads the config (D-Bus `reload-config`), brings this session's
-  pane to the front, splits its window, waits for the script to start, then empties
-  `command` and reloads again. A lock keeps two splits apart; a tab you would open in
-  that instant would start the session too.
+  a split, cc-ghostty writes the session's command to a pending script
+  (`pane-pending.sh`, with a deadline), points `command` at a dispatcher
+  (`ghostty-pane.sh`), reloads the config (D-Bus `reload-config`), brings this
+  session's pane to the front, splits its window, waits for the pending script to be
+  taken, then empties `command` and reloads again. The dispatcher takes the pending
+  script by renaming it and runs it in a login shell, unless its deadline is past;
+  with nothing pending it gives a login shell. A lock keeps two splits apart; a tab
+  you would open in that instant would start the session instead of the pane.
+- A split killed midway (its terminal closed, the mod's time limit, a shutdown)
+  leaves `command` set: new terminals then get the dispatcher's login shell, never a
+  stale command. The `SessionStart` hook and `cc-ghostty setup` put the idle config
+  back when no split runs, and `cc-ghostty doctor` warns about it.
+- Every `gdbus` and `ghostty` call has a time limit (5 s for `gdbus`, 10 s for
+  `ghostty +new-tab` and `+new-window`), and the split and tab locks are given up
+  after 30 and 45 s: a frozen Ghostty makes `split`, `open-tab`, `open-tabs` and
+  `restore` fail with one line rather than wait.
 - A split then brings back the tab that was in front before it, when cc-ghostty can
   tell which surface it is: the active window's title is its selected tab's, matched
   to a named Claude session or a command tab (`▶ name`). Neither D-Bus nor AT-SPI

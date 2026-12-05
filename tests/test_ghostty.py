@@ -132,3 +132,46 @@ def test_caller_window_tabs_outside_ghostty(monkeypatch):
     monkeypatch.setattr(ghostty, "accessible_windows", lambda: _windows(["✳ api"]))
 
     assert ghostty.LinuxBackend().caller_window_tabs() is None
+
+
+def _failing_run(argv: list[str], **kwargs: object) -> None:
+    raise subprocess.CalledProcessError(1, argv, stderr="Error: no such name\n")
+
+
+def test_focus_is_false_when_the_bus_fails(monkeypatch):
+    monkeypatch.setattr(ghostty.subprocess, "run", _failing_run)
+    session = Session("s", 1, "/src", "api", None, None, "/src", "0x10")
+
+    assert ghostty.LinuxBackend().focus(session) is False
+
+
+def test_owner_pid_takes_no_for_an_answer_from_the_bus(monkeypatch):
+    def refused(*args: object) -> int:
+        raise ghostty.dbus.Refused("NameHasNoOwner")
+
+    monkeypatch.setattr(ghostty.dbus, "call_uint", refused)
+    monkeypatch.setattr(
+        ghostty.subprocess, "run", lambda *a, **kw: pytest.fail("no gdbus expected")
+    )
+
+    assert ghostty._owner_pid() is None
+
+
+def test_owner_pid_asks_gdbus_when_the_bus_is_out_of_reach(monkeypatch):
+    def unreachable(*args: object) -> int:
+        raise ghostty.dbus.Error("no session bus address")
+
+    calls: list[dict[str, object]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(kwargs)
+        return subprocess.CompletedProcess(argv, 0, "(uint32 4242,)\n", "")
+
+    monkeypatch.setattr(ghostty.dbus, "call_uint", unreachable)
+    monkeypatch.setattr(ghostty.subprocess, "run", run)
+
+    assert ghostty._owner_pid() == 4242
+    assert calls[0]["timeout"] == ghostty.GDBUS_TIMEOUT
+
+    monkeypatch.setattr(ghostty.subprocess, "run", _failing_run)
+    assert ghostty._owner_pid() is None

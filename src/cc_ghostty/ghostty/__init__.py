@@ -26,8 +26,16 @@ class Beside:
     title: str
 
 
-class Unsupported(Exception):
+class Error(Exception):
+    """Ghostty could not do what it was asked."""
+
+
+class Unsupported(Error):
     """The operation is not available with this platform's Ghostty."""
+
+
+class Unresponsive(Error):
+    """Ghostty, or the bus to it, did not answer in time."""
 
 
 class Backend(Protocol):
