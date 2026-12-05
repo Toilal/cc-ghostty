@@ -45,7 +45,11 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
 - `bin/cc-ghostty` — entry point used by the plugin; puts `src/` on `sys.path`, so the
   plugin runs without installing the package.
 - `src/cc_ghostty/`
-  - `registry.py` — the plugin's own session records (`~/.local/state/cc-ghostty/`).
+  - `state.py` — the state directory (`~/.local/state/cc-ghostty/`) and its files:
+    atomic writes (a unique temporary name, then a replace), read-modify-writes
+    under the directory's lock (`update`), unreadable content noted in
+    `rejected.log`. Write state files through it.
+  - `registry.py` — the plugin's own session records (`sessions/`).
   - `claude.py` — read-only access to Claude Code's files (config dirs, accounts, live
     sessions, transcripts).
   - `restore.py` — interrupted-session detection, batching, account filter, resume

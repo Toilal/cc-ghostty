@@ -10,7 +10,6 @@ background. A crash leaves the last ones on disk.
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import subprocess
@@ -21,7 +20,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
-from cc_ghostty import claude, registry, runs, sessions
+from cc_ghostty import claude, registry, runs, sessions, state
 
 if TYPE_CHECKING:
     from cc_ghostty.ghostty import Backend
@@ -55,11 +54,13 @@ def snapshots() -> list[Snapshot]:
     """Saved snapshots, newest first."""
     found = []
     for path in snapshots_dir().glob("*.json"):
-        try:
-            data = json.loads(path.read_text())
-            found.append(Snapshot(float(data["taken_at"]), list(data["windows"])))
-        except (OSError, ValueError, KeyError, TypeError):
+        data = state.read_json(path)
+        if data is None:
             continue
+        try:
+            found.append(Snapshot(float(data["taken_at"]), list(data["windows"])))
+        except (ValueError, KeyError, TypeError) as error:
+            state.rejected(path, repr(error))
     return sorted(found, key=lambda s: s.taken_at, reverse=True)
 
 
@@ -129,11 +130,7 @@ def record(titles: list[list[str]], live: list[sessions.Session]) -> Snapshot | 
     if saved and saved[0].windows == windows:
         return saved[0]
     directory = snapshots_dir()
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{time.time_ns()}.json"
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(asdict(snapshot)))
-    tmp.replace(path)
+    state.write_json(directory / f"{time.time_ns()}.json", asdict(snapshot))
     for old in sorted(directory.glob("*.json"))[:-KEEP_SNAPSHOTS]:
         old.unlink(missing_ok=True)
     return snapshot
