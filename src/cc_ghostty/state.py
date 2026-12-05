@@ -28,6 +28,8 @@ LOCK_NAME = ".lock"
 # directory itself.
 REJECTED_LOCK_NAME = ".rejected.lock"
 LOCK_SECONDS = 2.0
+# A write holds the lock for well under a millisecond: waiters try again often.
+LOCK_POLL_SECONDS = 0.01
 REJECTED_KEPT = 200
 
 
@@ -47,7 +49,9 @@ def rejected_log() -> Path:
 def _locked(directory: Path, name: str = LOCK_NAME) -> Iterator[None]:
     with ExitStack() as stack:
         with suppress(locks.Held):
-            stack.enter_context(locks.exclusive(directory / name, LOCK_SECONDS))
+            stack.enter_context(
+                locks.exclusive(directory / name, LOCK_SECONDS, LOCK_POLL_SECONDS)
+            )
         yield
 
 
