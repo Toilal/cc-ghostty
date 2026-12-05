@@ -98,8 +98,7 @@ command (`/ghostty:<skill> [arguments]`).
 | Skill | Asked as | Runs |
 | --- | --- | --- |
 | `restore` | "my PC crashed, bring back everything I had open" | `list`, then `restore` |
-| `tab` | "open project `<project>` in a new tab", "run npm run dev in a tab" | `open-tab` (finds the project's directory) |
-| `window` | "open project `<project>` in a new window" | `open-tab --window` |
+| `tab` | "open project `<project>` in a new tab", "new window for web", "run npm run dev in a tab" | `open-tab`, `--window` for a window (finds the project's directory) |
 | `split` | "run the app in a pane on the right", "run the tests below" | `split --run` (works out the project's run command) |
 | `sessions` | "what's running in my tabs", "go to the api tab", "which session waits for me?", "close the dev server" | `ps`, `focus`, `next`, `close` |
 | `doctor` | "cc-ghostty doesn't work", "set up panes" | `doctor`, `setup` |

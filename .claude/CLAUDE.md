@@ -37,11 +37,13 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   descriptions: an organization's plugin may keep a person's plugins out of the system
   prompt (`prompt.compose`). It delegates all machine work to `bin/cc-ghostty`
   (`route`, `open-tab`, `split`, `focus`, `signal`) through `$.process.run`.
-- `skills/` — the skills Claude picks from plain requests (`restore`, `tab`,
-  `window`, `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
+- `skills/` — the skills Claude picks from plain requests (`restore`, `tab`
+  (and windows), `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
   `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty …`, unquoted so their `allowed-tools`
   rule (`Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty:*)`) matches. When a CLI
-  option changes, update the skills that mention it.
+  option changes, update the skills that mention it. Descriptions stay under 250
+  characters, without `<` or `>` (`tests/test_skills.py`): Claude Code lists every
+  plugin's skills within one budget, dropping descriptions once it is spent.
 - `bin/cc-ghostty` — entry point used by the plugin; puts `src/` on `sys.path`, so the
   plugin runs without installing the package.
 - `src/cc_ghostty/`
