@@ -68,8 +68,16 @@ const WATCHED_COMMAND = new RegExp(
 
 const basename = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path
 
-const joinPath = (base: string, path: string) =>
-  path.startsWith('/') ? path : `${base.replace(/\/+$/, '')}/${path}`
+/** `path` from `base`, without `.` and `..`: `../api` from a repository is no path
+ * inside it. */
+function joinPath(base: string, path: string): string {
+  const parts: string[] = []
+  for (const part of (path.startsWith('/') ? path : `${base}/${path}`).split('/')) {
+    if (part === '..') parts.pop()
+    else if (part && part !== '.') parts.push(part)
+  }
+  return `/${parts.join('/')}`
+}
 
 const unquote = (word: string) => word.replace(/^(['"])(.*)\1$/, '$2')
 
@@ -97,7 +105,7 @@ const MODIFYING_COMMAND = new RegExp(
   ].join('|'),
 )
 
-const BASH_TARGET = /(?:^|&&|;|\|\||\()\s*(?:cd\s+|git\s+-C\s+|pushd\s+)(\S+)/
+const BASH_TARGET = /(?:^|&&|;|\|\||\()\s*(?:cd\s+|git\s+-C\s+|pushd\s+)("[^"]*"|'[^']*'|[^\s;&|()]+)/
 
 function bashTarget(command: string): string | undefined {
   const word = BASH_TARGET.exec(command)?.[1]
@@ -332,7 +340,7 @@ function pick($: EngineInterface, step: -1 | 1 | 'first' | 'last' | 'question' |
     : step === 'working' ? nextWorking(t)
     : (pickedIndex(t) + step + n) % n
   if (i < 0 || i >= n || i === pickedIndex(t)) return
-  picked = t.sessions[i]
+  picked = t.sessions[i] ?? null
   pickedToAnswer = step === 'question'
   void update($, TRAIL, () => ({ ...t, index: i })).catch(() => undefined)
   settling?.cancel()
