@@ -172,7 +172,9 @@ def _fake_bin(tmp: Path) -> Path:
     return fake_bin
 
 
-def _ghostty_on_bus() -> bool:
+def _ghostty_on_bus(env: dict[str, str] | None = None) -> bool:
+    """Whether a Ghostty owns its name on the bus of `env`: the tests' own, which a
+    test's isolated environment leaves out of the process's."""
     reply = subprocess.run(
         [
             "gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
@@ -181,6 +183,7 @@ def _ghostty_on_bus() -> bool:
         ],
         capture_output=True,
         text=True,
+        env=env,
         check=False,
     )  # fmt: skip
     return reply.stdout.strip() == "(true,)"
@@ -194,7 +197,7 @@ def _start_linux_ghostty(env: dict[str, str], log: IO[str]) -> subprocess.Popen[
         stderr=subprocess.STDOUT,
     )
     try:
-        wait_for(_ghostty_on_bus, 30, "Ghostty on D-Bus")
+        wait_for(lambda: _ghostty_on_bus(env), 30, "Ghostty on D-Bus")
     except AssertionError as error:
         ghostty.kill()
         ghostty.wait(10)
@@ -241,7 +244,7 @@ def _linux_ghostty(tmp: Path) -> Iterator[Ghostty]:
         running[-1].kill()
         running[-1].wait(10)
         log.write("\n[ghostty killed]\n")
-        wait_for(lambda: not _ghostty_on_bus(), 15, "Ghostty to leave D-Bus")
+        wait_for(lambda: not _ghostty_on_bus(env), 15, "Ghostty to leave D-Bus")
         running.append(_start_linux_ghostty(env, log))
         return running[-1].pid
 
