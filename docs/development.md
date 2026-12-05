@@ -107,3 +107,11 @@ plugin's version matters to Claude Code too: it caches an installed plugin by th
 `version` of `plugin.json`, so users only get a change once a release bumps it. They
 then update with `/plugin marketplace update cc-ghostty` and
 `/plugin update ghostty@cc-ghostty` (or turn on the marketplace's auto-update).
+
+What each page describes:
+
+- `README.md` describes its own branch: it becomes that release's PyPI page. It links
+  the repository's files on `main` (`blob/main/…`), so a page new on `develop` is a
+  dead link on GitHub's home until released; images may stay on `develop`.
+- The site (branch `gh-pages`) describes the latest release and links to `main` only:
+  a feature's site commit is pushed once the feature is released.

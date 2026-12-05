@@ -107,3 +107,40 @@ def test_every_option_of_the_commands_meant_for_users_is_in_the_cli_reference() 
                 ]
 
     assert missing == []
+
+
+REPOSITORY_LINK = re.compile(
+    r"https://github\.com/Toilal/cc-ghostty/blob/([^/]+)/([^)\s#\"]+)"
+)
+RELATIVE_LINK = re.compile(r"\]\((?!https?:|mailto:|#)([^)\s#]+)(?:#([^)\s]+))?\)")
+
+
+def _anchors(page: Path) -> set[str]:
+    """The anchors GitHub gives the page's headings."""
+    return {
+        re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+        for heading in re.findall(r"^#+ (.+)$", page.read_text(), re.MULTILINE)
+    }
+
+
+def test_the_readme_links_the_repository_files_on_main() -> None:
+    links = REPOSITORY_LINK.findall((ROOT / "README.md").read_text())
+
+    assert links
+    assert [ref for ref, _ in links if ref != "main"] == []
+    assert [path for _, path in links if not (ROOT / path).exists()] == []
+
+
+@pytest.mark.parametrize(
+    "page", sorted((ROOT / "docs").glob("*.md")), ids=lambda page: page.name
+)
+def test_every_relative_link_of_the_docs_resolves(page: Path) -> None:
+    broken = []
+    for target, anchor in RELATIVE_LINK.findall(page.read_text()):
+        linked = (page.parent / target).resolve()
+        if not linked.exists():
+            broken.append(target)
+        elif anchor and linked.suffix == ".md" and anchor not in _anchors(linked):
+            broken.append(f"{target}#{anchor}")
+
+    assert broken == []
