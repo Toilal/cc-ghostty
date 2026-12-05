@@ -37,6 +37,8 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   descriptions: an organization's plugin may keep a person's plugins out of the system
   prompt (`prompt.compose`). It delegates all machine work to `bin/cc-ghostty`
   (`route`, `open-tab`, `split`, `focus`, `signal`) through `$.process.run`.
+- `hooks/bash-targets.ts` — the places a `Bash` command line writes, read from its
+  text (a small lexer, the `cd`s followed), for the mod's cross-repository guard.
 - `skills/` — the skills Claude picks from plain requests (`restore`, `tab`
   (and windows), `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
   `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty …`, unquoted so their `allowed-tools`

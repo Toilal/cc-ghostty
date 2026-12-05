@@ -1,5 +1,6 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, SessionState, Timer } from 'claude-code'
+import { bashTargets } from './bash-targets'
 
 type TabSession = {
   session_id: string
@@ -79,47 +80,14 @@ function joinPath(base: string, path: string): string {
   return `/${parts.join('/')}`
 }
 
-const unquote = (word: string) => word.replace(/^(['"])(.*)\1$/, '$2')
-
-/** Commands that change a repository: reading one (`cd`, `git log`, `grep`, a script
- * that reads) is no work to hand over. */
-const MODIFYING_COMMAND = new RegExp(
-  [
-    '\\bgit\\s+(?:-[Cc]\\s+\\S+\\s+)*(?:commit|push|pull|merge|rebase|reset|checkout|switch|restore|add|rm|mv|stash|cherry-pick|revert|tag|apply|am|clean|init|worktree|submodule|branch\\s+-[dDmMcC])\\b',
-    '(?:^|[;&|(]|\\$\\()\\s*(?:sudo\\s+)?(?:rm|mv|cp|mkdir|rmdir|touch|chmod|chown|ln|truncate|patch)\\s',
-    '\\bsed\\s+(?:-\\S+\\s+)*-[a-zA-Z]*i',
-    '\\bperl\\s+-[a-zA-Z]*i',
-    '(?:^|[^<>&0-9])>{1,2}\\s*(?!&|/dev/null\\b)[^\\s|;&]',
-    '\\btee\\b',
-    '\\b(?:npm|pnpm|yarn|bun)\\s+(?:install|i|ci|add|remove|rm|uninstall|update|upgrade|version|publish)\\b',
-    '\\buv\\s+(?:add|remove|lock|sync|version)\\b',
-    '\\bpip3?\\s+install\\b',
-    '\\bpoetry\\s+(?:add|remove|lock|install|update)\\b',
-    '\\bcargo\\s+(?:add|remove|update|fix)\\b',
-    '\\bgo\\s+(?:get|mod\\s+tidy)\\b',
-    '\\bruff\\s+format\\b',
-    '\\bblack\\s',
-    '--fix\\b',
-    '--write\\b',
-    '\\bgh\\s+(?:pr|release)\\s+(?:create|merge)\\b',
-  ].join('|'),
-)
-
-const BASH_TARGET = /(?:^|&&|;|\|\||\()\s*(?:cd\s+|git\s+-C\s+|pushd\s+)("[^"]*"|'[^']*'|[^\s;&|()]+)/
-
-function bashTarget(command: string): string | undefined {
-  const word = BASH_TARGET.exec(command)?.[1]
-  return word ? unquote(word) : undefined
-}
-
-function toolTarget(e: { tool: string } & Record<string, unknown>): string | undefined {
-  if (e.tool === 'Bash' && typeof e.command === 'string') {
-    return MODIFYING_COMMAND.test(unquoted(e.command)) ? bashTarget(e.command) : undefined
-  }
+/** The paths a tool call writes: none for a command that only reads. */
+function toolTargets(e: { tool: string } & Record<string, unknown>): string[] {
+  if (e.tool === 'Bash') return typeof e.command === 'string' ? bashTargets(e.command) : []
   for (const key of ['file_path', 'notebook_path']) {
-    if (typeof e[key] === 'string') return e[key]
+    const path = e[key]
+    if (typeof path === 'string') return [path]
   }
-  return undefined
+  return []
 }
 
 function tabLabels(sessions: readonly TabSession[]): string[] {
@@ -1452,29 +1420,31 @@ export const register: Register = (on, options) => {
 
   on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit', 'Bash'] }, async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
-    const raw = toolTarget(e as unknown as { tool: string } & Record<string, unknown>)
-    if (!raw) return next(e)
-    const path = await resolvePath($, raw)
+    const targets = toolTargets(e as unknown as { tool: string } & Record<string, unknown>)
+    if (!targets.length) return next(e)
     const here = await currentRoot($)
-    if (here && (path === here || path.startsWith(`${here}/`))) return next(e)
+    for (const raw of targets) {
+      const path = await resolvePath($, raw)
+      if (here && (path === here || path.startsWith(`${here}/`))) continue
+      const dir = e.tool === 'Bash' ? path : dirname(path)
+      const found = await routeOf($, dir)
+      // A clone in a scratchpad is read or tried out, not a project to hand over.
+      if (!found.root || found.root === here || found.temporary) continue
 
-    const dir = e.tool === 'Bash' ? path : dirname(path)
-    const found = await routeOf($, dir)
-    // A clone in a scratchpad is read or tried out, not a project to hand over.
-    if (!found.root || found.root === here || found.temporary) return next(e)
-
-    const root = found.root
-    const prompt = lastPrompt ?? `Continue this in ${root}.`
-    const { went, unreachable } = await handOverOnce($, root, prompt, async () => ({
-      ...(found.fresh ?? (await route($, dir))),
-      root,
-    }))
-    if (!went) return next(e)
-    return {
-      deny:
-        `cc-ghostty: the user handed the work on ${root} over to ${went}, with their last prompt.${unreachableNote(unreachable)} ` +
-        `Do not change ${root} from this session; finish only what belongs here and tell the user where the rest went. ` +
-        'That session reports back here as it goes.',
+      const root = found.root
+      const prompt = lastPrompt ?? `Continue this in ${root}.`
+      const { went, unreachable } = await handOverOnce($, root, prompt, async () => ({
+        ...(found.fresh ?? (await route($, dir))),
+        root,
+      }))
+      if (!went) return next(e)
+      return {
+        deny:
+          `cc-ghostty: the user handed the work on ${root} over to ${went}, with their last prompt.${unreachableNote(unreachable)} ` +
+          `Do not change ${root} from this session; finish only what belongs here and tell the user where the rest went. ` +
+          'That session reports back here as it goes.',
+      }
     }
+    return next(e)
   }).catch(($, e, next) => next(e))
 }

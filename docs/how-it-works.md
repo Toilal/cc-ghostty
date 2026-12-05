@@ -278,13 +278,26 @@ A mod (Claude Code function hooks, `hooks/register.ts`) adds:
   for work in another repository. What Claude needs to know lives in the tools'
   descriptions rather than in the system prompt, which an organization's plugin may
   keep a person's plugins out of (`prompt.compose`);
-- a guard on `Edit`, `Write`, `NotebookEdit` and `Bash` (`cd`, `git -C`, `pushd`): when
-  one is about to change another repository, it asks first. Reading one is no work to
-  hand over: a `Bash` command is asked about only when it changes files (`git commit`,
-  `checkout`, `add`…, `rm`, `mv`, `cp`, `sed -i`, a redirection to a file, installing
-  dependencies, a formatter or `--fix`), text in quotes aside. A repository in a
-  temporary directory (`/tmp`, `$TMPDIR`: a session's scratchpad, a clone made there
-  to read or try something) is left alone.
+- a guard on `Edit`, `Write`, `NotebookEdit` and `Bash`: when one is about to change
+  another repository, it asks first. Paths are taken with their `.` and `..` resolved.
+  Reading a repository is no work to hand over: a `Bash` command line is read for the
+  places it writes, following its `cd`, `pushd` and `popd` (a subshell's own going
+  away with it): where a writing git command works (`commit`, `checkout`, `add`…,
+  `stash` but `stash list`, `tag`, `branch` and `worktree` in their writing forms;
+  `git -C`), where a package manager installs (`npm`, `pnpm`, `yarn`, `bun`, `uv`,
+  `pip`, `poetry`, `cargo`, `go`; their `--prefix`, `-C`, `--cwd` or `--directory`),
+  what a formatter rewrites (`ruff format`, `black`, `prettier --write`, `eslint
+  --fix`, `--fix` or `--write` anywhere), the paths `rm`, `mv`, `cp`, `mkdir`, `touch`,
+  `chmod`, `ln`, `tee`, `truncate`, `patch`, `sed -i` and `perl -i` are given, and the
+  file of an output redirection (not `/dev/null`); text in quotes is no command. A
+  repository in a temporary directory (`/tmp`, `$TMPDIR`: a session's scratchpad, a
+  clone made there to read or try something) is left alone.
+
+  The guard is a courtesy, not a boundary (Claude Code's permissions decide what may
+  run): it does not see what the text does not say. A word holding a variable or a
+  command's output (`rm "$dir"/x`, `` cd `pwd`/x ``) is skipped, and so is the work of
+  `eval`, `bash -c`, `make`, scripts, aliases and functions, a `cd` made by an earlier
+  call, or a command substitution inside double quotes.
 
 Answer "Keep working here" and neither asks again for that repository in this session,
 until an hour goes by without the session touching it; another repository gets its own

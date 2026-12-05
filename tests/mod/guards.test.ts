@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { API, WEB, opened, world } from './world'
+import { API, WEB, opened, routes, world } from './world'
 
 const EDIT = { tool: 'Edit', file_path: `${API}/a.py`, old_string: 'a', new_string: 'b' } as const
 const bash = (command: string) => ({ tool: 'Bash', command }) as const
@@ -58,16 +58,65 @@ test('a failing route lets the call through', async ($, on) => {
  * that changes nothing, or changes this repository. */
 const COMMANDS: [string, string | null][] = [
   ['cd ../api && git commit -am fix', API],
-  ['cd ../api; sed -i s/a/b/ x.py', API],
+  ['cd ../api; sed -i s/a/b/ x.py', `${API}/x.py`],
   ['git -C "../my api" add .', '/work/my api'],
   ["git -C '/work/api' push", API],
   ['(cd /work/api && npm install)', API],
-  ['cd /work/api && echo x > notes.txt', API],
+  ['cd /work/api && echo x > notes.txt', `${API}/notes.txt`],
   ['cd ../api && git log', null],
   ['cd ../api && grep -r "rm -rf" .', null],
   ['echo x > notes.txt', null],
   ['cd src && rm x.py', null],
 ]
+
+/** Whether a command run from /work/web is asked about, /work/api being another
+ * repository. */
+const ASKED: [string, boolean][] = [
+  ['cd /work/api && git commit -m x', true],
+  ['cd ../api && git commit -m x', true],
+  ['rm -rf /work/api/src', true],
+  ['echo x > /work/api/f', true],
+  ['cd /work/api; git add .', true],
+  ['npm --prefix /work/api install', true],
+  ['echo start\ncd /work/api && git commit -m x', true],
+  ['rm /work/web/../api/x', true],
+  ['cd /work/api && git log > /tmp/out', false],
+  ['cd /work/api && git stash list', false],
+  ['git commit -m "fix; cd /work/api is broken"', false],
+  ['cd /work/api && git status && cd - && git commit -m x', false],
+  ['cd /work/api && npm test -- --fix-nothing', false],
+]
+
+for (const [command, asks] of ASKED) {
+  test(`Bash: \`${command}\` ${asks ? 'asks' : 'asks nothing'}`, async ($, on) => {
+    const w = world(on, { answers: ['Keep working here'] })
+
+    expect((await $.tool.call(bash(command))).result).toBe('Bash ran')
+    expect(w.asked).toHaveLength(asks ? 1 : 0)
+  })
+}
+
+test('a path through .. into another repository asks, whatever the tool', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here'] })
+  const path = `${WEB}/../api/f.ts`
+
+  await $.tool.call({ tool: 'Edit', file_path: path, old_string: 'a', new_string: 'b' })
+  await $.tool.call({ tool: 'Write', file_path: `${WEB}/../web/../api/g.ts`, content: '' })
+  await $.tool.call({ tool: 'NotebookEdit', notebook_path: `${WEB}/../api/n.ipynb`, new_source: '' })
+  await $.tool.call(bash(`touch ${path}`))
+
+  expect(w.asked).toHaveLength(1)
+  expect(new Set(routes(w))).toEqual(new Set([API, `${API}/f.ts`]))
+})
+
+test('a write in a temporary directory does not hide one in another repository', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here'] })
+
+  await $.tool.call(bash('echo x > /tmp/out && cd /work/api && git commit -am x'))
+
+  expect(routes(w)).toEqual(['/tmp/out', API])
+  expect(w.asked).toHaveLength(1)
+})
 
 for (const [command, target] of COMMANDS) {
   test(`Bash: \`${command}\` asks about ${target ?? 'nothing'}`, async ($, on) => {
