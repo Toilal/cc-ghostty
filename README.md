@@ -1,7 +1,8 @@
 # cc-ghostty's site
 
 The static page served at https://toilal.github.io/cc-ghostty/ by GitHub Pages, from
-this branch as is: no build step, no framework. The plugin's code lives on `develop`; the page links to `main`, the released code.
+this branch as is: no build step, no framework. The plugin's code lives on `develop`. The page describes the latest release
+and links to `main` only: a feature's site commit is pushed once the feature is released.
 
 - `index.html`, `style.css`, `main.js`: the page.
 - `media/`: the demo video (`cc-ghostty-demo.mp4`, its poster, and the GIF the README

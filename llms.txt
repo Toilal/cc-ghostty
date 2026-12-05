@@ -1,6 +1,6 @@
 # cc-ghostty
 
-> A Claude Code plugin for the Ghostty terminal (Linux and macOS). A band under the prompt lists every Claude Code session open in Ghostty, a dot each in its state's color (asking you something, done, at work), and keys typed in the empty prompt box take you through the questions waiting, to the next session at work or to the session before or after; tabs ring when a session waits, and an option takes you to the waiting sessions once you are idle. It asks before Claude works on another repository, handing the task over to that repository's own Claude tab, which reports back; opens tabs and panes (dev servers, logs, new Claude sessions) from one prompt; and reopens every session after a crash, a reboot or the next morning, each in its window and tab, resumed where it stopped. Free and open source (MIT), standard-library Python, no network requests.
+> A Claude Code plugin for the Ghostty terminal (Linux and macOS). A band under the prompt lists every Claude Code session open in Ghostty, a dot each in its state's color (asking you something, done, at work), and keys typed at the prompt take you through the questions waiting, to the next session at work or to the session before or after; tabs ring when a session waits, and an option takes you to the waiting sessions once you are idle. It asks before Claude works on another repository, handing the task over to that repository's own Claude tab, which reports back; opens tabs and panes (dev servers, logs, new Claude sessions) from one prompt; and reopens every session after a crash, a reboot or the next morning, each in its window and tab, resumed where it stopped. Free and open source (MIT), standard-library Python, no network requests.
 
 Install, in Claude Code:
 
@@ -16,7 +16,7 @@ Requirements: Claude Code 2.1.332 or later, Python 3.9 or later as `python3`; on
 ## Docs
 
 - [README](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/README.md): features, install, what it runs, reads and stores
-- [The band](https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/docs/band.md): the band of the sessions, its keys and options, the automatic switches
+- [The band](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/band.md): the band of the sessions, its keys and options, the automatic switches
 - [Command line reference](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/cli.md): every `cc-ghostty` command and option
 - [How it works](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/how-it-works.md): what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS
 
