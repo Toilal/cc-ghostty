@@ -31,7 +31,12 @@ def _run(argv: list[str]) -> str | None:
 
 
 def _linux() -> list[Check]:
-    from cc_ghostty.ghostty.linux import DBUS_NAME, pane_config_included
+    from cc_ghostty.ghostty.linux import (
+        DBUS_NAME,
+        pane_config,
+        pane_config_included,
+        pane_config_left_set,
+    )
 
     checks = []
     for tool in ("ghostty", "gdbus"):
@@ -58,6 +63,15 @@ def _linux() -> list[Check]:
             else "run `cc-ghostty setup` once to let split open panes",
         )
     )
+    if pane_config_left_set():
+        checks.append(
+            Check(
+                WARN,
+                "pane config",
+                f"{pane_config()} holds a split's `command` (an interrupted split, "
+                "or one under way): run `cc-ghostty setup`",
+            )
+        )
     return checks
 
 

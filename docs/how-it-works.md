@@ -142,7 +142,7 @@ Every second it reads:
   `auto_switch` is on (or a switch is announced): GNOME's
   `org.gnome.Mutter.IdleMonitor` (Wayland and X11), asked over one D-Bus connection
   kept open (`dbus.py`), `HIDIdleTime` from `ioreg` on macOS, sampled four times a
-  second; without either it never switches. Neither tells a key from the mouse, so
+  second; without either it never switches, and asks again a minute later. Neither tells a key from the mouse, so
   the mod of each Claude session with `auto_switch` on notes every key pressed there
   (`ui.key`, in `waiting/keyboard`, at most twice a second): a key always ends
   an idle spell, other input only when seen again within a second (a move, a
@@ -238,6 +238,13 @@ the next idle spell announces a switch back to it. `cc-ghostty waiting pause
 [DURATION]` holds every switch until then (`waiting/paused-until`), `resume` lifts
 it, `cc-ghostty waiting` shows the queue and `cc-ghostty waiting log` what the watcher
 decided lately, and why.
+
+A tick that fails (Ghostty or a bus not answering as expected, a state file that
+cannot be written) does not stop the watcher: it calls off the switch it announced,
+logs one `tick failed` line while the same failure repeats, writes the traceback to
+`waiting/watch-error.log` and tries again 1, 2, 4… up to 30 seconds later. After ten
+failures in a row it gives up (`watcher gave up`); the next session that changes
+state starts another.
 
 ## Account of new sessions
 
@@ -339,6 +346,10 @@ Ghostty 1.3+ has an AppleScript dictionary: windows, tabs (in order), terminals 
 their title and working directory), and commands to create a window, a tab or a split
 running a given command, to focus and to close a terminal. cc-ghostty runs its scripts
 with `osascript`, passing every value as an argument rather than in the script text.
+AppleScript launches an application it sends a command to: every script but the one
+opening tabs starts with `if application "Ghostty" is not running then return ""`, so
+reading the layout (the hooks' snapshot, the watcher), focusing, closing or splitting
+leaves a Ghostty you quit closed.
 
 - Restoring creates a window running the first session, then one tab per other session.
 - A session's terminal is found by its title (Claude Code shows the session name in
@@ -373,11 +384,22 @@ Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):
 - The D-Bus `split-*` actions of a window take no command: a new pane runs the
   `command` of Ghostty's config. So `cc-ghostty setup` adds, once, an include of a file
   cc-ghostty owns (`config-file = ?~/.local/state/cc-ghostty/ghostty-pane.conf`). For
-  a split, cc-ghostty writes the session's command to a one-shot script, points
-  `command` at it, reloads the config (D-Bus `reload-config`), brings this session's
-  pane to the front, splits its window, waits for the script to start, then empties
-  `command` and reloads again. A lock keeps two splits apart; a tab you would open in
-  that instant would start the session too.
+  a split, cc-ghostty writes the session's command to a pending script
+  (`pane-pending.sh`, with a deadline), points `command` at a dispatcher
+  (`ghostty-pane.sh`), reloads the config (D-Bus `reload-config`), brings this
+  session's pane to the front, splits its window, waits for the pending script to be
+  taken, then empties `command` and reloads again. The dispatcher takes the pending
+  script by renaming it and runs it in a login shell, unless its deadline is past;
+  with nothing pending it gives a login shell. A lock keeps two splits apart; a tab
+  you would open in that instant would start the session instead of the pane.
+- A split killed midway (its terminal closed, the mod's time limit, a shutdown)
+  leaves `command` set: new terminals then get the dispatcher's login shell, never a
+  stale command. The `SessionStart` hook and `cc-ghostty setup` put the idle config
+  back when no split runs, and `cc-ghostty doctor` warns about it.
+- Every `gdbus` and `ghostty` call has a time limit (5 s for `gdbus`, 10 s for
+  `ghostty +new-tab` and `+new-window`), and the split and tab locks are given up
+  after 30 and 45 s: a frozen Ghostty makes `split`, `open-tab`, `open-tabs` and
+  `restore` fail with one line rather than wait.
 - A split then brings back the tab that was in front before it, when cc-ghostty can
   tell which surface it is: the active window's title is its selected tab's, matched
   to a named Claude session or a command tab (`▶ name`). Neither D-Bus nor AT-SPI

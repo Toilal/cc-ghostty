@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, cast, get_args
 
@@ -133,20 +134,29 @@ def run(args: argparse.Namespace) -> int:
     if args.dry_run or not terminal.available():
         print_plans(plans)
         return 0
-    with opening_lock():
-        try:
-            # Once: each tab opens after the focused one, the last pane opened.
-            if not window:
-                terminal.focus_caller()
-            for i, plan in enumerate(plans):
-                target: ghostty.Target = (
-                    "new-window" if window and i == 0 else "current-window"
-                )
-                if not open_planned(terminal, plan, target):
-                    for left_out in plans[i + 1 :]:
-                        for record in left_out.records:
-                            runs.mark_closed(record)
-                    return 1
-        finally:
-            terminal.focus_caller()
+    unopened = 0
+    try:
+        with opening_lock():
+            try:
+                # Once: each tab opens after the focused one, the last pane opened.
+                if not window:
+                    terminal.focus_caller()
+                for unopened, plan in enumerate(plans):
+                    target: ghostty.Target = (
+                        "new-window" if window and unopened == 0 else "current-window"
+                    )
+                    if not open_planned(terminal, plan, target):
+                        for left_out in plans[unopened + 1 :]:
+                            for record in left_out.records:
+                                runs.mark_closed(record)
+                        return 1
+            finally:
+                with suppress(ghostty.Error):
+                    terminal.focus_caller()
+    except ghostty.Error as error:
+        for left_out in plans[unopened:]:
+            for record in left_out.records:
+                runs.mark_closed(record)
+        print(f"cc-ghostty: {error}.", file=sys.stderr)
+        return 1
     return 0

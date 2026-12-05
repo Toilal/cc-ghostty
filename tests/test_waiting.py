@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -1062,3 +1064,178 @@ def test_the_watcher_snapshots_the_tabs_it_walks_whatever_the_order(
         [by_name["api"], by_name["web"]],
         [by_name["docs"]],
     ]
+
+
+@pytest.fixture
+def sleeps(monkeypatch: pytest.MonkeyPatch, fake_clock: Any) -> list[float]:
+    slept: list[float] = []
+    sleep = fake_clock.sleep
+
+    def recorded(seconds: float) -> None:
+        slept.append(seconds)
+        sleep(seconds)
+
+    monkeypatch.setattr(fake_clock, "sleep", recorded)
+    return slept
+
+
+def _ticks(
+    monkeypatch: pytest.MonkeyPatch, *outcomes: bool | BaseException
+) -> list[float]:
+    """`Watcher.tick` playing `outcomes` in turn: a result, or an error raised."""
+    played = iter(outcomes)
+    calls: list[float] = []
+
+    def tick(self: waiting.Watcher, now: float) -> bool:
+        calls.append(now)
+        outcome = next(played)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(waiting.Watcher, "tick", tick)
+    monkeypatch.setattr(waiting.Watcher, "sample", lambda self, now: True)
+    return calls
+
+
+def test_a_failing_tick_does_not_end_the_watcher(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    calls = _ticks(monkeypatch, RuntimeError("boom"), True, False)
+
+    waiting.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(calls) == 3
+    failed = [e for e in waiting.events(10) if "tick failed" in e]
+    assert len(failed) == 1
+    assert re.search(
+        r"tick failed: RuntimeError: boom \(test_waiting\.py:\d+\)$", failed[0]
+    )
+    assert "RuntimeError: boom" in waiting.error_log_path().read_text()
+    assert waiting.events(1)[0].endswith("watcher stopped")
+
+
+def test_the_watcher_gives_up_after_ten_failures_in_a_row(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, sleeps: list[float]
+) -> None:
+    calls = _ticks(monkeypatch, *[OSError("disk full")] * 10)
+    waiting.write_roster([])
+
+    waiting.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(calls) == waiting.FAILURES_BEFORE_GIVING_UP
+    assert sleeps == [1, 2, 4, 8, 16, 30, 30, 30, 30]
+    logged = waiting.events(10)
+    assert sum("tick failed: OSError: disk full" in e for e in logged) == 1
+    assert [e.split(" ", 1)[1] for e in logged[-2:]] == [
+        "watcher gave up",
+        "watcher stopped",
+    ]
+    assert not waiting._roster_path().exists()
+
+
+def test_a_tick_that_succeeds_resets_the_failures(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, sleeps: list[float]
+) -> None:
+    error = RuntimeError("flaky")
+    _ticks(monkeypatch, error, error, True, error, False)
+
+    waiting.watch(desktop)  # type: ignore[arg-type]
+
+    backoffs = [s for s in sleeps if s != waiting.TICK_SECONDS / 4]
+    assert backoffs == [1, 2, 1]
+    assert sum("tick failed" in e for e in waiting.events(20)) == 2
+
+
+def test_a_failing_tick_calls_the_announced_switch_off(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    def announce_then_fail(self: waiting.Watcher, now: float) -> bool:
+        if self.pending is None:
+            self._set_pending(
+                waiting.Pending("id-api", "id-web", "web", attention.DONE, now, now)
+            )
+            raise RuntimeError("boom")
+        return False
+
+    monkeypatch.setattr(waiting.Watcher, "tick", announce_then_fail)
+
+    waiting.watch(desktop)  # type: ignore[arg-type]
+
+    assert any(
+        e.endswith("call off the switch to web: tick failed")
+        for e in waiting.events(10)
+    )
+    assert waiting.read_pending() is None
+
+
+def test_keyboard_interrupt_still_ends_the_watcher(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    calls = _ticks(monkeypatch, KeyboardInterrupt(), True)
+
+    with pytest.raises(KeyboardInterrupt):
+        waiting.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(calls) == 1
+    assert waiting.events(1)[0].endswith("watcher stopped")
+
+
+def test_what_escapes_the_watcher_goes_to_its_error_log(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(backend: object) -> None:
+        raise ValueError("unexpected reply")
+
+    monkeypatch.setattr(waiting, "watch", broken)
+
+    assert main(["watch"]) == 1
+    assert "ValueError: unexpected reply" in waiting.error_log_path().read_text()
+
+
+def test_idle_time_unknown_is_asked_again_a_minute_later(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    _record("web", attention.WAITING, at=1)
+    asked: list[float] = []
+    monkeypatch.setattr(idle, "seconds", lambda: asked.append(1) and None)
+    watcher = _watcher(desktop)
+
+    for second in range(60):
+        watcher.tick(T0 + second)
+    assert len(asked) == 1
+    assert not watcher.idle_known
+
+    watcher.tick(T0 + waiting.IDLE_RETRY_SECONDS)
+    assert len(asked) == 2
+    unknown = [e for e in waiting.events(20) if "idle time unknown:" in e]
+    assert len(unknown) == 1
+
+    monkeypatch.setattr(idle, "seconds", lambda: 0.0)
+    watcher.tick(T0 + 2 * waiting.IDLE_RETRY_SECONDS)
+    assert watcher.idle_known
+    monkeypatch.setattr(idle, "seconds", lambda: None)
+    watcher.tick(T0 + 2 * waiting.IDLE_RETRY_SECONDS + 1)
+    unknown = [e for e in waiting.events(20) if "idle time unknown:" in e]
+    assert len(unknown) == 2
+
+
+def test_the_watcher_ticks_once_a_second_while_idle_time_is_unknown(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, sleeps: list[float]
+) -> None:
+    _record("web", attention.WAITING, at=1)
+    asked: list[float] = []
+    monkeypatch.setattr(idle, "seconds", lambda: asked.append(1) and None)
+    monkeypatch.setattr(waiting, "_code_stamp", lambda: 1.0)
+    real_tick = waiting.Watcher.tick
+    turns = iter(range(20))
+
+    def tick(self: waiting.Watcher, now: float) -> bool:
+        return next(turns) < 19 and real_tick(self, now)
+
+    monkeypatch.setattr(waiting.Watcher, "tick", tick)
+
+    waiting.watch(desktop)  # type: ignore[arg-type]
+
+    assert sleeps == [waiting.TICK_SECONDS] * 19
+    assert len(asked) == 1

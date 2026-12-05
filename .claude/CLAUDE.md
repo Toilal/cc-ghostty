@@ -66,6 +66,8 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     run through `commands/exec_run.py`, the launcher that follows the tab's process
     and Claude session and records how it ended.
   - `selfcmd.py` — argv to run cc-ghostty itself in another process.
+  - `locks.py` — exclusive file locks given up at a deadline (the split and tab
+    locks).
   - `layout.py` — snapshots of windows and tab order (taken by the watcher as it reads
     the tabs, else in the background by the `SessionStart` and `Stop` hooks), and the
     grouping `restore` follows.
@@ -182,7 +184,8 @@ gives the executable's full path, spaces kept; `lstart` follows the locale unles
 `LC_ALL=C`; a missing pid makes `ps -p` exit 1 with no output. Every AppleScript
 inside `tell application "Ghostty"` starts Ghostty (windowless) when it is not
 running, but one reading only `frontmost` or `running`; a Ghostty never launched since
-its install is unknown to AppleScript (`-1728`).
+its install is unknown to AppleScript (`-1728`). Hence the guard opening every script
+but `OPEN_TABS`: `if application "Ghostty" is not running then return ""`.
 
 Ghostty:
 
