@@ -148,7 +148,7 @@ def test_a_claude_tab_follows_its_session_across_a_clear(
     answers = iter([None, _live("s1"), _live("s1"), _live("s2")])
     monkeypatch.setattr(exec_run, "time", FakeClock())
     monkeypatch.setattr(sessions, "known_config_dirs", lambda: [None])
-    monkeypatch.setattr(exec_run, "_claude_session", lambda pid, dirs: next(answers))
+    monkeypatch.setattr(exec_run, "_claude_session", lambda pid: next(answers))
 
     exec_run._follow_claude(record, _Child(polls=4))  # type: ignore[arg-type]
 
@@ -165,7 +165,7 @@ def test_a_claude_tab_stops_following_once_its_run_ended(
     record.save()
     monkeypatch.setattr(exec_run, "time", FakeClock())
     monkeypatch.setattr(sessions, "known_config_dirs", lambda: [None])
-    monkeypatch.setattr(exec_run, "_claude_session", lambda pid, dirs: _live("s1"))
+    monkeypatch.setattr(exec_run, "_claude_session", lambda pid: _live("s1"))
     child = _Child(polls=10)
 
     exec_run._follow_claude(record, child)  # type: ignore[arg-type]
@@ -192,7 +192,7 @@ def test_the_claude_session_of_a_tab_is_found_up_its_process_tree(
         lambda pid: procs.ProcInfo(parents[pid], "x", "0") if pid in parents else None,
     )
 
-    found = exec_run._claude_session(100, [None])
+    found = exec_run._claude_session(100)
 
     assert found is not None
     assert found.session_id == "mine"
