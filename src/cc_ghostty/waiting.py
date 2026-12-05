@@ -51,6 +51,10 @@ TICK_SECONDS = 1.0
 SAMPLES_PER_TICK = 4
 BURST_SECONDS = 1.0
 LIVE_REFRESH_SECONDS = 5.0
+# Ghostty's tabs are walked again when the sessions or the focused terminal change
+# (a tab opened or closed, the user moving between tabs and panes), else at this
+# pace (a tab dragged elsewhere).
+LAYOUT_REFRESH_SECONDS = 60.0
 EMPTY_TICKS_BEFORE_EXIT = 3
 ANSWER_REACH_SECONDS = 10.0
 HOME = "home"
@@ -645,13 +649,35 @@ class Watcher:
         self._live_at = 0.0
         self.tabs = Tabs.load()
         self.places: dict[str, int] = {}
+        self._walked: tuple[float, frozenset[str], str] | None = None
+        self.needs_idle = True
 
     def live(self, now: float) -> list[sessions.Session]:
         if now - self._live_at >= LIVE_REFRESH_SECONDS:
             self._live, self._live_at = sessions.live(), now
-            if order() == TABS:
-                self.places = self.tabs.update(self.backend.layout(), self._live)
         return self._live
+
+    def follow_tabs(
+        self, now: float, title: str | None, live: list[sessions.Session]
+    ) -> None:
+        """Each session's place among Ghostty's tabs, for the `tabs` order: walking
+        every tab costs the accessibility tree a lot, so only when it may have
+        changed."""
+        if order() != TABS:
+            self._walked = None
+            return
+        ids = frozenset(s.session_id for s in live)
+        focused = layout.title_key(title or "")
+        if self._walked is not None:
+            at, walked_ids, walked_focus = self._walked
+            if (
+                ids == walked_ids
+                and focused == walked_focus
+                and now - at < LAYOUT_REFRESH_SECONDS
+            ):
+                return
+        self.places = self.tabs.update(self.backend.layout(), live)
+        self._walked = (now, ids, focused)
 
     def _set_pending(self, pending: Pending | None, why: str = "") -> None:
         if pending == self.pending:
@@ -729,8 +755,20 @@ class Watcher:
         if reason := _take_cancel():
             self._set_pending(None, reason)
             self.switched_while_idle = True
-        idle_known = self.sample(now)
-        if not idle_known:
+        live = self.live(now)
+        by_id = {s.session_id: s for s in live}
+        states = attention.all_recorded()
+        # The user's input matters only to automatic switches: without any, the
+        # desktop is not asked for it.
+        self.needs_idle = self.pending is not None or any(
+            state.auto_switch != attention.SETTING_OFF
+            for sid, state in states.items()
+            if sid in by_id
+        )
+        if not self.needs_idle:
+            self.activity = Activity()
+        idle_known = self.needs_idle and self.sample(now)
+        if self.needs_idle and not idle_known:
             self._set_pending(None, "idle time unknown")
         if self.pending and self.activity.input_after(self.pending.announced_at):
             self._set_pending(None, "keyboard or mouse input")
@@ -741,11 +779,10 @@ class Watcher:
             self.idle_spell = self.activity.idle_since
         idle_for = self.activity.idle_for(now)
 
-        live = self.live(now)
-        by_id = {s.session_id: s for s in live}
         self._drop_gone_from_trail(live)
-        states = attention.all_recorded()
-        current = focused_session(self.backend.focused_title(), live)
+        title = self.backend.focused_title()
+        current = focused_session(title, live)
+        self.follow_tabs(now, title, live)
         if current and current in states:
             attention.mark_served(current)
             states[current].served = True
@@ -946,11 +983,14 @@ def watch(backend: Backend) -> None:
         checked = time.time()
         try:
             while watcher.tick(time.time()):
-                for _ in range(SAMPLES_PER_TICK - 1):
+                if not watcher.needs_idle:
+                    time.sleep(TICK_SECONDS)
+                else:
+                    for _ in range(SAMPLES_PER_TICK - 1):
+                        time.sleep(pause)
+                        if not watcher.sample(time.time()):
+                            break
                     time.sleep(pause)
-                    if not watcher.sample(time.time()):
-                        break
-                time.sleep(pause)
                 if time.time() - checked >= CODE_CHECK_SECONDS:
                     checked = time.time()
                     if renewed := _code_stamp() != stamp:
@@ -960,6 +1000,11 @@ def watch(backend: Backend) -> None:
             write_roster(None)
             log_event("watcher restarted on new code" if renewed else "watcher stopped")
     if renewed:
+        # The new code knows nothing of this one's helpers: they would end as
+        # zombies of the watcher.
+        release = getattr(backend, "release", None)
+        if release is not None:
+            release()
         command = selfcmd.argv("watch")
         os.execv(command[0], command)
 

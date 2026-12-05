@@ -825,6 +825,7 @@ def test_the_panes_of_a_tab_follow_it_once_the_user_moved_between_them(
     assert _listed() == ["web", "api", "docs"]
 
     desktop.tabs = [["docs", "api"]]
+    desktop.focused = "docs"
     watcher.tick(T0 + waiting.LIVE_REFRESH_SECONDS)
 
     assert _listed() == ["web", "docs", "api"]
@@ -963,3 +964,65 @@ def test_going_back_by_hand_ends_the_chain(desktop: Desktop) -> None:
     waiting.go(desktop, "id-api", "id-web")
 
     assert waiting.read_answering() is None
+
+
+def test_without_automatic_switches_the_desktop_is_not_asked_for_input(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    asked: list[float] = []
+    monkeypatch.setattr(idle, "seconds", lambda: asked.append(1) or 0.0)
+    _record("api", attention.WAITING, at=0, auto_switch=attention.SETTING_OFF)
+    _record("web", attention.DONE, at=0, auto_switch=attention.SETTING_OFF)
+    watcher = _watcher(desktop)
+
+    watcher.tick(T0)
+
+    assert asked == []
+    assert not watcher.needs_idle
+
+    _record("docs", attention.DONE, at=0)
+    watcher.tick(T0 + 1)
+
+    assert asked
+    assert watcher.needs_idle
+
+
+def test_the_tabs_are_walked_again_only_when_they_may_have_changed(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, live: list[sessions.Session]
+) -> None:
+    waiting.set_order("tabs")
+    desktop.tabs = [["api", "web", "docs"]]
+    walks: list[float] = []
+    walk = desktop.layout
+    monkeypatch.setattr(desktop, "layout", lambda: walks.append(1) or walk())
+    watcher = _watcher(desktop)
+
+    watcher.tick(T0)
+    watcher.tick(T0 + 1)
+    assert len(walks) == 1
+
+    desktop.focused = "web"
+    watcher.tick(T0 + 2)
+    assert len(walks) == 2
+
+    live.append(_session("ops"))
+    watcher.tick(T0 + 2 + waiting.LIVE_REFRESH_SECONDS)
+    assert len(walks) == 3
+
+    watcher.tick(T0 + 3 + waiting.LIVE_REFRESH_SECONDS + waiting.LAYOUT_REFRESH_SECONDS)
+    assert len(walks) == 4
+
+
+def test_new_code_stops_the_helpers_before_restarting(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    stamps = iter([1.0, 1.0, 2.0])
+    monkeypatch.setattr(waiting, "_code_stamp", lambda: next(stamps))
+    monkeypatch.setattr(waiting.Watcher, "tick", lambda self, now: True)
+    monkeypatch.setattr(waiting.os, "execv", lambda path, argv: None)
+    released: list[bool] = []
+    desktop.release = lambda: released.append(True)  # type: ignore[attr-defined]
+
+    waiting.watch(desktop)  # type: ignore[arg-type]
+
+    assert released == [True]

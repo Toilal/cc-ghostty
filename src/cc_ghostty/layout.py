@@ -64,7 +64,7 @@ def snapshots() -> list[Snapshot]:
 
 def _transcript_title(session: sessions.Session) -> str | None:
     path = claude.find_transcript(session.config_dir, session.session_id)
-    return claude.read_transcript(path).title if path else None
+    return claude.transcript_title(path) if path else None
 
 
 def tab_title(session: sessions.Session) -> str | None:
@@ -94,7 +94,11 @@ def match(
         if ids is None:
             if by_title is None:
                 by_title = {}
+                # A named session's tab shows its name: only the others may show
+                # their conversation's title.
                 for session in live:
+                    if session.name:
+                        continue
                     if title := _transcript_title(session):
                         by_title.setdefault(title, []).append(session.session_id)
             ids = by_title.get(key)

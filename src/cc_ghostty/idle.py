@@ -9,20 +9,15 @@ from __future__ import annotations
 import re
 import subprocess
 
-from cc_ghostty import procs
+from cc_ghostty import dbus, procs
 
 TIMEOUT = 2.0
+_IDLE_MONITOR = "org.gnome.Mutter.IdleMonitor"
+_IDLE_CORE = "/org/gnome/Mutter/IdleMonitor/Core"
 _MUTTER = [
-    "gdbus",
-    "call",
-    "--session",
-    "--dest",
-    "org.gnome.Mutter.IdleMonitor",
-    "--object-path",
-    "/org/gnome/Mutter/IdleMonitor/Core",
-    "--method",
-    "org.gnome.Mutter.IdleMonitor.GetIdletime",
-]
+    "gdbus", "call", "--session", "--dest", _IDLE_MONITOR, "--object-path", _IDLE_CORE,
+    "--method", f"{_IDLE_MONITOR}.GetIdletime",
+]  # fmt: skip
 _MUTTER_REPLY = re.compile(r"\(uint64 (\d+),\)")
 _HID_IDLE = re.compile(r'"HIDIdleTime"\s*=\s*(\d+)')
 
@@ -38,6 +33,13 @@ def _output(argv: list[str]) -> str | None:
 def seconds() -> float | None:
     """Seconds since the last keyboard or mouse input, None when it cannot be told."""
     if procs.LINUX:
+        try:
+            return (
+                dbus.call_uint(_IDLE_MONITOR, _IDLE_CORE, _IDLE_MONITOR, "GetIdletime")
+                / 1000
+            )
+        except dbus.Error:
+            pass
         found = _MUTTER_REPLY.search(_output(_MUTTER) or "")
         return int(found.group(1)) / 1000 if found else None
     found = _HID_IDLE.search(_output(["ioreg", "-c", "IOHIDSystem", "-d", "4"]) or "")

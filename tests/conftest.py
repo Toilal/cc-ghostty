@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import accounts, claude, procs, runs, waiting
+from cc_ghostty import accounts, claude, dbus, procs, runs, waiting
+from cc_ghostty.ghostty import linux
 
 # Integration tests drive a real Ghostty: opt in with CC_GHOSTTY_INTEGRATION=1.
 collect_ignore = [] if os.environ.get("CC_GHOSTTY_INTEGRATION") else ["integration"]
@@ -65,6 +66,7 @@ def isolated_home(tmp_path, monkeypatch):
         "GHOSTTY_SURFACE_ID",
         "CC_GHOSTTY_CONFIG_DIRS",
         "CC_GHOSTTY_SAME_ACCOUNT",
+        "DBUS_SESSION_BUS_ADDRESS",
     ):
         monkeypatch.delenv(var, raising=False)
     # The test process runs in a real terminal: never read its tab from /proc, and
@@ -77,6 +79,8 @@ def isolated_home(tmp_path, monkeypatch):
     # A detached process outliving the test, in a home that goes with it.
     monkeypatch.setattr(runs, "settle_later", lambda: None)
     monkeypatch.setattr(waiting, "ensure_watching", lambda: None)
+    monkeypatch.setattr(dbus, "_connection", None)
+    monkeypatch.setattr(linux, "_ghostty", None)
     claude.account_email.cache_clear()
     yield home
     claude.account_email.cache_clear()

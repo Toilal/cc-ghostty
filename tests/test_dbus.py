@@ -1,0 +1,139 @@
+from __future__ import annotations
+
+import socket
+import struct
+import threading
+from pathlib import Path
+
+import pytest
+
+from cc_ghostty import dbus
+
+
+def _field(data: bytearray, code: int, signature: str, value: bytes) -> None:
+    data.extend(b"\0" * (-len(data) % 8))
+    data.extend(bytes([code, 1]) + signature.encode() + b"\0")
+    if signature == "u":
+        data.extend(b"\0" * (-len(data) % 4))
+    data.extend(value)
+
+
+def _reply(kind: int, serial: int, signature: str, body: bytes) -> bytes:
+    fields = bytearray()
+    _field(fields, 5, "u", struct.pack("<I", serial))
+    if signature:
+        _field(fields, 8, "g", bytes([len(signature)]) + signature.encode() + b"\0")
+    if kind == 3:
+        name = b"org.example.Error.Nope"
+        _field(fields, 4, "s", struct.pack("<I", len(name)) + name + b"\0")
+    message = bytearray(b"l" + bytes([kind, 0, 1]))
+    message.extend(struct.pack("<III", len(body), 9000 + serial, len(fields)))
+    message.extend(fields)
+    message.extend(b"\0" * (-len(message) % 8))
+    return bytes(message + body)
+
+
+class FakeBus:
+    """A session bus answering Hello, then each call from `answers`, by member."""
+
+    def __init__(self, path: Path, answers: dict[str, tuple[int, str, bytes]]) -> None:
+        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.server.bind(str(path))
+        self.server.listen(1)
+        self.answers = answers
+        self.calls: list[tuple[str, str, bytes]] = []
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self) -> None:
+        peer, _ = self.server.accept()
+        reader = dbus.Connection.__new__(dbus.Connection)
+        reader._sock, reader._buffer = peer, b""
+        assert reader._line().startswith(b"\0AUTH EXTERNAL ")
+        peer.sendall(b"OK 0123456789abcdef\r\n")
+        assert reader._line() == b"BEGIN"
+        while True:
+            try:
+                fixed = reader._read(16)
+                reader._buffer = fixed + reader._buffer
+                _, fields, body, _ = reader._message()
+            except dbus.Error:
+                return
+            member = str(fields[3])
+            serial = struct.unpack("<I", fixed[8:12])[0]
+            self.calls.append((str(fields[6]), member, body))
+            if member == "Hello":
+                peer.sendall(_reply(2, serial, "s", struct.pack("<I", 4) + b":1.1\0"))
+                # A signal in between, as the bus sends NameAcquired.
+                peer.sendall(_reply(4, 0, "", b""))
+                continue
+            kind, signature, value = self.answers[member]
+            peer.sendall(_reply(kind, serial, signature, value))
+
+
+@pytest.fixture
+def bus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
+    path = tmp_path / "bus"
+
+    def start(answers: dict[str, tuple[int, str, bytes]]) -> FakeBus:
+        fake = FakeBus(path, answers)
+        monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={path},guid=x")
+        return fake
+
+    return start
+
+
+def test_a_call_answered_with_a_uint64(bus) -> None:  # type: ignore[no-untyped-def]
+    fake = bus({"GetIdletime": (2, "t", struct.pack("<Q", 12058))})
+
+    found = dbus.call_uint(
+        "org.gnome.Mutter.IdleMonitor",
+        "/org/gnome/Mutter/IdleMonitor/Core",
+        "org.gnome.Mutter.IdleMonitor",
+        "GetIdletime",
+    )
+
+    assert found == 12058
+    assert [c[1] for c in fake.calls] == ["Hello", "GetIdletime"]
+    assert fake.calls[1][0] == "org.gnome.Mutter.IdleMonitor"
+
+
+def test_a_call_with_a_string_answered_with_a_uint32(bus) -> None:  # type: ignore[no-untyped-def]
+    fake = bus({"GetConnectionUnixProcessID": (2, "u", struct.pack("<I", 6608))})
+
+    found = dbus.call_uint(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "GetConnectionUnixProcessID",
+        "com.mitchellh.ghostty",
+    )
+
+    assert found == 6608
+    body = fake.calls[1][2]
+    assert body == struct.pack("<I", 21) + b"com.mitchellh.ghostty\0"
+
+
+def test_an_error_reply_is_an_error(bus) -> None:  # type: ignore[no-untyped-def]
+    bus({"GetConnectionUnixProcessID": (3, "", b"")})
+
+    with pytest.raises(dbus.Error, match="Nope"):
+        dbus.call_uint(
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "GetConnectionUnixProcessID",
+            "com.mitchellh.ghostty",
+        )
+
+
+def test_no_session_bus_is_an_error() -> None:
+    with pytest.raises(dbus.Error):
+        dbus.call_uint("a.b", "/a", "a.b", "C")
+
+
+def test_addresses() -> None:
+    assert dbus._socket_path("unix:path=/run/user/1/bus") == "/run/user/1/bus"
+    assert dbus._socket_path("unix:abstract=/tmp/dbus-x,guid=1") == "\0/tmp/dbus-x"
+    with pytest.raises(dbus.Error):
+        dbus._socket_path("tcp:host=localhost,port=1")

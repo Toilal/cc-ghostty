@@ -3,12 +3,28 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 
 from cc_ghostty import attention, layout, registry, runs
 
 RECORD_RETENTION_SECONDS = 14 * 24 * 3600
 # A new tab changes the layout: snapshot it sooner than after a turn.
 START_SNAPSHOT_INTERVAL = 3.0
+# Settling reads every record cc-ghostty keeps: after a turn, at most this often
+# across sessions.
+TURN_SETTLE_INTERVAL = 60.0
+
+
+def _due(name: str, interval: float) -> bool:
+    stamp = registry.state_dir() / name
+    try:
+        if time.time() - stamp.stat().st_mtime < interval:
+            return False
+    except OSError:
+        pass
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    stamp.touch()
+    return True
 
 
 def run(args: argparse.Namespace) -> int:
@@ -32,7 +48,8 @@ def run(args: argparse.Namespace) -> int:
                 runs.settle_later()
         elif registry.is_interactive_session():
             registry.record_turn(hook_input)
-            runs.settle_closed_tabs()
+            if _due("settle.stamp", TURN_SETTLE_INTERVAL):
+                runs.settle_closed_tabs()
             layout.snapshot_soon()
     except Exception as error:
         print(f"cc-ghostty: {error}", file=sys.stderr)

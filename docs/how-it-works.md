@@ -130,11 +130,13 @@ not visited since: `waiting` first, each the longest waiting first.
 
 Every second it reads:
 
-- how long the user has touched neither keyboard nor mouse: GNOME's
-  `org.gnome.Mutter.IdleMonitor` (Wayland and X11), `HIDIdleTime` from `ioreg` on
-  macOS, sampled four times a second; without either it never switches. Neither tells
-  a key from the mouse, so the mod of each Claude session notes every key pressed
-  there (`ui.key`, in `waiting/keyboard`, at most twice a second): a key always ends
+- how long the user has touched neither keyboard nor mouse, only while a session's
+  `auto_switch` is on (or a switch is announced): GNOME's
+  `org.gnome.Mutter.IdleMonitor` (Wayland and X11), asked over one D-Bus connection
+  kept open (`dbus.py`), `HIDIdleTime` from `ioreg` on macOS, sampled four times a
+  second; without either it never switches. Neither tells a key from the mouse, so
+  the mod of each Claude session with `auto_switch` on notes every key pressed there
+  (`ui.key`, in `waiting/keyboard`, at most twice a second): a key always ends
   an idle spell, other input only when seen again within a second (a move, a
   scroll), so a mouse nudged does not;
 - which terminal has the keyboard: the focused Ghostty window's title (Ghostty titles
@@ -150,8 +152,10 @@ Ghostty for the bands (`waiting/sessions.json`), each with its state and whether
 is in the queue, in the `order` the mods pass it (`waiting/order`):
 
 - `tabs` (the default): as Ghostty's tabs, window by window, read from the
-  accessibility tree (or AppleScript) every 5 seconds and matched to the sessions by
-  title. A tab's title is its focused pane's, so a session in another pane of it
+  accessibility tree (or AppleScript) and matched to the sessions by title (by name,
+  else, for a session without one, by its conversation's title, read from its
+  transcript as it grows). Walking every tab is costly: it is read again when the
+  sessions or the focused terminal change, else once a minute. A tab's title is its focused pane's, so a session in another pane of it
   shows in no title: the watcher learns its tab when the user moves between the
   panes, one session leaving the titles as another one comes in
   (`waiting/tabs.json`), and lists the panes of a tab by start; sessions of no known

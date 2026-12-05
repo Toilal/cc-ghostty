@@ -235,6 +235,10 @@ const SPINNER_MS = 100
 /** Turns the spinner while a switch is announced. */
 let spinning: Timer | undefined
 const ANNOUNCED_POLL_MS = 500
+/** How often the watcher's files are looked at when nothing moves: with other
+ * sessions on the band, and alone. */
+const FOLLOW_MS = 1000
+const FOLLOW_ALONE_MS = 3000
 /** How often at most a keystroke is noted for the watcher. */
 const KEYSTROKE_NOTE_MS = 500
 
@@ -244,6 +248,7 @@ let keystrokeNotedAt = 0
 /** Notes for the watcher that a key was pressed here (`<dir>/keyboard`): unlike the
  * mouse, a key always means the user is at work. */
 async function noteKeystroke($: EngineInterface): Promise<void> {
+  if (autoSwitch === 'off') return
   const now = await $.clock.now()
   if (!waitingDir || now - keystrokeNotedAt < KEYSTROKE_NOTE_MS) return
   keystrokeNotedAt = now
@@ -409,33 +414,57 @@ function keyName(digit: string, arrow: string): string {
   return modifier === undefined ? key : `${MODIFIER_NAMES[modifier]} ${key}`
 }
 
-async function readJson<T>($: EngineInterface, path: string): Promise<T | null> {
-  return (await $.fs.exists(path)) ? (JSON.parse(await $.fs.read(path)) as T) : null
+/** The watcher's files as last read, by name, with the size and time they had. */
+const watched = new Map<string, { mtimeMs: number; size: number; value: unknown }>()
+
+/** A file of the watcher's, read again only when it changed (`files`: the
+ * directory's listing); null when absent. */
+async function readWatched<T>(
+  $: EngineInterface,
+  dir: string,
+  files: Map<string, { mtimeMs: number; size: number }>,
+  name: string,
+): Promise<T | null> {
+  const entry = files.get(name)
+  if (!entry) {
+    watched.delete(name)
+    return null
+  }
+  const known = watched.get(name)
+  if (known && known.mtimeMs === entry.mtimeMs && known.size === entry.size) return known.value as T
+  const value = JSON.parse(await $.fs.read(`${dir}/${name}`)) as T
+  watched.set(name, { mtimeMs: entry.mtimeMs, size: entry.size, value })
+  return value
 }
 
 /** Follows what the watcher writes in `dir`, for the band: the countdown of a switch
  * away from this session (`pending.json`), else the round's trail (`trail.json`)
  * followed by the rest of the queue (`queue.json`) when this session is on it,
  * shown in each of its sessions so that walking it finds the band already drawn. A draft in the prompt box calls a switch
- * off: the user was writing. */
-async function followWatcher($: EngineInterface, dir: string, sessionId: string): Promise<void> {
+ * off: the user was writing. One listing of `dir` a look, its files read again only
+ * once changed; returns the sessions listed and when to look again. */
+async function followWatcher(
+  $: EngineInterface,
+  dir: string,
+  sessionId: string,
+): Promise<{ listed: string[]; nextMs: number }> {
   const now = await $.clock.now()
   polledAt = now
-  draftEmpty = !(await $.prompt.read()).text
+  const files = new Map((await $.fs.list(dir)).map(f => [f.name, f]))
   let announced: Announced | null = null
-  const pending = await readJson<PendingFile>($, `${dir}/pending.json`)
+  const pending = await readWatched<PendingFile>($, dir, files, 'pending.json')
   if (pending?.from_session === sessionId) {
     if ((await $.prompt.read()).text.trim()) {
       await cancelAnnounced($, 'a draft in the prompt box')
-      return
+      return { listed: [], nextMs: ANNOUNCED_POLL_MS }
     }
     const left = Math.max(0, pending.deadline - now / 1000)
     const frame = (await read($, ANNOUNCED))?.frame ?? 0
     announced = { toName: pending.to_name, kind: pending.kind, seconds: Math.ceil(left), frame }
   }
   let trail: Walked | null = null
-  const roster = (await readJson<RosterFile>($, `${dir}/sessions.json`)) ?? []
-  const file = await readJson<TrailFile>($, `${dir}/trail.json`)
+  const roster = (await readWatched<RosterFile>($, dir, files, 'sessions.json')) ?? []
+  const file = await readWatched<TrailFile>($, dir, files, 'trail.json')
   const walkedHere =
     file !== null &&
     file.sessions.includes(sessionId) &&
@@ -443,7 +472,7 @@ async function followWatcher($: EngineInterface, dir: string, sessionId: string)
     dismissedTrail !== file.moved_at
   // Walking by hand pauses the switches: the band then offers to resume them while a
   // session waits, which needs it on screen.
-  const byHand = autoSwitch !== 'off' && (await $.fs.exists(`${dir}/by-hand`))
+  const byHand = autoSwitch !== 'off' && files.has('by-hand')
   const resumable = byHand && roster.some(r => r.queued && r.session !== sessionId)
   if (bandAlways || walkedHere || announced || resumable) {
     const mine = roster.findIndex(r => r.session === sessionId)
@@ -473,11 +502,14 @@ async function followWatcher($: EngineInterface, dir: string, sessionId: string)
   shownTrail = trail
   const shown = trail && { ...trail, index: pickedIndex(trail) }
   if (JSON.stringify(await read($, TRAIL)) !== JSON.stringify(shown)) await update($, TRAIL, () => shown)
-  const reload = await readJson<number>($, `${dir}/reload`)
+  const reload = await readWatched<number>($, dir, files, 'reload')
   if (reload !== null && reload * 1000 > startedAt && !reloading) {
     reloading = true
     await $.command.run({ command: 'reload-plugins' })
   }
+  const listed = roster.map(r => r.session)
+  const moving = pending !== null || walkedHere
+  return { listed, nextMs: moving ? ANNOUNCED_POLL_MS : listed.length > 1 ? FOLLOW_MS : FOLLOW_ALONE_MS }
 }
 
 const TAB_SESSION_REFRESH_MS = 10_000
@@ -1018,12 +1050,27 @@ export const register: Register = (on, options) => {
       void cli($, ['waiting', 'start', '--order', order]).catch(() => undefined)
       const own = await $.session.id()
       // The watcher knows the session by its tab's id, which a conversation Claude
-      // moves to the background no longer runs under.
-      let tabSession = await tabSessionOf($, own)
-      $.clock.every(TAB_SESSION_REFRESH_MS, () => {
-        void tabSessionOf($, own).then(id => (tabSession = id))
-      })
-      $.clock.every(ANNOUNCED_POLL_MS, () => followWatcher($, dir, tabSession).catch(() => undefined))
+      // moves to the background no longer runs under: asked again only while the
+      // band does not list the id this session goes by.
+      let tabSession = own
+      let tabAskedAt = -Infinity
+      const follow = async (): Promise<number> => {
+        const { listed, nextMs } = await followWatcher($, dir, tabSession)
+        const now = await $.clock.now()
+        if (listed.length > 0 && !listed.includes(tabSession) && now - tabAskedAt >= TAB_SESSION_REFRESH_MS) {
+          tabAskedAt = now
+          void tabSessionOf($, own).then(id => (tabSession = id))
+        }
+        return nextMs
+      }
+      const again = (): void => {
+        void follow()
+          .catch(() => FOLLOW_MS)
+          .then(ms => {
+            $.clock.after(ms, again)
+          })
+      }
+      again()
     }
     return next(e)
   })

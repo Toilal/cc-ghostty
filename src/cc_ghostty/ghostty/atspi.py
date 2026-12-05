@@ -9,8 +9,8 @@ typelib (the package itself stays standard library only):
 prints a JSON list of windows: `{"title", "active", "tabs"}`, in creation order (the
 order of Ghostty's `/com/mitchellh/ghostty/window/N` objects). With `--serve PID` it
 prints that list, without the tabs, again for each line read on stdin, until stdin
-closes: what a process asking every second keeps running, rather than start Python
-and walk every tab each time.
+closes, with the tabs for a line reading `tabs`: what a process asking every second
+keeps running, rather than start Python and walk every tab each time.
 """
 
 from __future__ import annotations
@@ -57,8 +57,8 @@ def windows(pid: int, with_tabs: bool = True) -> list[dict[str, Any]]:
 
 
 def serve(pid: int) -> None:
-    for _ in sys.stdin:
-        print(json.dumps(windows(pid, with_tabs=False)), flush=True)
+    for line in sys.stdin:
+        print(json.dumps(windows(pid, with_tabs=line.strip() == "tabs")), flush=True)
 
 
 if __name__ == "__main__":

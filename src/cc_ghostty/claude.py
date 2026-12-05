@@ -153,6 +153,47 @@ def read_transcript(path: Path) -> TranscriptInfo:
     )
 
 
+_CHUNK = 1 << 20
+_titles: dict[Path, tuple[int, str | None, str | None]] = {}
+
+
+def transcript_title(path: Path) -> str | None:
+    """A transcript's title (its custom title, else its AI title), reading only what
+    was written since the last call: transcripts grow to hundreds of megabytes, and
+    a title is wanted every few seconds."""
+    offset, custom, ai = _titles.get(path, (0, None, None))
+    try:
+        size = path.stat().st_size
+        if size < offset:
+            offset, custom, ai = 0, None, None
+        with path.open("rb") as transcript:
+            transcript.seek(offset)
+            carry = b""
+            while offset + len(carry) < size:
+                chunk = transcript.read(min(_CHUNK, size - offset - len(carry)))
+                if not chunk:
+                    break
+                data = carry + chunk
+                end = data.rfind(b"\n") + 1
+                for line in data[:end].splitlines():
+                    if b'-title"' not in line:
+                        continue
+                    try:
+                        entry = json.loads(line)
+                    except ValueError:
+                        continue
+                    if entry.get("type") == "custom-title":
+                        custom = entry.get("customTitle") or custom
+                    elif entry.get("type") == "ai-title":
+                        ai = entry.get("aiTitle") or ai
+                offset += end
+                carry = data[end:]
+    except OSError:
+        return None
+    _titles[path] = (offset, custom, ai)
+    return custom or ai
+
+
 @dataclass
 class Activity:
     """When a session last worked, the user's last prompt and Claude's last text."""

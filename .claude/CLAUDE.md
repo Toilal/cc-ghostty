@@ -59,6 +59,9 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     that, with `auto_switch` on, brings them to the front in turn once the user is
     idle, announcing each switch.
   - `idle.py` — seconds since the last keyboard or mouse input (Mutter, IOKit).
+  - `dbus.py` — D-Bus session bus calls over one kept connection, standard library
+    only (a `u` or `t` reply): what the watcher asks every second, without a `gdbus`
+    each time.
   - `runs.py` — records of every tab cc-ghostty opens (Claude or `--run` command),
     run through `commands/exec_run.py`, the launcher that follows the tab's process
     and Claude session and records how it ended.

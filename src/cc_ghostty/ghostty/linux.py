@@ -31,7 +31,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
-from cc_ghostty import layout, procs, registry, runs, sessions
+from cc_ghostty import dbus, layout, procs, registry, runs, sessions
 from cc_ghostty.ghostty import Beside, SplitDirection, Target, Unsupported
 from cc_ghostty.sessions import Session
 
@@ -100,7 +100,28 @@ def _gdbus_activate(object_path: str, action: str, parameter: str = "[]") -> Non
     )  # fmt: skip
 
 
+_ghostty: tuple[int, str | None] | None = None
+
+
 def ghostty_pid() -> int | None:
+    """The pid of the Ghostty owning its D-Bus name, asked once, then kept while
+    that process lives."""
+    global _ghostty
+    if _ghostty is not None and procs.is_alive(*_ghostty):
+        return _ghostty[0]
+    pid = _owner_pid()
+    _ghostty = (pid, procs.proc_start(pid)) if pid is not None else None
+    return pid
+
+
+def _owner_pid() -> int | None:
+    try:
+        return dbus.call_uint(
+            "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+            "GetConnectionUnixProcessID", DBUS_NAME,
+        )  # fmt: skip
+    except dbus.Error:
+        pass
     done = subprocess.run(
         [
             "gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
@@ -131,29 +152,16 @@ def window_paths() -> list[str]:
 
 
 def accessible_windows() -> list[dict[str, object]] | None:
-    """Ghostty's windows from the accessibility tree, or None where it cannot be read
-    (no PyGObject for the system Python, no AT-SPI bus)."""
-    pid = ghostty_pid()
-    if pid is None or not Path(SYSTEM_PYTHON).exists():
-        return None
-    try:
-        done = subprocess.run(
-            [SYSTEM_PYTHON, str(ATSPI_SCRIPT), str(pid)],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=True,
-        )
-        found = json.loads(done.stdout)
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return None
-    return found if isinstance(found, list) else None
+    """Ghostty's windows from the accessibility tree, with their tabs, or None where
+    it cannot be read (no PyGObject for the system Python, no AT-SPI bus)."""
+    return _probe.windows(with_tabs=True)
 
 
 class _WindowsProbe:
     """The accessibility tree's windows, asked of one long-running system Python."""
 
     TIMEOUT = 5.0
+    TABS_TIMEOUT = 15.0
 
     def __init__(self) -> None:
         self._process: subprocess.Popen[str] | None = None
@@ -179,7 +187,7 @@ class _WindowsProbe:
             self._process.wait()
         self._process = None
 
-    def windows(self) -> list[dict[str, object]] | None:
+    def windows(self, with_tabs: bool = False) -> list[dict[str, object]] | None:
         pid = ghostty_pid()
         if pid is None:
             self.stop()
@@ -194,10 +202,11 @@ class _WindowsProbe:
         process = self._process
         if process is None or process.stdin is None or process.stdout is None:
             return None
+        timeout = self.TABS_TIMEOUT if with_tabs else self.TIMEOUT
         try:
-            process.stdin.write("\n")
+            process.stdin.write("tabs\n" if with_tabs else "\n")
             process.stdin.flush()
-            ready, _, _ = select.select([process.stdout], [], [], self.TIMEOUT)
+            ready, _, _ = select.select([process.stdout], [], [], timeout)
             found = json.loads(process.stdout.readline()) if ready else None
         except (OSError, ValueError):
             found = None
@@ -380,6 +389,10 @@ class LinuxBackend:
     def equalize_splits(self, beside: Beside) -> bool:
         # Ghostty's D-Bus window actions have no `equalize_splits`.
         return False
+
+    def release(self) -> None:
+        """Stop the helper process kept to read the accessibility tree."""
+        _probe.stop()
 
     def layout(self) -> list[list[str]]:
         layout = []
