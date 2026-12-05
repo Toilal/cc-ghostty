@@ -355,10 +355,10 @@ async function settle($: EngineInterface): Promise<void> {
   }
 }
 
-/** In the empty prompt box they walk the round: the numeric keypad's keys (one that
- * slips past the band does nothing but type itself), or ← → ↑ ↓ Home End with one
- * modifier, which do nothing in an empty box. Ctrl+Alt with the arrows never comes:
- * Ghostty moves between panes with it, GNOME between workspaces. */
+/** At the prompt they walk the round: ← → ↑ ↓ Home End with one modifier, a draft
+ * in the box or not (they no longer move its cursor), or the numeric keypad's keys,
+ * in the empty box only (with a draft, they type). Ctrl+Alt with the arrows never
+ * comes: Ghostty moves between panes with it, GNOME between workspaces. */
 type WalkStep = 'back' | 'forward' | 'first' | 'last' | 'question' | 'working' | 'resume'
 /** The numeric keypad's: 4 and 6 its arrows, 7 its Home, 9 its PgUp for the end,
  * 0 the oldest question, 1 the next session at work, 5 the switches again. */
@@ -616,9 +616,10 @@ async function walkTrail($: EngineInterface, step: 'back' | 'forward'): Promise<
 }
 
 /** Whether a walking key belongs to the band now: shown, or gone a moment ago, and
- * the prompt box empty. */
+ * held with its modifier or typed in the empty prompt box. */
 function bandTakes(trail: Walked | null): boolean {
-  return draftEmpty && (trail !== null || polledAt - trailGoneAt < WALK_KEY_GRACE_MS)
+  const typed = layout().modifier === undefined
+  return (draftEmpty || !typed) && (trail !== null || polledAt - trailGoneAt < WALK_KEY_GRACE_MS)
 }
 
 async function resumeAutoSwitch($: EngineInterface): Promise<void> {
@@ -1108,7 +1109,9 @@ export const register: Register = (on, options) => {
       resume
         ? ['switches paused while you walk · ↻ Auto resumes them', 'switches paused']
         : announced === null
-          ? ['in an empty prompt · auto_switch in /plugin, ghostty options', 'in an empty prompt']
+          ? layout().modifier === undefined
+            ? ['in an empty prompt · auto_switch in /plugin, ghostty options', 'in an empty prompt']
+            : ['auto_switch in /plugin, ghostty options']
           : [`${reason(announced)} · any key stays`, 'any key stays']
     return band(
       where.length + back.length + forth.length + here.length + counting.length + (resume ? resume.length + 1 : 0) + (answer ? answer.length + press.length + 3 : 0) + (working ? working[0].length + working[1].length + 3 : 0),

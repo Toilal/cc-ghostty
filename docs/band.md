@@ -23,7 +23,7 @@ questions waiting and a dot per session.
 
 ## Keys
 
-Typed in the empty prompt box, with the keys the `keyboard` plugin option picks:
+Typed at the prompt, with the keys the `keyboard` plugin option picks: with a modifier, even with a draft in the box; the keypad's keys alone (`pad`), in the empty box only.
 
 | `ctrl-arrow` (default) | `shift-arrow`, `alt-arrow` | `pad`, `ctrl-pad`, `shift-pad`, `alt-pad` | Takes you to |
 |---|---|---|---|

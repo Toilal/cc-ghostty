@@ -66,7 +66,8 @@ test('the band walks the round back and forth', { options: { band: 'above' } }, 
     expect((await dots(ui)).text).toBe('○●○')
     expect(await ui.find({ type: 'Button', key: 'back' })).toBeTruthy()
     expect(await ui.find({ type: 'Button', key: 'forward' })).toBeTruthy()
-    expect((await ui.find({ type: 'Text', text: /empty prompt/ }))?.text).toBe('in an empty prompt')
+    expect(await ui.find({ type: 'Text', text: /empty prompt/ })).toBeFalsy()
+    expect((await ui.find({ type: 'Text', text: /auto_switch in/ }))?.text).toBe('auto_switch in /plugin, ghostty options')
     await ui.unmount()
   }
 })
@@ -119,7 +120,7 @@ test('the band yields to a survey, which answers digits too', { options: { band:
   await ui.unmount()
 })
 
-test('the band keeps its buttons and shortens its note to fit one row', { options: { band: 'above' } }, async ($, on) => {
+test('the band keeps its buttons and shortens its note to fit one row', { options: { band: 'above', keyboard: 'pad' } }, async ($, on) => {
   const trail = { names: ['api', 'web', 'docs'], index: 1, movedAt: 1 }
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
   const mount = (bodyColumns: number) =>

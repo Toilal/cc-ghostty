@@ -51,7 +51,7 @@
     "keyboard": {
       "type": "string",
       "title": "The keys that walk the band",
-      "description": "Keys typed in the empty prompt box while the band shows, which it names. ctrl-arrow, shift-arrow, alt-arrow: the arrows with Ctrl, Shift or Alt: ← and → the session before and after, round the list; ↑ the oldest question; ↓ the next session at work; Home and End the first and the last (with ctrl-arrow, Alt+← and Alt+→ too). pad, ctrl-pad, shift-pad, alt-pad: the keypad's digits, alone or with Ctrl, Shift or Alt: 4 and 6 before and after, 7 and 9 the first and the last, 0 the oldest question, 1 the next session at work, 5 the automatic switches again after walking by hand.",
+      "description": "Keys typed at the prompt while the band shows, which it names; with a modifier even with a draft in the box, the keypad's keys alone only in the empty box. ctrl-arrow, shift-arrow, alt-arrow: the arrows with Ctrl, Shift or Alt: ← and → the session before and after, round the list; ↑ the questions waiting, one after the other; ↓ the next session at work; Home and End the first and the last (with ctrl-arrow, Alt+← and Alt+→ too). pad, ctrl-pad, shift-pad, alt-pad: the keypad's digits, alone or with Ctrl, Shift or Alt: 4 and 6 before and after, 7 and 9 the first and the last, 0 the questions waiting, 1 the next session at work, 5 the automatic switches again after walking by hand.",
       "options": [
         "ctrl-arrow",
         "shift-arrow",

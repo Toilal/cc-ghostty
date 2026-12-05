@@ -166,7 +166,7 @@ half second. With the `band` option at `above`, every session draws
 its band above the prompt: a dot per session in its state's color (a heavy `⭘` in
 orange a question, a dotted `◌` in `success` green a finished turn, a heavy `⭘` in `error` red at work), the full one its own,
 then Back, the name of the session shown and Next; no band while the session is the
-only one. Ctrl+← and Ctrl+→ in the empty prompt box move the band's pick in
+only one. Ctrl+← and Ctrl+→ at the prompt, a draft in it or not, move the band's pick in
 place, round the list (Ctrl+Home or Alt+← to the first session, Ctrl+End or Alt+→
 to the last, Ctrl+↑ to the oldest question (`since` in the list), Ctrl+↓ on to
 the next busy session (at work or asking a question), round them, which the band
@@ -186,7 +186,7 @@ hint's dots), and the pick's tab comes to the front once they rest for
 0.6 seconds (`cc-ghostty waiting to`): longer than a held key takes to repeat, as a
 tab switch would stop the repeat. The mod decides on each key without awaiting
 anything (a key's hooks have 50 ms, past which it lands in the box), and a walking
-digit that still reaches the empty box is not typed. They are dropped for 1.5
+digit that still reaches the empty box is not typed (the keypad's keys alone walk in the empty box only: with a draft, they type). They are dropped for 1.5
 seconds after the band goes away by itself; a survey of Claude Code's own takes the
 band's place. ◀ and ▶ (`cc-ghostty waiting back` / `forward`) go to the session
 before or after in the list as shown, round it, the session left going back in the queue. With `band` at `hint` (the default), the terminal draws no band: the same list, as text,
