@@ -40,13 +40,14 @@ const RUN_HERE = 'Run it here'
 const HAND_OVER_DESCRIPTION = [
   'Hand a task about another git repository than the one this session works in over to a Claude session in a Ghostty tab, after asking the user: the Claude tab already open on that repository, a new tab, or keep working here.',
   'When the user asks you to change code or run a task in another repository, call this tool first instead of doing it from this session, and follow its answer. Reading another repository for reference does not need it.',
-  'When the user said where the work should go ("in a new tab", "in the api tab"), pass `where`, even if they chose to keep working here before: what they ask now wins.',
+  'When the user said where the work should go ("in a new tab", "in the api tab"), pass `where`, even if they chose to keep working here before: what they ask now wins. The user still confirms, with that choice first.',
   'The session that takes the task reports back here with messages: at each important step (tell the user in a line), when it needs a decision (bring it to the user), and when it is done (tell the user, then go on with what depended on it).',
 ].join(' ')
 
 const RUN_DESCRIPTION = [
   'Run, in a Ghostty pane or tab, a command that keeps running (a dev server, a watcher, `tail -f`, logs), that the user will want to watch (a long build, a deploy), or that needs a human (a login, a password, a prompt, an interactive tool).',
   'Call it instead of Bash for such commands. Without `where`, it asks the user whether to run it in a pane on the right, a pane below, a new tab, or here; follow its answer.',
+  'Claude Code asks the user before it starts when it would ask before running the same command with Bash, and refuses it when it would refuse it with Bash.',
   "A command run in a pane or tab is the user's: you cannot read its output, so do not wait for it; ask the user when you need its result.",
 ].join(' ')
 
@@ -882,8 +883,8 @@ async function pickTab($: EngineInterface, repo: string, open: readonly OpenTab[
   return open.find(o => o.label === label)
 }
 
-/** Asks where the task goes, unless the user said (`where`). An open tab the task
- * cannot be delivered to is dropped from the choices, and the user asked again. */
+/** Asks where the task goes, offering first what the user said (`where`). An open
+ * tab the task cannot be delivered to is dropped from the choices, and the user asked again. */
 async function handOver(
   $: EngineInterface,
   target: Route & { root: string },
@@ -898,12 +899,14 @@ async function handOver(
   const unreachable: string[] = []
   const task = prompt + (await reportBackNote($))
   const from = here ? ` from the Claude session on ${here}` : ''
-  // An open tab asked for when none is open: the question says what can be done.
-  let choice: string | undefined =
-    where === 'new-tab' ? NEW_TAB : where === 'open-tab' && open.length ? EXISTING_TAB : undefined
-  let question = `This is work on ${repo}, outside ${basename(here ?? '')}. Where should it be done?`
+  // What the user said goes first; the question is asked all the same, since `where`
+  // is the model's word: a new tab starts a session on the model's text.
+  const named = where === 'new-tab' ? NEW_TAB : where === 'open-tab' ? EXISTING_TAB : undefined
+  let question = `This is work on ${repo}, outside ${basename(here ?? '')}: "${firstLine(prompt)}". Where should it be done?`
   for (;;) {
-    choice ??= await choose($, question, 'Hand-over', handOverChoices(repo, open))
+    const choices = handOverChoices(repo, open)
+    const said = choices.find(o => o.label === named)
+    const choice = await choose($, question, 'Hand-over', said ? [said, ...choices.filter(o => o !== said)] : choices)
     if (choice === NEW_TAB) {
       // One argument: a task starting with a dash is no option to cc-ghostty's parser.
       await cli($, ['open-tab', target.root, `--prompt=${task}`, `--handed-over-by=${await $.session.id()}`])
@@ -927,7 +930,6 @@ async function handOver(
     unreachable.push(`"${picked.label}" (${sent.reason})`)
     open = open.filter(o => o !== picked)
     question = `${picked.label} could not be reached (${sent.reason}). Where should the work on ${repo} be done?`
-    choice = undefined
   }
 }
 
@@ -936,6 +938,11 @@ function unreachableNote(unreachable: readonly string[]): string {
   if (!unreachable.length) return ''
   const tabs = unreachable.length === 1 ? 'tab' : 'tabs'
   return ` The task could not be delivered to the open Claude ${tabs} ${unreachable.join(', ')}.`
+}
+
+function firstLine(text: string, max = 80): string {
+  const line = text.trim().split('\n')[0] ?? ''
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }
 
 /** What a handed-over task ends with: how to keep the session handing it over posted. */
@@ -1019,6 +1026,32 @@ async function pickRunTarget($: EngineInterface, command: string): Promise<RunTa
   return 'here'
 }
 
+type Verdict = Awaited<ReturnType<EngineInterface['tool']['check']>>
+
+async function sandboxed($: EngineInterface): Promise<boolean> {
+  const sandbox = (await $.settings.read({ key: 'sandbox' })) as { enabled?: unknown } | undefined
+  return sandbox?.enabled === true
+}
+
+/** What Claude Code decides for a command a pane or a tab would run: the same as for
+ * that command run with Bash. `where` and `run_commands` pick the place, never
+ * whether it runs. A Bash allow that may rest on the sandbox is no allow here: a pane
+ * runs outside it. */
+async function commandVerdict($: EngineInterface, command: string): Promise<Verdict> {
+  const bash = await $.tool.check({ tool: 'Bash', input: { command } })
+  if (bash.decision === 'deny') {
+    return {
+      decision: 'deny',
+      reason: `cc-ghostty: Claude Code refuses \`${command}\` as a Bash call${bash.reason ? `: ${bash.reason}` : '.'}`,
+    }
+  }
+  if (bash.decision === 'allow' && (bash.rule || !(await sandboxed($)))) return { decision: 'allow' }
+  return {
+    decision: 'ask',
+    reason: `Run \`${command}\` in a Ghostty pane or tab? Claude Code would ask before running it with Bash.`,
+  }
+}
+
 /** Runs the command where the option or the user says; resolves where it went, or
  * undefined to run it here. */
 async function runInTerminal(
@@ -1058,7 +1091,7 @@ async function registerHandOverTool($: EngineInterface): Promise<void> {
           enum: [...HAND_OVER_WHERE],
           description:
             'Only when the user said where the work should go: a new tab, or the Claude tab already ' +
-            'open on that repository. It skips the question.',
+            'open on that repository. The user confirms it, offered first.',
         },
       },
       required: ['repo_path', 'prompt'],
@@ -1082,7 +1115,8 @@ async function registerRunTool($: EngineInterface): Promise<void> {
           enum: [...RUN_TARGETS.filter(t => t !== 'ask')],
           description:
             'Only when the user said where it should run: a pane on that side, a new tab, or here ' +
-            '(then run it with Bash). It overrides the setting and skips the question.',
+            '(then run it with Bash). It overrides the setting and skips the question of where; ' +
+            'whether it runs still follows Claude Code\'s permissions for that command.',
         },
       },
       required: ['command'],
@@ -1428,7 +1462,19 @@ export const register: Register = (on, options) => {
     next.called ? next(e) : { result: 'cc-ghostty: the report could not be sent; tell the user.' },
   )
 
-  on('tool.call', { tool: RUN_TOOL }, async ($, e) => {
+  on('tool.check', { tool: RUN_TOOL }, async ($, e, next) => {
+    const own = await next(e)
+    if (own.decision === 'deny' || (own.rule && own.decision === 'ask')) return own
+    const command = (e.input as { command?: unknown } | undefined)?.command
+    if (typeof command !== 'string') return { decision: 'deny' as const, reason: 'cc-ghostty: no command given.' }
+    return commandVerdict($, command)
+  }).catch(() => ({
+    decision: 'ask' as const,
+    reason: 'cc-ghostty could not ask Claude Code about this command: run it in a Ghostty pane or tab?',
+  }))
+
+  // Served once allowed: the command meets Claude Code's permissions first.
+  on('tool.run', { tool: RUN_TOOL }, async ($, e) => {
     const input = e as unknown as { command: string; name?: string; directory?: string; where?: unknown }
     const where = RUN_TARGETS.find(t => t === input.where)
     if (!(await insideGhostty($))) {
@@ -1452,7 +1498,8 @@ export const register: Register = (on, options) => {
         },
   )
 
-  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+  // Once Bash's own permission check let the command run: a pane runs it as allowed.
+  on('tool.run', { tool: 'Bash' }, async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
     const command = (e as unknown as { command?: unknown }).command
     if (
@@ -1463,7 +1510,7 @@ export const register: Register = (on, options) => {
     ) {
       return next(e)
     }
-    if (!(await insideGhostty($))) return next(e)
+    if (!(await insideGhostty($)) || (await sandboxed($))) return next(e)
     const went = await runInTerminal($, command)
     if (!went) {
       runHere.add(command)

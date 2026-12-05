@@ -74,6 +74,7 @@ export function world(on: On, setup: Setup = {}): World {
   on('session.cwd', () => ({ value: WEB }))
   on('session.root', () => ({ value: WEB }))
   on('session.id', () => ({ value: 'web-id' }))
+  on('settings.read', () => ({ value: {} }))
   on('process.run', async (_, e) => {
     const args = e.argv.slice(2)
     const command = args[0] ?? ''

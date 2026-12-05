@@ -73,7 +73,7 @@ test('a directory in no repository is routed again after a minute', async ($, on
 })
 
 test('commands that drive Ghostty keep 60 s', async ($, on) => {
-  const w = world(on, { env: IN_GHOSTTY, sessions: [tab('api')], answers: ['Send to an open tab', 'Pane on the right'] })
+  const w = world(on, { env: IN_GHOSTTY, sessions: [tab('api')], answers: ['Send to an open tab', 'Open a new tab', 'Pane on the right'] })
 
   await $.tool.call({ tool: 'mcp__ghostty__hand_over', repo_path: API, prompt: 'fix it' })
   await $.tool.call({ tool: 'mcp__ghostty__hand_over', repo_path: API, prompt: 'fix it', where: 'new-tab' })

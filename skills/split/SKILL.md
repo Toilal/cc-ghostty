@@ -2,7 +2,6 @@
 name: split
 description: "Open a Ghostty pane beside this session, running a command or a new Claude session: 'run the app in a pane on the right', 'start the server below', 'split right'. For a tab or a window, the tab skill."
 argument-hint: "right|down|left|up [DIRECTORY] [--run COMMAND | --prompt TEXT] [--name NAME]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty:*)"]
 ---
 
 # Open a pane beside this session
