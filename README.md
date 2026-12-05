@@ -7,9 +7,10 @@
 [![CI](https://github.com/Toilal/cc-ghostty/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Toilal/cc-ghostty/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Toilal/cc-ghostty/blob/develop/LICENSE)
 
-[![One prompt: each project in its own tab, its dev server in a pane on the right](https://toilal.github.io/cc-ghostty/media/cc-ghostty-demo.gif)](https://toilal.github.io/cc-ghostty/)
+[![cc-ghostty at work: one prompt opens every tab, a task goes to its repository's session, Ctrl and the arrows walk the sessions](https://toilal.github.io/cc-ghostty/media/cc-ghostty-demo.gif)](https://toilal.github.io/cc-ghostty/)
 
-*One prompt opens each project in its own tab, its dev server in a pane beside it
+*One prompt opens every tab; a task goes to its repository's session; Ctrl and the
+arrows walk the sessions, follow those at work and answer the one that asks
 ([MP4](https://toilal.github.io/cc-ghostty/media/cc-ghostty-demo.mp4)).*
 
 You run a dozen Claude Code sessions in Ghostty, one per tab, one per repository, all
@@ -74,7 +75,7 @@ Each dot is a session, the disc yours: orange asks you something, red is at work
 dotted green ring finished its turn. The questions waiting show in orange, and from
 two sessions at work, how many.
 
-Typed in the empty prompt box:
+Typed at the prompt, even with a draft in it:
 
 | Keys | Take you to |
 |---|---|

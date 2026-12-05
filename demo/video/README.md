@@ -1,56 +1,74 @@
 # Promo video
 
-Turns a screen recording of the demo (step 1 of `../README.md`: one prompt opens a tab
-per project, each starting its dev server in a pane) into the README video: intro card,
-the recording sped up where nothing happens, captions on the right, orange frames and
-notes on what cc-ghostty does, and an outro card with the features and the install.
+Turns a take of the demo into the README video: intro card, the take sped up where
+nothing happens, captions on the right, orange frames and notes on what cc-ghostty
+does, and an outro card with the features and the install. Recorded, planned and
+edited by script, with nothing to do by hand:
 
 ```sh
-python3 build.py RECORDING            # -> out/cc-ghostty-demo.mp4 and .gif
-python3 build.py RECORDING --sheets   # -> out/sheet_NN.png, one frame a second, timed
+python3 record.py out/take.mp4      # the system Python: it needs PyGObject
+python3 plan.py out/take.mp4        # -> capture.json, from the take's marks
+python3 build.py out/take.mp4       # -> out/cc-ghostty-demo.mp4 and .gif
+python3 build.py out/take.mp4 --sheets   # -> out/sheet_NN.png, one frame a second
 ```
 
-Needs `ffmpeg`, Pillow, numpy and the Ubuntu fonts (`fonts-ubuntu`).
+Run them with `LC_ALL=C` (ffmpeg's decimals), `plan.py` and `build.py` with Pillow
+and numpy (`uv run --with pillow --with numpy python …`); `build.py` needs `ffmpeg`
+and the Ubuntu and DejaVu fonts.
 
 ## Recording a take
 
-```sh
-python3 record.py out/take.mp4   # the system Python: it needs PyGObject
-```
-
-`record.py` plays the take by script and records it, with nothing to do by hand and
-nothing shown on the desktop: in the main session (`cc-ghostty`), the prompt of step 1
-of `../README.md` opens a tab per project, each with its dev server in a pane on the
-right, and the take ends on Claude's summary, back on the main tab.
+`record.py` plays the script of `../README.md` (five scenes, about two minutes) and
+records it, nothing shown on the desktop:
 
 - A GNOME Shell of its own runs headless, on a private session bus, with a virtual
-  monitor (`--size`). Ghostty runs in it as on a desktop, one instance owning its
-  D-Bus name, and opens its window at its default size (800x600). Mutter's
-  RemoteDesktop API types the prompt; its ScreenCast API streams that window through
-  PipeWire to GStreamer, and ffmpeg crops the take to the window (H.264, MP4).
+  monitor (`--size`), banners off. Ghostty runs in it as on a desktop, one instance
+  owning its D-Bus name, at a fixed size (100 columns, 30 rows: a session and its dev
+  server side by side). Mutter's RemoteDesktop API types the prompts and the keys;
+  its ScreenCast API streams the monitor through PipeWire to GStreamer (JPEG frames
+  in Matroska: fast enough to keep up), and ffmpeg crops the take to the window,
+  found on its last frame (H.264, MP4).
 - Claude runs on a claude-switch profile of its own (`--profile`, `cc-ghostty-demo`),
   checked with `claude-acc doctor` first: a missing profile is added (`claude-acc
   add`), a signed-out one signed in again (`claude-acc login`), in the terminal.
-  `record.py` marks its onboarding done, trusts the workspace and links cc-ghostty
-  from this repository into it.
-- Under a HOME of its own (`/tmp/cc-ghostty-demo`, so the paths Claude shows are not
-  the user's), the workspace is built anew in `~/cc-ghostty` (`../setup.sh`), out of
-  this repository: the main session is named `cc-ghostty` and sees neither this
-  repository's CLAUDE.md nor its branch, and the user's sessions, which would show on
-  the band and take the demo's names, stay out of sight.
-- Each step waits on what cc-ghostty records of the sessions (`cc-ghostty ps --json`:
-  started, named, working, done), not on fixed delays.
+  `record.py` marks its onboarding done, trusts the workspace, links cc-ghostty from
+  this repository into it, sets cc-ghostty's options to their defaults and turns off
+  what is not the demo: tips, prompt suggestions, Claude Code's built-in extras (the
+  example prompt, promotions, the progress bar), the auto-updater and surveys.
+- Under a HOME of its own (`/dev/shm/cc-ghostty-demo`: the paths Claude shows are not
+  the user's, and out of the temporary directories, whose repositories cc-ghostty
+  never hands over), the workspace is built anew in `~/cc-ghostty` (`../setup.sh`):
+  the main session is named `cc-ghostty` and sees neither this repository's CLAUDE.md
+  nor its branch, and the user's sessions stay off the band.
+- Each step waits on what the sessions do (the window's title, which names the tab
+  shown; `cc-ghostty ps --json`: working, waiting, done), not on fixed delays. Each
+  key, prompt and change is marked, timed, in `out/take.marks.json`, kept even when
+  the take fails.
+- Claude Code warns in the prompt's footer once the account has used most of its
+  weekly or 5-hour limit: record with the limits fresh.
 
-It needs `gnome-shell`, `ghostty`, `gst-launch-1.0` with `pipewiresrc` and `vp8enc`,
+- The private bus starts with the demo's HOME and a runtime directory of its own
+  (`/dev/shm/cc-ghostty-demo/.run`), and no `DISPLAY`: the services it starts on
+  demand (dconf, the accessibility bus, gvfs, portals…) inherit them, so none writes
+  the user's settings or takes the desktop's sockets. Before and after a take,
+  `record.py` stops every process whose HOME is the demo's or that sits on its bus;
+  `python3 record.py --stop` does only that, after a take killed or crashed.
+
+It needs `gnome-shell`, `ghostty`, `gst-launch-1.0` with `pipewiresrc` and `jpegenc`,
 `ffmpeg` with `libx264`, `dbus-run-session`, and claude-switch.
 
-## A new take
+## Planning the edit
 
-By hand, record only the Ghostty window (GNOME: Print, video, window or area).
-Everything tied to the recording lives in `capture.json`, in seconds and pixels of the
-recording; measure them on a new take with `--sheets` and `measure.py` (window
-edges, the `/clear` row as the conversation scrolls, when tabs and titles change, `--frames T1,T2` for
-full-size frames). The `demo-video` skill (`.claude/skills/`) walks through it:
+`plan.py` writes `capture.json` from the marks: speed 1 around each key, prompt and
+answer, typing ×3, Claude's work squeezed to a second or two, a caption per scene, a
+frame on each new tab, on the hand-over's question, on the band at each key (found on
+the frames: the session's pane, its prompt box, the right-aligned rows below it), on
+the question waiting and on the end. It first finds how far the marks run ahead of
+the take, matching the title changes the marks give with those of the window's title
+bar.
+
+Its keys, which a take recorded by hand needs written by hand (`measure.py` and
+`--sheets` help; the `demo-video` skill walks through it):
 
 | Key | What |
 | --- | --- |

@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 W, H = 1280, 720
 FPS = 30
 VIDEO_AT = (40, 62)
-VIDEO_MAX = (800, 600)
+VIDEO_MAX = (820, 640)
 RADIUS = 10
 PANEL_X = 880
 PANEL_W = W - PANEL_X - 40
@@ -29,6 +29,13 @@ UBUNTU = "/usr/share/fonts/truetype/ubuntu/Ubuntu[wdth,wght].ttf"
 WEIGHTS = {"R": b"Regular", "M": b"Medium", "B": b"Bold"}
 MONO = "/usr/share/fonts/truetype/ubuntu/UbuntuMono-R.ttf"
 LABEL_FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+# Ubuntu has no arrows: the keys' arrows are drawn in DejaVu.
+ARROWS = "←→↑↓"
+ARROW_FONTS = {
+    "R": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "M": "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "B": LABEL_FONT,
+}
 ORANGE = (217, 119, 87)
 TEXT = (236, 236, 240)
 MUTED = (160, 164, 176)
@@ -72,7 +79,34 @@ def probe(path: Path, entries: str) -> list[str]:
 def font(weight: str, size: int) -> ImageFont.FreeTypeFont:
     fnt = ImageFont.truetype(UBUNTU, size)
     fnt.set_variation_by_name(WEIGHTS[weight])
+    fnt.weight = weight  # type: ignore[attr-defined]
     return fnt
+
+
+def runs(text: str, fnt) -> list[tuple[str, ImageFont.FreeTypeFont]]:
+    """`text` cut where its font changes: Ubuntu, DejaVu for the arrows."""
+    arrows = ImageFont.truetype(ARROW_FONTS[getattr(fnt, "weight", "R")], fnt.size)
+    out: list[tuple[str, ImageFont.FreeTypeFont]] = []
+    for char in text:
+        f = arrows if char in ARROWS else fnt
+        if out and out[-1][1] is f:
+            out[-1] = (out[-1][0] + char, f)
+        else:
+            out.append((char, f))
+    return out
+
+
+def length(draw: ImageDraw.ImageDraw, text: str, fnt) -> float:
+    return sum(draw.textlength(chunk, font=f) for chunk, f in runs(text, fnt))
+
+
+def put(draw: ImageDraw.ImageDraw, xy, text: str, fnt, fill) -> None:
+    """`text` at `xy` (its top left), each run on the same baseline."""
+    x, y = xy
+    baseline = y + fnt.getmetrics()[0]
+    for chunk, f in runs(text, fnt):
+        draw.text((x, baseline), chunk, font=f, fill=fill, anchor="ls")
+        x += draw.textlength(chunk, font=f)
 
 
 def margins(crop) -> tuple[int, int, int, int]:
@@ -131,7 +165,7 @@ def wrap(draw: ImageDraw.ImageDraw, text: str, fnt, width: int) -> list[str]:
     lines, line = [], ""
     for word in text.split():
         trial = f"{line} {word}".strip()
-        if draw.textlength(trial, font=fnt) <= width:
+        if length(draw, trial, fnt) <= width:
             line = trial
         else:
             lines.append(line)
@@ -174,7 +208,7 @@ def caption(step: int, total: int, title: str, body: str) -> Image.Image:
     draw.rectangle((0, y + 10, 56, y + 14), fill=ORANGE)
     y += 34
     for line in wrap(draw, body, font("R", 21), PANEL_W):
-        draw.text((0, y), line, font=font("R", 21), fill=MUTED)
+        put(draw, (0, y), line, font("R", 21), MUTED)
         y += 30
     return img
 
@@ -202,8 +236,8 @@ def highlight(layout: Layout, box, label: str, note: str, chip_at) -> Image.Imag
     w = (
         int(
             max(
-                draw.textlength(label, font=title),
-                draw.textlength(note, font=body) if note else 0,
+                length(draw, label, title),
+                length(draw, note, body) if note else 0,
             )
         )
         + 28
@@ -215,9 +249,9 @@ def highlight(layout: Layout, box, label: str, note: str, chip_at) -> Image.Imag
         (cx + 3, cy + 4, cx + w + 3, cy + h + 4), 10, fill=(0, 0, 0, 110)
     )
     draw.rounded_rectangle((cx, cy, cx + w, cy + h), 10, fill=(*ORANGE, 245))
-    draw.text((cx + 14, cy + 7), label, font=title, fill=DARK)
+    put(draw, (cx + 14, cy + 7), label, title, DARK)
     if note:
-        draw.text((cx + 14, cy + 34), note, font=body, fill=(45, 30, 25))
+        put(draw, (cx + 14, cy + 34), note, body, (45, 30, 25))
     return img
 
 
@@ -239,7 +273,7 @@ def intro() -> Image.Image:
     centered(
         draw,
         430,
-        "Back after a crash, the next morning, on Monday",
+        "Every session one key away",
         font("R", 24),
         MUTED,
     )
@@ -292,6 +326,15 @@ def edited_time(segments, src: float) -> float:
             break
         out += (min(src, end) - start) / speed
     return out
+
+
+def retime(segments) -> str:
+    """The time of a frame in the edited recording, as an ffmpeg expression of its
+    time `T` in the original one: one pass, whatever the number of segments (a split
+    per segment would hold every frame of a long take until its turn)."""
+    return "+".join(
+        f"clip(T-{start},0,{end - start})/{speed}" for start, end, speed in segments
+    )
 
 
 def redaction(boxes: list[redact.Box], size: tuple[int, int]) -> tuple[str, str]:
@@ -357,16 +400,10 @@ def edit_recording(recording: Path, cap: dict, layout: Layout, out: Path) -> flo
             f"[base][b]overlay={bx}:{by}"
         )
     segments = cap["segments"]
+    first, last = segments[0][0], segments[-1][1]
     graph += (
-        f",split={len(segments)}"
-        + "".join(f"[s{i}]" for i in range(len(segments)))
-        + ";"
-    )
-    for i, (start, end, speed) in enumerate(segments):
-        graph += f"[s{i}]trim={start}:{end},setpts=(PTS-STARTPTS)/{speed}[v{i}];"
-    graph += "".join(f"[v{i}]" for i in range(len(segments)))
-    graph += (
-        f"concat=n={len(segments)}:v=1:a=0,fps={FPS},scale={layout.w}:{layout.h}:flags=lanczos,"
+        f",select='between(t,{first},{last})',setpts='({retime(segments)})/TB'"
+        f",fps={FPS},scale={layout.w}:{layout.h}:flags=lanczos,"
         f"tpad=stop_mode=clone:stop_duration={cap.get('hold_last_frame', 2.5)}[out]"
     )
     ffmpeg(
