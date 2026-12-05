@@ -89,7 +89,31 @@
           <p class="where">Type it in Claude Code. Free and open source, MIT licensed.</p>
         </div>
 
-        <figure class="band-demo" role="img" aria-label="A Claude Code session in Ghostty, among four tabs: web, api, docs and design. Under its prompt, the band names the sessions before and after it, counts three sessions at work and shows api asking a question. Ctrl and the up arrow take you to api; once you answer, you are back on web. Ctrl and the down arrow follow the sessions at work.">
+        <figure class="demo">
+          <video controls muted loop playsinline preload="metadata" poster="media/poster.jpg" width="1280" height="720">
+            <source src="media/cc-ghostty-demo.mp4" type="video/mp4">
+          </video>
+          <figcaption>One prompt opens every tab; a task goes to its repository’s session; <kbd>Ctrl</kbd> and the arrows walk the sessions, follow those at work and answer the one that asks.</figcaption>
+        </figure>
+
+      </section>
+
+      <section id="walk" class="feature with-demo">
+        <div class="text">
+          <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><circle cx="18" cy="50" r="11" /><circle cx="50" cy="50" r="15" class="head" /><circle cx="82" cy="50" r="11" /></svg>
+          <h2>Walk your sessions</h2>
+          <p>As soon as a second Claude session is open in Ghostty, a band at the right end of the line under the prompt lists them all, in the order of Ghostty’s tabs. Each dot is a session: <span class="ask-color">orange</span> asks you something, <span class="done-color">green</span> finished its turn, <span class="work-color">red</span> is at work. It names the sessions before and after yours, the questions waiting, and from two sessions at work, how many.</p>
+          <p>Hold a key to run along the list: the tab comes to the front once you let go. Plugin options pick other keys (Shift or Alt with the arrows, or the numeric keypad), the sessions waiting for you first, or a band of its own above the prompt, with buttons to click. <a href="https://github.com/Toilal/cc-ghostty/blob/develop/docs/band.md">Every key and option</a>.</p>
+        </div>
+        <div class="term">
+          <p class="keys-title">At the prompt, a draft in it or not</p>
+          <dl class="keys">
+            <div><dt><kbd>Ctrl</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>the session before or after, round the list</dd></div>
+            <div><dt><kbd>Ctrl</kbd> <kbd>↑</kbd></dt><dd>the questions waiting: answer them all, one after the other, then back where you were</dd></div>
+            <div><dt><kbd>Ctrl</kbd> <kbd>↓</kbd></dt><dd>the next session at work, to keep an eye on your agents</dd></div>
+          </dl>
+        </div>
+              <figure class="band-demo" role="img" aria-label="A Claude Code session in Ghostty, among four tabs: web, api, docs and design. Under its prompt, the band names the sessions before and after it, counts three sessions at work and shows api asking a question. Ctrl and the up arrow take you to api; once you answer, you are back on web. Ctrl and the down arrow follow the sessions at work.">
           <div class="mini" aria-hidden="true">
             <div class="mini-tabs"></div>
             <div class="mini-body">
@@ -103,23 +127,6 @@
           </div>
           <figcaption>The band under the prompt: who is at work, who asks, and the keys that take you there.</figcaption>
         </figure>
-      </section>
-
-      <section id="walk" class="feature">
-        <div class="text">
-          <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><circle cx="18" cy="50" r="11" /><circle cx="50" cy="50" r="15" class="head" /><circle cx="82" cy="50" r="11" /></svg>
-          <h2>Walk your sessions</h2>
-          <p>As soon as a second Claude session is open in Ghostty, a band at the right end of the line under the prompt lists them all, in the order of Ghostty’s tabs. Each dot is a session: <span class="ask-color">orange</span> asks you something, <span class="done-color">green</span> finished its turn, <span class="work-color">red</span> is at work. It names the sessions before and after yours, the questions waiting, and from two sessions at work, how many.</p>
-          <p>Hold a key to run along the list: the tab comes to the front once you let go. Plugin options pick other keys (Shift or Alt with the arrows, or the numeric keypad), the sessions waiting for you first, or a band of its own above the prompt, with buttons to click. <a href="https://github.com/Toilal/cc-ghostty/blob/develop/docs/band.md">Every key and option</a>.</p>
-        </div>
-        <div class="term">
-          <p class="keys-title">In the empty prompt box</p>
-          <dl class="keys">
-            <div><dt><kbd>Ctrl</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>the session before or after, round the list</dd></div>
-            <div><dt><kbd>Ctrl</kbd> <kbd>↑</kbd></dt><dd>the questions waiting: answer them all, one after the other, then back where you were</dd></div>
-            <div><dt><kbd>Ctrl</kbd> <kbd>↓</kbd></dt><dd>the next session at work, to keep an eye on your agents</dd></div>
-          </dl>
-        </div>
       </section>
 
       <section id="waits" class="feature">
@@ -154,7 +161,7 @@
         </div>
       </section>
 
-      <section id="tabs" class="feature with-demo">
+      <section id="tabs" class="feature">
         <div class="text">
           <h2>Tabs, panes and dev servers from one prompt</h2>
           <p>Claude writes the plan, cc-ghostty carries it out one tab at a time, in the window of the session that asked: the tab, then its panes, then the next tab, and brings you back to the tab you asked from. Every tab and pane it opens is remembered, so a crash takes none of them away, dev servers included.</p>
@@ -172,12 +179,6 @@
             </ol>
           </div>
         </div>
-        <figure class="demo">
-          <video controls muted loop playsinline preload="metadata" poster="media/poster.jpg" width="1280" height="720">
-            <source src="media/cc-ghostty-demo.mp4" type="video/mp4">
-          </video>
-          <figcaption>One prompt opens each project in its own tab, its dev server in a pane beside it.</figcaption>
-        </figure>
       </section>
 
       <section id="restore" class="feature">

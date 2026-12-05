@@ -150,7 +150,7 @@ h1 a:hover { color: var(--chalk); text-decoration-color: var(--chalk); }
 }
 .demo figcaption { margin-top: 0.8rem; color: var(--dim); font-size: 0.95rem; }
 
-/* The band, played in a small Claude Code session: the hero's moving picture */
+/* The band, played in a small Claude Code session */
 .band-demo { margin: 0; position: relative; }
 .mini {
   border: var(--stroke) solid var(--frame);
@@ -216,7 +216,7 @@ kbd {
 .countdown { white-space: pre-wrap; }
 .countdown .tag { color: var(--coral); }
 
-.with-demo .demo { grid-column: 1 / -1; }
+.with-demo .demo, .with-demo .band-demo { grid-column: 1 / -1; max-width: 52rem; }
 
 /* Terminal blocks: what you type and what you see */
 .term {
