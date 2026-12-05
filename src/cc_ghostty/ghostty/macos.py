@@ -3,6 +3,10 @@
 Scripts take their values as `osascript` arguments (`on run argv`), never spliced
 into the script text. macOS asks once (Automation permission) before a process may
 control Ghostty; `macos-applescript = false` in Ghostty's config turns it off.
+
+AppleScript launches an application it sends a command to: every script but the one
+opening tabs first returns an empty answer when Ghostty is not running, which reads
+as nothing found.
 """
 
 from __future__ import annotations
@@ -11,12 +15,13 @@ import os
 import shlex
 import shutil
 import subprocess
+import textwrap
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from cc_ghostty import procs, sessions
-from cc_ghostty.ghostty import Beside, SplitDirection, Target
+from cc_ghostty.ghostty import Beside, SplitDirection, Target, Unsupported
 from cc_ghostty.sessions import Session
 
 APP_PATHS = (
@@ -24,153 +29,168 @@ APP_PATHS = (
     Path.home() / "Applications/Ghostty.app",
 )
 TIMEOUT_SECONDS = 30
+# Asking whether an application runs does not launch it.
+NOT_RUNNING_GUARD = 'if application "Ghostty" is not running then return ""'
 
-OPEN_TABS = """
-on run argv
-    tell application "Ghostty"
-        set targetWindow to missing value
-        if (item 1 of argv) is "current-window" and (count of windows) > 0 then
-            set targetWindow to front window
-        end if
-        repeat with i from 2 to count of argv
-            set cfg to new surface configuration
-            set command of cfg to item i of argv
-            if targetWindow is missing value then
-                set targetWindow to new window with configuration cfg
-            else
-                new tab in targetWindow with configuration cfg
-            end if
-        end repeat
-        activate
-    end tell
-end run
-"""
 
-SPLIT = """
-on run argv
-    tell application "Ghostty"
+def _script(body: str, launches: bool = False) -> str:
+    """An `on run argv` script around `body`, which, unless it `launches` Ghostty,
+    answers nothing when Ghostty is not running."""
+    lines = textwrap.dedent(body).strip("\n").splitlines()
+    if not launches:
+        lines.insert(0, NOT_RUNNING_GUARD)
+    inner = "\n".join(f"    {line}" if line else "" for line in lines)
+    return f"on run argv\n{inner}\nend run\n"
+
+
+OPEN_TABS = _script(
+    """
+tell application "Ghostty"
+    set targetWindow to missing value
+    if (item 1 of argv) is "current-window" and (count of windows) > 0 then
+        set targetWindow to front window
+    end if
+    repeat with i from 2 to count of argv
         set cfg to new surface configuration
-        set command of cfg to item 2 of argv
-        set previous to focused terminal of selected tab of front window
-        set current to previous
-        repeat with term in terminals
-            if (id of term as text) is (item 3 of argv) then
-                set current to contents of term
-            end if
-        end repeat
-        set wanted to item 1 of argv
-        if wanted is "right" then
-            split current direction right with configuration cfg
-        else if wanted is "left" then
-            split current direction left with configuration cfg
-        else if wanted is "down" then
-            split current direction down with configuration cfg
+        set command of cfg to item i of argv
+        if targetWindow is missing value then
+            set targetWindow to new window with configuration cfg
         else
-            split current direction up with configuration cfg
+            new tab in targetWindow with configuration cfg
         end if
-        if (id of previous as text) is not (id of current as text) then focus previous
-    end tell
-end run
-"""
+    end repeat
+    activate
+end tell
+""",
+    launches=True,
+)
 
-ON_TERMINAL_ACTION = """
-on run argv
-    tell application "Ghostty"
-        repeat with term in terminals
-            if (id of term as text) is (item 1 of argv) then
-                perform action (item 2 of argv) on term
-                return "ok"
-            end if
+SPLIT = _script(
+    """
+tell application "Ghostty"
+    set cfg to new surface configuration
+    set command of cfg to item 2 of argv
+    set previous to focused terminal of selected tab of front window
+    set current to previous
+    repeat with term in terminals
+        if (id of term as text) is (item 3 of argv) then
+            set current to contents of term
+        end if
+    end repeat
+    set wanted to item 1 of argv
+    if wanted is "right" then
+        split current direction right with configuration cfg
+    else if wanted is "left" then
+        split current direction left with configuration cfg
+    else if wanted is "down" then
+        split current direction down with configuration cfg
+    else
+        split current direction up with configuration cfg
+    end if
+    if (id of previous as text) is not (id of current as text) then focus previous
+end tell
+return "ok"
+"""
+)
+
+ON_TERMINAL_ACTION = _script(
+    """
+tell application "Ghostty"
+    repeat with term in terminals
+        if (id of term as text) is (item 1 of argv) then
+            perform action (item 2 of argv) on term
+            return "ok"
+        end if
+    end repeat
+end tell
+return ""
+"""
+)
+
+LIST_TERMINALS = _script(
+    """
+set sep to character id 9
+set out to ""
+tell application "Ghostty"
+    repeat with w in windows
+        repeat with t in tabs of w
+            repeat with term in terminals of t
+                set out to out & (id of term as text) & sep & (name of term) ¬
+                    & sep & (working directory of term) & linefeed
+            end repeat
         end repeat
-    end tell
-    return ""
-end run
+    end repeat
+end tell
+return out
 """
+)
 
-LIST_TERMINALS = """
-on run argv
-    set sep to character id 9
-    set out to ""
-    tell application "Ghostty"
+LAYOUT = _script(
+    """
+set sep to character id 9
+set out to ""
+tell application "Ghostty"
+    set w to 0
+    repeat with win in windows
+        set w to w + 1
+        repeat with t in tabs of win
+            repeat with term in terminals of t
+                set out to out & w & sep & (name of term) & linefeed
+            end repeat
+        end repeat
+    end repeat
+end tell
+return out
+"""
+)
+
+WINDOW_TAB_COUNT = _script(
+    """
+tell application "Ghostty"
+    repeat with w in windows
+        repeat with t in tabs of w
+            repeat with term in terminals of t
+                if (id of term as text) is (item 1 of argv) then
+                    return count of tabs of w
+                end if
+            end repeat
+        end repeat
+    end repeat
+end tell
+return ""
+"""
+)
+
+# `focus` alone selects the terminal but leaves its window behind the front one.
+ON_TERMINAL = _script(
+    """
+tell application "Ghostty"
+    if (item 1 of argv) is "focus" then
         repeat with w in windows
             repeat with t in tabs of w
                 repeat with term in terminals of t
-                    set out to out & (id of term as text) & sep & (name of term) ¬
-                        & sep & (working directory of term) & linefeed
-                end repeat
-            end repeat
-        end repeat
-    end tell
-    return out
-end run
-"""
-
-LAYOUT = """
-on run argv
-    set sep to character id 9
-    set out to ""
-    tell application "Ghostty"
-        set w to 0
-        repeat with win in windows
-            set w to w + 1
-            repeat with t in tabs of win
-                repeat with term in terminals of t
-                    set out to out & w & sep & (name of term) & linefeed
-                end repeat
-            end repeat
-        end repeat
-    end tell
-    return out
-end run
-"""
-
-WINDOW_TAB_COUNT = """
-on run argv
-    tell application "Ghostty"
-        repeat with w in windows
-            repeat with t in tabs of w
-                repeat with term in terminals of t
-                    if (id of term as text) is (item 1 of argv) then
-                        return count of tabs of w
+                    if (id of term as text) is (item 2 of argv) then
+                        activate window w
+                        select tab t
+                        focus term
+                        activate
+                        return "ok"
                     end if
                 end repeat
             end repeat
         end repeat
-    end tell
-    return ""
-end run
+    else
+        repeat with term in terminals
+            if (id of term as text) is (item 2 of argv) then
+                close term
+                return "ok"
+            end if
+        end repeat
+    end if
+end tell
+return ""
 """
-
-# `focus` alone selects the terminal but leaves its window behind the front one.
-ON_TERMINAL = """
-on run argv
-    tell application "Ghostty"
-        if (item 1 of argv) is "focus" then
-            repeat with w in windows
-                repeat with t in tabs of w
-                    repeat with term in terminals of t
-                        if (id of term as text) is (item 2 of argv) then
-                            activate window w
-                            select tab t
-                            focus term
-                            activate
-                            return "ok"
-                        end if
-                    end repeat
-                end repeat
-            end repeat
-        else
-            repeat with term in terminals
-                if (id of term as text) is (item 2 of argv) then
-                    close term
-                    return "ok"
-                end if
-            end repeat
-        end if
-    end tell
-    return ""
-end run
-"""
+)
 
 
 @dataclass(frozen=True)
@@ -193,14 +213,14 @@ def _bare(name: str) -> str:
 _GLYPHS = "✳◐◓◑◒·✻✽✶✢*⠂⠐▶ "
 
 
-FOCUSED_TITLE = """
-on run argv
-    tell application "Ghostty"
-        if not frontmost then return ""
-        return name of front window
-    end tell
-end run
+FOCUSED_TITLE = _script(
+    """
+tell application "Ghostty"
+    if not frontmost then return ""
+    return name of front window
+end tell
 """
+)
 
 
 def osascript(script: str, *args: str) -> str:
@@ -260,9 +280,11 @@ class MacOSBackend:
         """Splits `beside`, else the caller's terminal, else the focused one, and
         gives the focus back to the terminal that had it."""
         caller = self._titled(beside.title) if beside else self._caller_terminal()
-        osascript(
+        done = osascript(
             SPLIT, direction, _shell_command(command), caller.id if caller else ""
         )
+        if done != "ok":
+            raise Unsupported("Ghostty is not running")
 
     def equalize_splits(self, beside: Beside) -> bool:
         terminal = self._titled(beside.title)
@@ -300,11 +322,18 @@ class MacOSBackend:
         return int(count) if count.isdigit() else None
 
     def focus(self, session: Session) -> bool:
-        return self._on_terminal("focus", session)
+        try:
+            return self._on_terminal("focus", session)
+        except (OSError, subprocess.SubprocessError):
+            return False
 
     def layout(self) -> list[list[str]]:
+        try:
+            listing = osascript(LAYOUT)
+        except (OSError, subprocess.SubprocessError):
+            return []
         windows: dict[str, list[str]] = {}
-        for line in osascript(LAYOUT).splitlines():
+        for line in listing.splitlines():
             window, _, name = line.partition("\t")
             windows.setdefault(window, []).append(name)
         return list(windows.values())

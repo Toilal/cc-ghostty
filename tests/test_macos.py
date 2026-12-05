@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import inspect
 import subprocess
 from typing import Any
 
 import pytest
 
-from cc_ghostty.ghostty import macos
+from cc_ghostty.ghostty import Unsupported, macos
 from cc_ghostty.sessions import Session
 
 LISTING = "\n".join(
@@ -132,3 +133,79 @@ def test_caller_window_tabs_without_a_caller_session(
 
     assert macos.MacOSBackend().caller_window_tabs() is None
     assert osascript_calls == []
+
+
+SCRIPTS = {
+    name: value
+    for name, value in vars(macos).items()
+    if name.isupper() and isinstance(value, str) and value.startswith("on run argv")
+}
+
+
+@pytest.mark.parametrize("name", sorted(set(SCRIPTS) - {"OPEN_TABS"}))
+def test_a_script_starts_nothing_when_ghostty_is_not_running(name: str) -> None:
+    statements = [line.strip() for line in SCRIPTS[name].splitlines() if line.strip()]
+
+    assert statements[:2] == ["on run argv", macos.NOT_RUNNING_GUARD]
+
+
+def test_opening_tabs_launches_ghostty() -> None:
+    assert len(SCRIPTS) == 8
+    assert macos.NOT_RUNNING_GUARD not in SCRIPTS["OPEN_TABS"]
+
+
+def test_the_guard_is_written_once() -> None:
+    assert inspect.getsource(macos).count("is not running then") == 1
+
+
+@pytest.fixture
+def ghostty_not_running(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """`osascript` as the guard makes it answer when Ghostty is not running."""
+    scripts: list[str] = []
+
+    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        scripts.append(kwargs["input"])
+        return subprocess.CompletedProcess(argv, 0, stdout="\n", stderr="")
+
+    monkeypatch.setattr(macos.subprocess, "run", fake_run)
+    monkeypatch.setattr(macos.procs, "find_claude_pid", lambda: 1)
+    monkeypatch.setattr(macos.sessions, "live", lambda: [_session("api", "/src/api")])
+    return scripts
+
+
+def test_nothing_is_found_when_ghostty_is_not_running(
+    ghostty_not_running: list[str],
+) -> None:
+    backend = macos.MacOSBackend()
+    session = _session("api", "/src/api")
+
+    assert backend.layout() == []
+    assert backend.terminals() == []
+    assert backend.focus(session) is False
+    assert backend.close(session) is False
+    assert backend.focused_title() is None
+    assert backend.caller_window_tabs() is None
+    assert backend.focus_caller() is False
+    with pytest.raises(Unsupported, match="not running"):
+        backend.split("claude", "right")
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        subprocess.CalledProcessError(1, ["osascript"], stderr="(-1743)"),
+        subprocess.TimeoutExpired(["osascript"], macos.TIMEOUT_SECONDS),
+        FileNotFoundError(2, "osascript"),
+    ],
+)
+def test_focus_and_layout_keep_their_word_when_osascript_fails(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    def fail(argv: list[str], **kwargs: Any) -> None:
+        raise error
+
+    monkeypatch.setattr(macos.subprocess, "run", fail)
+    backend = macos.MacOSBackend()
+
+    assert backend.focus(_session("api", "/src/api")) is False
+    assert backend.layout() == []

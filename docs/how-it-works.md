@@ -339,6 +339,10 @@ Ghostty 1.3+ has an AppleScript dictionary: windows, tabs (in order), terminals 
 their title and working directory), and commands to create a window, a tab or a split
 running a given command, to focus and to close a terminal. cc-ghostty runs its scripts
 with `osascript`, passing every value as an argument rather than in the script text.
+AppleScript launches an application it sends a command to: every script but the one
+opening tabs starts with `if application "Ghostty" is not running then return ""`, so
+reading the layout (the hooks' snapshot, the watcher), focusing, closing or splitting
+leaves a Ghostty you quit closed.
 
 - Restoring creates a window running the first session, then one tab per other session.
 - A session's terminal is found by its title (Claude Code shows the session name in

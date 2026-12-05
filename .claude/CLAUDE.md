@@ -182,7 +182,8 @@ gives the executable's full path, spaces kept; `lstart` follows the locale unles
 `LC_ALL=C`; a missing pid makes `ps -p` exit 1 with no output. Every AppleScript
 inside `tell application "Ghostty"` starts Ghostty (windowless) when it is not
 running, but one reading only `frontmost` or `running`; a Ghostty never launched since
-its install is unknown to AppleScript (`-1728`).
+its install is unknown to AppleScript (`-1728`). Hence the guard opening every script
+but `OPEN_TABS`: `if application "Ghostty" is not running then return ""`.
 
 Ghostty:
 
