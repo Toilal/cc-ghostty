@@ -3,7 +3,8 @@ from __future__ import annotations
 import argparse
 import sys
 
-from cc_ghostty import attention, procs, sessions, waiting
+from cc_ghostty import attention, procs, sessions
+from cc_ghostty.waiting import roster, watcher
 
 
 def run(args: argparse.Namespace) -> int:
@@ -26,9 +27,9 @@ def run(args: argparse.Namespace) -> int:
         # The watcher lists the sessions for the band, switching or not.
         if in_ghostty:
             if args.order:
-                waiting.set_order(args.order)
-            waiting.note_state(session_id, args.state)
-            waiting.ensure_watching()
+                roster.set_order(args.order)
+            roster.note_state(session_id, args.state)
+            watcher.ensure_watching()
     except OSError as error:
         print(f"cc-ghostty: {error}", file=sys.stderr)
     return 0

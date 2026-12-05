@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import accounts, claude, dbus, layout, procs, runs, waiting
+from cc_ghostty import accounts, claude, dbus, layout, procs, runs
 from cc_ghostty.ghostty import a11y, linux
 
 # Integration tests drive a real Ghostty: opt in with CC_GHOSTTY_INTEGRATION=1.
@@ -109,7 +109,9 @@ class FakeClock:
 
 
 WAITING_MODULES = (
-    "cc_ghostty.waiting",
+    "cc_ghostty.waiting.files",
+    "cc_ghostty.waiting.moves",
+    "cc_ghostty.waiting.watcher",
     "cc_ghostty.commands.open_tab",
     "cc_ghostty.commands.settle",
     "cc_ghostty.ghostty.linux",
@@ -154,7 +156,7 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setattr(accounts, "new_terminal_config_dir", lambda directory: None)
     # A detached process outliving the test, in a home that goes with it.
     monkeypatch.setattr(runs, "settle_later", lambda: None)
-    monkeypatch.setattr(waiting, "ensure_watching", lambda: None)
+    monkeypatch.setattr("cc_ghostty.waiting.watcher.ensure_watching", lambda: None)
     monkeypatch.setattr(layout, "snapshot_soon", lambda *args, **kwargs: False)
     monkeypatch.setattr(dbus, "_connections", {})
     monkeypatch.setattr(linux, "_ghostty", None)
