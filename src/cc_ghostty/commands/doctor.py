@@ -9,7 +9,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 
-from cc_ghostty import claude, registry, sessions
+from cc_ghostty import claude, redact, registry, sessions
 
 OK, WARN, FAIL = "ok", "warn", "FAIL"
 MACOS_MIN_VERSION = (1, 3)
@@ -164,7 +164,6 @@ def _registry() -> list[Check]:
 
 
 def run(args: argparse.Namespace) -> int:
-    del args
     platform = _macos() if sys.platform == "darwin" else _linux()
     checks = [
         *platform,
@@ -175,5 +174,6 @@ def run(args: argparse.Namespace) -> int:
     ]
     width = max(len(c.label) for c in checks)
     for c in checks:
-        print(f"[{c.status:<4}] {c.label:<{width}}  {c.detail}")
+        line = f"[{c.status:<4}] {c.label:<{width}}  {c.detail}"
+        print(line if args.full else redact.text(line))
     return 1 if any(c.status == FAIL for c in checks) else 0

@@ -17,6 +17,7 @@ cc-ghostty waiting pause 2h           # no automatic switch for two hours (1h by
 cc-ghostty waiting resume             # switch again
 cc-ghostty waiting back               # back along the band's round (forward: ahead)
 cc-ghostty waiting log                # what the watcher decided lately, and why
+cc-ghostty waiting log --full         # ... home paths and terminal titles unmasked
 cc-ghostty waiting reload             # every session with the band reloads its plugins
 cc-ghostty close api2                 # close its tab; not offered by restore afterwards
 cc-ghostty close api2 --keep-shell    # stop Claude only, keep the tab and its shell
@@ -124,9 +125,15 @@ interrupted and for `--scan`.
 ## Checking the setup
 
 ```sh
-cc-ghostty doctor    # Ghostty, D-Bus, which claude new tabs run, accounts, hook records
-cc-ghostty setup     # Linux: let split open panes (one include line in Ghostty's config)
+cc-ghostty doctor         # Ghostty, D-Bus, which claude new tabs run, accounts, hook records
+cc-ghostty doctor --full  # ... home paths and emails unmasked
+cc-ghostty setup          # Linux: let split open panes (one include line in Ghostty's config)
 ```
+
+`doctor` and `waiting log` print what an issue needs: by default, the home directory
+shows as `~`, an email as `j…@e….com`, a `login@host` terminal title as `…@…`, so
+their output can be pasted as is. `--full` prints them raw; the log file itself is
+kept raw.
 
 ## Internal
 
