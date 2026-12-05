@@ -18,7 +18,7 @@ import {
   TOOL,
 } from './hand-over'
 import type { GuardedCall, HandOverInput, ReportInput } from './hand-over'
-import { backKeys, layout, nextKeys, resumeKeys, WALK_DIGITS, walkStep } from './keys'
+import { WALK_DIGITS, walkStep } from './keys'
 import { nameAfterRepository } from './naming'
 import { BANDS, DEFAULT_AUTO_SWITCH_DELAY, HAND_OVER_MODES, KEYBOARDS, ORDERS, RUN_TARGETS, SETTINGS } from './options'
 import type { Options } from './options'
@@ -26,7 +26,7 @@ import { bashInTerminal, commandVerdict, registerRunTool, RUN_TOOL, serveRunInTe
 import type { RunInput } from './run'
 import { newSession } from './session'
 import { attentionOf, signal } from './signal'
-import { bandTakes, cancelAnnounced, noteKeystroke, pick, resumeAutoSwitch, startWatching, walkTrail } from './watcher'
+import { bandTakes, cancelAnnounced, noteKeystroke, pick, resumeAutoSwitch, startWatching } from './watcher'
 
 // Named here as in watcher.ts: the engine's scan wants the state a file reads named
 // in that file.
