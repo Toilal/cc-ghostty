@@ -143,6 +143,16 @@ jobs:
       - name: Build
         run: uv build
 
+      # bin/cc-ghostty reads the stamped checkout: the wheel must carry its version,
+      # and install on the oldest Python it claims.
+      - name: Smoke-test the wheel
+        run: |
+          uv venv --python 3.9 "$RUNNER_TEMP/smoke"
+          uv pip install --python "$RUNNER_TEMP/smoke" dist/*.whl
+          expected="$(python3 bin/cc-ghostty --version)"
+          test "$("$RUNNER_TEMP/smoke/bin/cc-ghostty" --version)" = "$expected"
+          test "$("$RUNNER_TEMP/smoke/bin/python" -m cc_ghostty --version)" = "$expected"
+
       - uses: actions/upload-artifact@v7
         with:
           name: cc-ghostty-python
