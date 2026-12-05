@@ -21,6 +21,7 @@ import { BANDS, DEFAULT_AUTO_SWITCH_DELAY, HAND_OVER_MODES, KEYBOARDS, ORDERS, R
 import type { Keyboard, Options, RunTarget, Setting } from './options'
 import { bashInTerminal, commandVerdict, registerRunTool, RUN_TOOL, serveRunInTerminal } from './run'
 import type { RunInput } from './run'
+import { nameAfterRepository } from './naming'
 import { newSession } from './session'
 import type { Session } from './session'
 import { attentionOf, signal } from './signal'
@@ -448,35 +449,6 @@ function reason(a: Announced): string {
   }
 }
 
-const RENAME_RETRY_MS = 250
-const RENAME_ATTEMPTS = 40
-
-/** The name this session should take (its repository's), empty to keep its own. */
-async function suggestedName($: EngineInterface): Promise<string> {
-  return (await cli($, ['auto-name'])).trim()
-}
-
-/** Whether the session starts with no conversation: not a resumed one, whose name
- * (or lack of one) is the user's. */
-async function startsAfresh($: EngineInterface): Promise<boolean> {
-  const messages = await $.session.messages({ last: 1 })
-  return !('deny' in messages) && messages.length === 0
-}
-
-/** Runs `/rename` as soon as the session takes commands (not while it starts). */
-async function rename($: EngineInterface, s: Session, naming: Promise<string>, attempt = 0): Promise<void> {
-  const name = await naming
-  if (!name) return
-  try {
-    s.autoRenames.add(name)
-    await $.command.run({ command: 'rename', args: name })
-  } catch {
-    if (attempt < RENAME_ATTEMPTS) {
-      $.clock.after(RENAME_RETRY_MS, () => void rename($, s, naming, attempt + 1))
-    }
-  }
-}
-
 const entries = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string' && v.trim() !== '')
 
@@ -515,14 +487,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('session.start', async ($, e, next) => {
-    // Named as early as possible: the name is worked out while the session starts,
-    // and `/rename` runs the moment the session takes commands.
-    if (e.isInteractive && o.autoName) {
-      const naming = startsAfresh($)
-        .then(fresh => (fresh ? suggestedName($) : ''))
-        .catch(() => '')
-      $.clock.after(0, () => void rename($, s, naming))
-    }
+    if (e.isInteractive && o.autoName) nameAfterRepository($, s)
     if (await asksHandOver($, o).catch(() => true)) await registerHandOverTool($)
     await registerReportTool($)
     const handedBy = await $.env.get('CC_GHOSTTY_HANDED_OVER_BY').catch(() => undefined)
