@@ -7,8 +7,13 @@ allowed-tools: ["Bash(/usr/bin/python3 video/record.py:*)", "Bash(LC_ALL=C uv ru
 # The demo video
 
 `video/` records the demo (the script in `README.md`) and edits it into the
-promo video: an intro card, the take sped up where nothing happens, captions on the
-right, orange frames with notes on what cc-ghostty does, an outro card.
+promo video: an intro card, then one scene per caption, an outro card. A scene
+opens on its caption full screen, long enough to read it (`reading_time`, 3.5 to
+5.5 s by word count); the caption then shrinks to the right while the take's window
+slides in (`TRANSITION`); the take plays, sped up where nothing happens, with orange
+frames and notes on what cc-ghostty does, and rests on its last frame
+(`SCENE_REST`) before fading (`SCENE_FADE`) into the next scene. Each scene adds
+about 9 s to the take's own edited length.
 
 | File | Role |
 | --- | --- |

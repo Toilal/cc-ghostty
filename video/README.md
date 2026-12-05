@@ -1,8 +1,9 @@
 # Promo video
 
-Turns a take of the demo into the README video: intro card, the take sped up where
-nothing happens, captions on the right, orange frames and notes on what cc-ghostty
-does, and an outro card with the features and the install. Recorded, planned and
+Turns a take of the demo into the README video: intro card, then one scene per
+caption (the caption full screen, then moving to the right as the take comes in, sped
+up where nothing happens, with orange frames and notes on what cc-ghostty does, and a
+short rest on its last frame), and an outro card with the features and the install. Recorded, planned and
 edited by script, with nothing to do by hand:
 
 ```sh

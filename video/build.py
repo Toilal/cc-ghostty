@@ -23,7 +23,14 @@ VIDEO_MAX = (820, 640)
 RADIUS = 10
 PANEL_X = 880
 PANEL_W = W - PANEL_X - 40
+PANEL_Y = 200
 INTRO, OUTRO, CROSSFADE = 3.0, 14.0, 0.6
+# Each scene opens on its slide, full screen, held long enough to read it
+# (`reading_time`), which then moves to the panel as the recording comes in.
+SLIDE_SCALE = 2.0
+TRANSITION = 1.4
+SCENE_FADE = 0.6
+SCENE_REST = 2.5
 
 UBUNTU = "/usr/share/fonts/truetype/ubuntu/Ubuntu[wdth,wght].ttf"
 WEIGHTS = {"R": b"Regular", "M": b"Medium", "B": b"Bold"}
@@ -173,20 +180,32 @@ def wrap(draw: ImageDraw.ImageDraw, text: str, fnt, width: int) -> list[str]:
     return [*lines, line]
 
 
-def background(layout: Layout) -> Image.Image:
-    img = gradient()
-    shadow = Image.new("L", (W, H), 0)
+def shadow(layout: Layout) -> Image.Image:
+    """The recording's drop shadow, alone."""
+    alpha = Image.new("L", (W, H), 0)
     x0, y0, x1, y1 = layout.box
-    ImageDraw.Draw(shadow).rounded_rectangle(
+    ImageDraw.Draw(alpha).rounded_rectangle(
         (x0 + 6, y0 + 14, x1 + 6, y1 + 14), 14, fill=160
     )
-    img.paste(
-        Image.new("RGB", (W, H)), (0, 0), shadow.filter(ImageFilter.GaussianBlur(18))
-    )
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    img.putalpha(alpha.filter(ImageFilter.GaussianBlur(18)))
+    return img
+
+
+def header() -> Image.Image:
+    """The panel's header, alone."""
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
     draw.text((PANEL_X, 62), "cc-ghostty", font=font("B", 34), fill=TEXT)
     draw.text((PANEL_X, 104), "Claude Code × Ghostty", font=font("R", 19), fill=ORANGE)
     return img
+
+
+def background(layout: Layout) -> Image.Image:
+    img = gradient().convert("RGBA")
+    img.alpha_composite(shadow(layout))
+    img.alpha_composite(header())
+    return img.convert("RGB")
 
 
 def mask(layout: Layout) -> Image.Image:
@@ -197,20 +216,89 @@ def mask(layout: Layout) -> Image.Image:
     return img
 
 
-def caption(step: int, total: int, title: str, body: str) -> Image.Image:
-    img = Image.new("RGBA", (PANEL_W, 420), (0, 0, 0, 0))
+def caption(
+    step: int, total: int, title: str, body: str, scale: float = 1.0
+) -> Image.Image:
+    """A scene's slide, the panel's size times `scale`: its lines break where the
+    panel's do, so that it shrinks into the panel."""
+    measure = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+    titles = wrap(measure, title, font("B", 34), PANEL_W)
+    bodies = wrap(measure, body, font("R", 21), PANEL_W)
+    height = 34 + 42 * len(titles) + 34 + 30 * len(bodies)
+
+    def s(value: float) -> int:
+        return round(value * scale)
+
+    img = Image.new("RGBA", (s(PANEL_W + 40), s(height + 12)), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    draw.text((0, 0), f"{step} / {total}", font=font("M", 18), fill=ORANGE)
+    draw.text((0, 0), f"{step} / {total}", font=font("M", s(18)), fill=ORANGE)
     y = 34
-    for line in wrap(draw, title, font("B", 34), PANEL_W):
-        draw.text((0, y), line, font=font("B", 34), fill=TEXT)
+    for line in titles:
+        draw.text((0, s(y)), line, font=font("B", s(34)), fill=TEXT)
         y += 42
-    draw.rectangle((0, y + 10, 56, y + 14), fill=ORANGE)
+    draw.rectangle((0, s(y + 10), s(56), s(y + 14)), fill=ORANGE)
     y += 34
-    for line in wrap(draw, body, font("R", 21), PANEL_W):
-        put(draw, (0, y), line, font("R", 21), MUTED)
+    for line in bodies:
+        put(draw, (0, s(y)), line, font("R", s(21)), MUTED)
         y += 30
     return img
+
+
+def reading_time(title: str, body: str) -> float:
+    """How long a slide stays full screen: enough to read it at ease."""
+    words = len(f"{title} {body}".split())
+    return round(min(5.5, max(3.5, 1.5 + 0.25 * words)), 2)
+
+
+def ease(t: float) -> float:
+    t = min(1.0, max(0.0, t))
+    return 4 * t**3 if t < 0.5 else 1 - (-2 * t + 2) ** 3 / 2
+
+
+def ease_out(t: float) -> float:
+    t = min(1.0, max(0.0, t))
+    return 1 - (1 - t) ** 3
+
+
+def faded(img: Image.Image, alpha: float) -> Image.Image:
+    out = img.copy()
+    out.putalpha(img.getchannel("A").point(lambda a: int(a * alpha)))
+    return out
+
+
+def slide_position(slide: Image.Image) -> tuple[int, int]:
+    """Where the full-screen slide sits: centered, a little above the middle."""
+    return (W - slide.width) // 2, int((H - slide.height) * 0.45)
+
+
+def scene_opening(
+    big: Image.Image, small: Image.Image, first: Image.Image, layout: Layout, out: Path
+) -> int:
+    """The frames taking the full-screen slide `big` to the panel (`small`) as the
+    recording's window comes in from the left, ending on `first`, the scene's first
+    frame. Written as out/NNN.png; returns their number."""
+    base = gradient().convert("RGBA")
+    shade, top = shadow(layout), header()
+    window = first.crop(layout.box).convert("RGBA")
+    window.putalpha(mask(layout))
+    start, end = slide_position(big), (PANEL_X, PANEL_Y)
+    frames = round(TRANSITION * FPS)
+    for i in range(1, frames):
+        t = i / frames
+        move, come, show = ease(t / 0.65), ease_out((t - 0.4) / 0.6), (t - 0.55) / 0.45
+        frame = base.copy()
+        frame.alpha_composite(faded(top, min(1.0, max(0.0, show))))
+        dx = round(-240 * (1 - come))
+        frame.alpha_composite(faded(shade, come), (dx, 0))
+        frame.alpha_composite(faded(window, come), (layout.x + dx, layout.y))
+        zoom = (SLIDE_SCALE + (1 - SLIDE_SCALE) * move) / SLIDE_SCALE
+        size = (round(big.width * zoom), round(big.height * zoom))
+        slide = big.resize(size, Image.Resampling.LANCZOS)
+        at = tuple(round(a + (b - a) * move) for a, b in zip(start, end, strict=True))
+        frame.alpha_composite(slide, at)
+        frame.convert("RGB").save(out / f"{i:03d}.png")
+    first.convert("RGB").save(out / f"{frames:03d}.png")
+    return frames
 
 
 def highlight(layout: Layout, box, label: str, note: str, chip_at) -> Image.Image:
@@ -455,10 +543,16 @@ def compose(
     last = "c0"
     for n, (image, x, y, start, end, fade) in enumerate(overlays, start=3):
         inputs += ["-loop", "1", "-t", f"{length}", "-i", str(image)]
+        fades = (
+            f",fade=in:st={start:.3f}:d={fade}:alpha=1"
+            f",fade=out:st={end - fade:.3f}:d={fade}:alpha=1"
+            if fade
+            else ""
+        )
         graph += (
-            f"[{n}:v]format=rgba,fade=in:st={start:.3f}:d={fade}:alpha=1,"
-            f"fade=out:st={end - fade:.3f}:d={fade}:alpha=1[k{n}];"
-            f"[{last}][k{n}]overlay={x}:{y}:enable='between(t,{start:.3f},{end:.3f})'[c{n}];"
+            f"[{n}:v]format=rgba{fades}[k{n}];"
+            f"[{last}][k{n}]overlay={x}:{y}"
+            f":enable='between(t,{start:.3f},{end - 0.001:.3f})'[c{n}];"
         )
         last = f"c{n}"
     graph += f"[{last}]fps={FPS},format=yuv420p[out]"
@@ -478,6 +572,65 @@ def compose(
         "slow",
         str(out),
     )
+
+
+def frame_at(video: Path, at: float, out: Path) -> Image.Image:
+    ffmpeg("-ss", f"{at:.3f}", "-i", str(video), "-frames:v", "1", str(out))
+    return Image.open(out).convert("RGB")
+
+
+def opening(
+    slide: Image.Image, hold: float, frames: Path, count: int, out: Path
+) -> float:
+    """A scene's opening: its slide held full screen, then the frames taking it to
+    the panel. Returns its length."""
+    still = frames / "slide.png"
+    background_ = gradient().convert("RGBA")
+    background_.alpha_composite(slide, slide_position(slide))
+    background_.convert("RGB").save(still)
+    ffmpeg(
+        "-loop", "1", "-framerate", f"{FPS}", "-t", f"{hold}", "-i", str(still),
+        "-framerate", f"{FPS}", "-i", str(frames / "%03d.png"),
+        "-filter_complex", "[0:v][1:v]concat=n=2:v=1[out]", "-map", "[out]",
+        "-c:v", "libx264", "-crf", "14", "-preset", "slow", "-pix_fmt", "yuv420p",
+        str(out),
+    )  # fmt: skip
+    return hold + count / FPS
+
+
+def assemble(
+    comp: Path, scenes: list[tuple[Path, float, float, float]], out: Path
+) -> float:
+    """Each scene's opening, then its part of the composition (`start`, `end`) held
+    on its last frame for `SCENE_REST`, so its last action settles before the next
+    slide, the scenes cross-faded into one another. Returns the length."""
+    inputs, graph = ["-i", str(comp)], f"[0:v]split={len(scenes)}"
+    graph += "".join(f"[part{i}]" for i in range(len(scenes))) + ";"
+    lengths = []
+    for i, (clip, clip_length, start, end) in enumerate(scenes):
+        inputs += ["-i", str(clip)]
+        rest = SCENE_REST if i < len(scenes) - 1 else 0.0
+        graph += (
+            f"[part{i}]trim=start={start:.4f}:end={end:.4f},setpts=PTS-STARTPTS,"
+            f"tpad=stop_mode=clone:stop_duration={rest},"
+            f"fps={FPS},format=yuv420p,settb=1/{FPS}[body{i}];"
+            f"[{i + 1}:v]fps={FPS},format=yuv420p,settb=1/{FPS}[open{i}];"
+            f"[open{i}][body{i}]concat=n=2:v=1[scene{i}];"
+        )
+        lengths.append(clip_length + end - start + rest)
+    last, total = "scene0", lengths[0]
+    for i in range(1, len(scenes)):
+        graph += (
+            f"[{last}][scene{i}]xfade=transition=fade:duration={SCENE_FADE}"
+            f":offset={total - SCENE_FADE:.4f}[joined{i}];"
+        )
+        last, total = f"joined{i}", total + lengths[i] - SCENE_FADE
+    graph += f"[{last}]format=yuv420p[out]"
+    ffmpeg(
+        *inputs, "-filter_complex", graph, "-map", "[out]", "-c:v", "libx264",
+        "-crf", "14", "-preset", "slow", str(out),
+    )  # fmt: skip
+    return total
 
 
 def bookend(comp: Path, length: float, assets: Path, out: Path) -> None:
@@ -529,12 +682,14 @@ def bookend(comp: Path, length: float, assets: Path, out: Path) -> None:
 
 
 def gif(video: Path, out: Path) -> None:
+    """Under 10 MB: GitHub's image proxy shows no larger image in the README."""
     ffmpeg(
         "-i",
         str(video),
         "-vf",
-        "fps=12,scale=960:-1:flags=lanczos,split[a][b];"
-        "[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4",
+        "fps=8,scale=800:-1:flags=lanczos,split[a][b];"
+        "[a]palettegen=max_colors=80:stats_mode=diff[p];"
+        "[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle",
         str(out),
     )
 
@@ -584,13 +739,17 @@ def main() -> None:
     segments = cap["segments"]
     at = lambda src: edited_time(segments, src)  # noqa: E731
 
+    def frame(t: float) -> float:
+        return round(t * FPS) / FPS
+
     overlays = []
     captions = cap["captions"]
+    starts = [0.0] + [frame(at(c["from"])) for c in captions[1:]]
+    ends = [*starts[1:], length]
     for i, c in enumerate(captions):
         image = assets / f"caption{i + 1}.png"
         caption(i + 1, len(captions), c["title"], c["body"]).save(image)
-        end = at(captions[i + 1]["from"]) if i + 1 < len(captions) else length
-        overlays.append((image, PANEL_X, 200, at(c["from"]), end, 0.35))
+        overlays.append((image, PANEL_X, PANEL_Y, starts[i], ends[i], 0))
     for i, hl in enumerate(cap.get("highlights", [])):
         image = assets / f"highlight{i + 1}.png"
         highlight(layout, hl["box"], hl["label"], hl.get("note", ""), hl["chip"]).save(
@@ -601,8 +760,23 @@ def main() -> None:
         )
 
     compose(out / "main.mp4", length, overlays, layout, assets, out / "comp.mp4")
+    scenes = []
+    for i, c in enumerate(captions):
+        frames = assets / f"scene{i + 1}"
+        shutil.rmtree(frames, ignore_errors=True)
+        frames.mkdir()
+        first = frame_at(out / "comp.mp4", starts[i], frames / "first.png")
+        args_ = (i + 1, len(captions), c["title"], c["body"])
+        big = caption(*args_, scale=SLIDE_SCALE)
+        count = scene_opening(big, caption(*args_), first, layout, frames)
+        clip = frames / "opening.mp4"
+        clip_length = opening(
+            big, reading_time(c["title"], c["body"]), frames, count, clip
+        )
+        scenes.append((clip, clip_length, starts[i], ends[i]))
+    length = assemble(out / "comp.mp4", scenes, out / "scenes.mp4")
     video, animation = out / "cc-ghostty-demo.mp4", out / "cc-ghostty-demo.gif"
-    bookend(out / "comp.mp4", length, assets, video)
+    bookend(out / "scenes.mp4", length, assets, video)
     gif(video, animation)
     print(f"{video} ({float(probe(video, 'format=duration')[0]):.1f} s)\n{animation}")
 
