@@ -112,7 +112,9 @@ def _ps_table() -> dict[int, ProcInfo] | None:
         found = _parse_info(fields[1:], now)
         if found is not None and fields[0].isdigit():
             table[int(fields[0])] = found
-    return table
+    # `ps` lists itself at least: an empty table is one it failed to read, which
+    # must not call every process dead.
+    return table or None
 
 
 class _Snapshot(threading.local):

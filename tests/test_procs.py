@@ -109,6 +109,16 @@ def test_a_failed_table_falls_back_to_one_ps_per_pid(fake_ps: FakePs) -> None:
     assert len(fake_ps.calls) == 3
 
 
+def test_an_unreadable_table_falls_back_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(procs, "LINUX", False)
+    answers = {"-axww": "  PID COMMAND\n    1 launchd"}
+    line = f"    1    00:03 {FakePs.LSTART} /sbin/launchd"
+    monkeypatch.setattr(procs, "_run_ps", lambda *args: answers.get(args[0], line))
+
+    with procs.snapshot():
+        assert procs.info(42) is not None
+
+
 def test_a_snapshot_forks_nothing_on_linux(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(procs, "LINUX", True)
     monkeypatch.setattr(procs, "_run_ps", lambda *args: pytest.fail("ps"))
