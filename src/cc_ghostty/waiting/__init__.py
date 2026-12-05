@@ -954,7 +954,7 @@ def is_watching() -> bool:
 def _code_stamp() -> float:
     """When cc-ghostty's code last changed on disk."""
     stamps = []
-    for path in Path(__file__).parent.rglob("*.py"):
+    for path in selfcmd.PACKAGE.rglob("*.py"):
         # An update replacing files as this runs.
         with suppress(OSError):
             stamps.append(path.stat().st_mtime)

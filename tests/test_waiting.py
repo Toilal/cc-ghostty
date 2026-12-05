@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, idle, layout, sessions, waiting
+from cc_ghostty import attention, idle, layout, selfcmd, sessions, waiting
+from cc_ghostty import cli as cli_module
 from cc_ghostty.cli import main
 from cc_ghostty.commands.waiting import duration_seconds
 from cc_ghostty.ghostty import linux
@@ -738,6 +740,30 @@ def test_new_code_on_disk_restarts_the_watcher(
     assert len(started) == 1
     assert "'watch'" in started[0][-1]
     assert "watcher restarted on new code" in waiting.events(1)[0]
+
+
+def test_the_code_stamp_follows_every_module_of_the_package(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    package = tmp_path / "cc_ghostty"
+    (package / "waiting").mkdir(parents=True)
+    for name in ("cli.py", "waiting/__init__.py"):
+        (package / name).write_text("")
+        os.utime(package / name, (T0, T0))
+    monkeypatch.setattr(selfcmd, "PACKAGE", package)
+    before = waiting._code_stamp()
+
+    os.utime(package / "cli.py", (T0 + 5, T0 + 5))
+
+    assert before == T0
+    assert waiting._code_stamp() == T0 + 5
+
+
+def test_the_code_stamp_covers_the_installed_package() -> None:
+    cli = Path(cli_module.__file__).stat().st_mtime
+
+    assert Path(cli_module.__file__).resolve().parent == selfcmd.PACKAGE
+    assert waiting._code_stamp() >= cli
 
 
 def test_walking_without_pause_keeps_the_switches(
