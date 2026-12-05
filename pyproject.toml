@@ -86,11 +86,6 @@ commit_author = "github-actions <actions@github.com>"
 build_command = "uv lock"
 assets = ["uv.lock"]
 
-[tool.semantic_release.remote]
-# Push over the checkout's SSH remote (the release deploy key), not with GH_TOKEN, which
-# the `main` ruleset rejects.
-ignore_token_for_push = true
-
 [tool.semantic_release.branches.main]
 match = "main"
 
