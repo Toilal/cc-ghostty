@@ -6,7 +6,7 @@ import sys
 from datetime import datetime
 
 from cc_ghostty import attention, ghostty, redact, sessions, waiting
-from cc_ghostty.waiting import files, roster
+from cc_ghostty.waiting import files, moves, roster
 
 _DURATION = re.compile(r"^(\d+)\s*([smhd]?)$")
 _UNIT_SECONDS = {"": 60, "s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -58,7 +58,7 @@ def run(args: argparse.Namespace) -> int:
     elif args.action in ("back", "forward"):
         step = -1 if args.action == "back" else 1
         start = sessions.canonical_id(args.value) if args.value else None
-        name = waiting.walk(ghostty.backend(), step, start, pause=args.pause)
+        name = moves.walk(ghostty.backend(), step, start, pause=args.pause)
         where = f" from {args.value[:8]}" if args.value else ""
         files.log_event(f"walk {args.action}{where}: {name or 'nowhere to go'}")
         if name is None:
@@ -70,7 +70,7 @@ def run(args: argparse.Namespace) -> int:
             print("cc-ghostty: waiting to SESSION --from SESSION", file=sys.stderr)
             return 2
         start = sessions.canonical_id(args.from_session)
-        name = waiting.go(
+        name = moves.go(
             ghostty.backend(), args.value, start, pause=args.pause, answer=args.answer
         )
         files.log_event(f"go from {start[:8]} to: {name or 'gone'}")

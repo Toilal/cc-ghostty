@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cc_ghostty import attention, idle, layout, selfcmd, sessions
-from cc_ghostty.waiting import files, roster
+from cc_ghostty.waiting import files, moves, roster
 
 if TYPE_CHECKING:
     from cc_ghostty.ghostty import Backend
@@ -58,69 +58,6 @@ IDLE_RETRY_SECONDS = 60.0
 FAILURES_BEFORE_GIVING_UP = 10
 LONGEST_BACKOFF_SECONDS = 30.0
 ANSWER_REACH_SECONDS = 10.0
-
-
-def _put_back(session_id: str) -> None:
-    """A session left before the user dealt with it goes back in the queue."""
-    found = attention.recorded(session_id)
-    if found is None or found.state == attention.WORKING:
-        return
-    attention.mark_served(session_id, served=False)
-
-
-def walk(
-    backend: Backend,
-    step: int,
-    from_session: str | None = None,
-    pause: bool = False,
-) -> str | None:
-    """Go `step` sessions back (-1) or forth (1) round the band's list, from
-    `from_session`, the one whose band was used, else from the session with the
-    keyboard. The name gone to, or None."""
-    live = sessions.live()
-    in_ghostty = {s.session_id for s in live if s.in_ghostty}
-    ids = [i for i in roster.listed_ids() if i in in_ghostty] or [
-        e.session.session_id
-        for e in roster.roster(live, attention.all_recorded(), roster.order())
-    ]
-    start = from_session or roster.focused_session(backend.focused_title(), live)
-    if start not in ids:
-        return None
-    if len(ids) < 2:
-        return None
-    index = (ids.index(start) + step) % len(ids)
-    return go(backend, ids[index], start, pause)
-
-
-def go(
-    backend: Backend,
-    to_session: str,
-    from_session: str,
-    pause: bool = False,
-    answer: bool = False,
-) -> str | None:
-    """Bring a session of the band's list to the front, from the one whose band
-    picked it, which goes back in the queue; with `answer`, to answer its question,
-    coming back once answered. The name gone to, or None."""
-    live = sessions.live()
-    target = next((s for s in live if s.session_id == to_session), None)
-    if target is None or not backend.focus(target):
-        return None
-    left = next((s for s in live if s.session_id == from_session), None)
-    _put_back(from_session)
-    name = target.name or to_session[:8]
-    left_name = (left.name if left else None) or from_session[:8]
-    files.write_trail(
-        files.Trail(
-            [from_session, to_session], [left_name, name], 1, time.time(), False
-        )
-    )
-    if pause:
-        files.take_over()
-    files.write_answering(
-        files.Answering(to_session, from_session, time.time()) if answer else None
-    )
-    return name
 
 
 def _lock_path() -> Path:
@@ -423,7 +360,7 @@ class Watcher:
                 files.Trail(trail.sessions, trail.names, index, now, False)
             )
         if pending.kind == files.RETURN:
-            _put_back(pending.from_session)
+            moves.put_back(pending.from_session)
             left = next(
                 (s for s in self._live if s.session_id == pending.from_session), None
             )

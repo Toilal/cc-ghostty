@@ -13,7 +13,7 @@ from cc_ghostty import cli as cli_module
 from cc_ghostty.cli import main
 from cc_ghostty.commands.waiting import duration_seconds
 from cc_ghostty.ghostty import linux
-from cc_ghostty.waiting import files, roster
+from cc_ghostty.waiting import files, moves, roster
 
 T0 = 1_000_000.0
 
@@ -454,15 +454,15 @@ def test_walking_puts_the_session_left_back_in_the_queue(desktop: Desktop) -> No
     _record("docs", attention.DONE, at=2)
     attention.mark_served("id-api")
 
-    assert waiting.walk(desktop, 1) == "web"  # type: ignore[arg-type]
+    assert moves.walk(desktop, 1) == "web"  # type: ignore[arg-type]
 
     assert desktop.focused_sessions == ["web"]
     assert not attention.recorded("id-api").served  # type: ignore[union-attr]
     trail = files.read_trail()
     assert trail is not None
     assert (trail.names, trail.auto) == (["api", "web"], False)
-    assert waiting.walk(desktop, -1) == "api"  # type: ignore[arg-type]
-    assert waiting.walk(desktop, -1) == "docs"  # type: ignore[arg-type]
+    assert moves.walk(desktop, -1) == "api"  # type: ignore[arg-type]
+    assert moves.walk(desktop, -1) == "docs"  # type: ignore[arg-type]
 
 
 def test_the_command_walks_the_list(
@@ -890,8 +890,8 @@ def test_walking_follows_the_band_as_listed(desktop: Desktop) -> None:
         session.started_at = started
     waiting.Watcher(desktop).tick(T0)
 
-    assert waiting.walk(desktop, -1, "id-api") == "web"
-    assert waiting.walk(desktop, 1, "id-api") == "docs"
+    assert moves.walk(desktop, -1, "id-api") == "web"
+    assert moves.walk(desktop, 1, "id-api") == "docs"
 
 
 def test_a_session_changing_state_shows_in_the_list_at_once(desktop: Desktop) -> None:
@@ -909,7 +909,7 @@ def test_a_session_changing_state_shows_in_the_list_at_once(desktop: Desktop) ->
 def test_a_question_answered_takes_the_user_back(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
     watcher = waiting.Watcher(desktop)
-    assert waiting.go(desktop, "id-web", "id-api", answer=True) == "web"
+    assert moves.go(desktop, "id-web", "id-api", answer=True) == "web"
     watcher.tick(T0)
     assert desktop.focused_sessions == ["web"]
 
@@ -923,7 +923,7 @@ def test_a_question_answered_takes_the_user_back(desktop: Desktop) -> None:
 def test_no_way_back_once_the_user_went_elsewhere(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
     watcher = waiting.Watcher(desktop)
-    waiting.go(desktop, "id-web", "id-api", answer=True)
+    moves.go(desktop, "id-web", "id-api", answer=True)
     watcher.tick(T0)
     desktop.focused = "docs"
     watcher.tick(T0 + 1)
@@ -937,7 +937,7 @@ def test_no_way_back_once_the_user_went_elsewhere(desktop: Desktop) -> None:
 def test_walking_to_a_session_brings_nobody_back(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
     watcher = waiting.Watcher(desktop)
-    waiting.go(desktop, "id-web", "id-api")
+    moves.go(desktop, "id-web", "id-api")
     watcher.tick(T0)
 
     _record("web", attention.WORKING, at=1)
@@ -949,7 +949,7 @@ def test_walking_to_a_session_brings_nobody_back(desktop: Desktop) -> None:
 def test_a_question_dismissed_keeps_the_user_there(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
     watcher = waiting.Watcher(desktop)
-    waiting.go(desktop, "id-web", "id-api", answer=True)
+    moves.go(desktop, "id-web", "id-api", answer=True)
     watcher.tick(T0)
 
     _record("web", attention.DONE, at=1)
@@ -964,7 +964,7 @@ def test_answered_questions_chain_the_oldest_first_then_back(desktop: Desktop) -
     _record("docs", attention.WAITING, at=2)
     _record("web", attention.WAITING, at=1)
     watcher = waiting.Watcher(desktop)
-    waiting.go(desktop, "id-web", "id-api", answer=True)
+    moves.go(desktop, "id-web", "id-api", answer=True)
     watcher.tick(T0)
 
     _record("web", attention.WORKING, at=3)
@@ -982,7 +982,7 @@ def test_a_question_dismissed_in_the_chain_ends_it_there(desktop: Desktop) -> No
     _record("docs", attention.WAITING, at=2)
     _record("web", attention.WAITING, at=1)
     watcher = waiting.Watcher(desktop)
-    waiting.go(desktop, "id-web", "id-api", answer=True)
+    moves.go(desktop, "id-web", "id-api", answer=True)
     watcher.tick(T0)
     _record("web", attention.WORKING, at=3)
     watcher.tick(T0 + 1)
@@ -997,9 +997,9 @@ def test_a_question_dismissed_in_the_chain_ends_it_there(desktop: Desktop) -> No
 
 def test_going_back_by_hand_ends_the_chain(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
-    waiting.go(desktop, "id-web", "id-api", answer=True)
+    moves.go(desktop, "id-web", "id-api", answer=True)
 
-    waiting.go(desktop, "id-api", "id-web")
+    moves.go(desktop, "id-api", "id-web")
 
     assert files.read_answering() is None
 
