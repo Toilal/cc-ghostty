@@ -91,7 +91,7 @@ def test_open_tab_dry_run(
     assert main(["open-tab", str(repo), "--prompt", "fix it's bug", "--dry-run"]) == 0
 
     out = capsys.readouterr().out.strip()
-    assert out == f"cd '{repo}' && claude --name 'other repo' 'fix it'\"'\"'s bug'"
+    assert out == f"cd '{repo}' && claude --name 'other repo' -- 'fix it'\"'\"'s bug'"
 
 
 def test_open_tab_run_dry_run(

@@ -55,7 +55,8 @@ def claude_command(
     if name:
         args += ["--name", name]
     if prompt:
-        args.append(prompt)
+        # A prompt starting with a dash is no option to claude after `--`.
+        args += ["--", prompt]
     command = shlex.join(args)
     if keeps_account():
         account = claude.account_env(os.environ.get("CLAUDE_CONFIG_DIR"))

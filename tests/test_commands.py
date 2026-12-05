@@ -196,7 +196,19 @@ def test_split_runs_a_named_session(
     assert "exec-run" in command
     assert record.run_id in command
     assert (record.kind, record.name) == ("claude", "api")
-    assert record.command.endswith("--name api hi")
+    assert record.command.endswith("--name api -- hi")
+
+
+def test_a_prompt_given_as_one_argument_is_never_an_option(
+    isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+
+    assert main(["open-tab", str(repo), "--prompt=--name=x do it"]) == 0
+
+    (record,) = runs.all_records()
+    assert (record.kind, record.name) == ("claude", "api")
+    assert record.command.endswith("--name api -- '--name=x do it'")
 
 
 @pytest.mark.parametrize(
