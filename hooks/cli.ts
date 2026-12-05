@@ -86,3 +86,7 @@ export async function resolvePath($: EngineInterface, raw: string): Promise<stri
     raw === '~' || raw.startsWith('~/') ? `${(await $.env.get('HOME')) ?? ''}${raw.slice(1)}` : raw
   return joinPath(await $.session.cwd(), path)
 }
+
+export async function insideGhostty($: EngineInterface): Promise<boolean> {
+  return Boolean(await $.env.get('GHOSTTY_SURFACE_ID'))
+}

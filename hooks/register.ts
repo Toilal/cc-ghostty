@@ -1,8 +1,21 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, SessionState, Timer } from 'claude-code'
 import { toolTargets } from './bash-targets'
-import { cli, currentRoot, resolvePath, route, routeOf } from './cli'
-import type { Route, TabSession } from './cli'
+import { choose, withDescriptions } from './ask'
+import { cli, insideGhostty, resolvePath } from './cli'
+import {
+  asksHandOver,
+  handedOverDenial,
+  noteTaskSender,
+  registerHandOverTool,
+  registerReportTool,
+  rememberHandedOverBy,
+  REPORT_TOOL,
+  serveHandOver,
+  serveReportBack,
+  TOOL,
+} from './hand-over'
+import type { GuardedCall, HandOverInput, ReportInput } from './hand-over'
 import { basename, dirname, joinPath } from './paths'
 import { BANDS, DEFAULT_AUTO_SWITCH_DELAY, HAND_OVER_MODES, KEYBOARDS, ORDERS, RUN_TARGETS, SETTINGS } from './options'
 import type { Keyboard, Options, RunTarget, Setting } from './options'
@@ -11,20 +24,6 @@ import type { Session } from './session'
 import { attentionOf, signal } from './signal'
 import { watched as watchedCommand } from './watched'
 
-const TOOL_NAME = 'hand_over'
-const TOOL = 'mcp__ghostty__hand_over'
-const REPORT_TOOL_NAME = 'report_back'
-const REPORT_TOOL = 'mcp__ghostty__report_back'
-const REPORT_STATUSES = ['progress', 'needs-decision', 'done'] as const
-const REPORT_HEADINGS: Record<(typeof REPORT_STATUSES)[number], string> = {
-  progress: 'Progress on the task handed over',
-  'needs-decision': 'A decision is needed on the task handed over',
-  done: 'Done: the task handed over',
-}
-const EXISTING_TAB = 'Send to an open tab'
-const NEW_TAB = 'Open a new tab'
-const STAY = 'Keep working here'
-
 const RUN_TOOL_NAME = 'run_in_terminal'
 const RUN_TOOL = 'mcp__ghostty__run_in_terminal'
 const PANE_RIGHT = 'Pane on the right'
@@ -32,106 +31,12 @@ const PANE_BELOW = 'Pane below'
 const RUN_NEW_TAB = 'New tab'
 const RUN_HERE = 'Run it here'
 
-/* What Claude needs to know to use the tools lives in their descriptions, which every
- * session reads: an organization's plugin may keep a person's plugins out of the
- * system prompt (`prompt.compose`). */
-const HAND_OVER_DESCRIPTION = [
-  'Hand a task about another git repository than the one this session works in over to a Claude session in a Ghostty tab, after asking the user: the Claude tab already open on that repository, a new tab, or keep working here.',
-  'When the user asks you to change code or run a task in another repository, call this tool first instead of doing it from this session, and follow its answer. Reading another repository for reference does not need it.',
-  'When the user said where the work should go ("in a new tab", "in the api tab"), pass `where`, even if they chose to keep working here before: what they ask now wins. The user still confirms, with that choice first.',
-  'The session that takes the task reports back here with messages: at each important step (tell the user in a line), when it needs a decision (bring it to the user), and when it is done (tell the user, then go on with what depended on it).',
-].join(' ')
-
 const RUN_DESCRIPTION = [
   'Run, in a Ghostty pane or tab, a command that keeps running (a dev server, a watcher, `tail -f`, logs), that the user will want to watch (a long build, a deploy), or that needs a human (a login, a password, a prompt, an interactive tool).',
   'Call it instead of Bash for such commands. Without `where`, it asks the user whether to run it in a pane on the right, a pane below, a new tab, or here; follow its answer.',
   'Claude Code asks the user before it starts when it would ask before running the same command with Bash, and refuses it when it would refuse it with Bash.',
   "A command run in a pane or tab is the user's: you cannot read its output, so do not wait for it; ask the user when you need its result.",
 ].join(' ')
-
-function tabLabels(sessions: readonly TabSession[]): string[] {
-  const seen = new Map<string, number>()
-  return sessions.map(s => {
-    const base = `${s.name ?? basename(s.cwd)} (${basename(s.cwd)})`
-    const count = (seen.get(base) ?? 0) + 1
-    seen.set(base, count)
-    return count === 1 ? base : `${base} #${count}`
-  })
-}
-
-
-const KEPT_HERE = { plugin: 'ghostty', key: 'keptHere' } as const
-/** How long "Keep working here" holds for a repository this session leaves alone. */
-const KEEP_HERE_MS = 60 * 60 * 1000
-
-/** Whether the user chose to work on `root` from this session and touched it within
- * KEEP_HERE_MS; touching it renews the choice. */
-async function keepsHere($: EngineInterface, root: string): Promise<boolean> {
-  const { value = {} } = await $.state.get(KEPT_HERE)
-  const now = await $.clock.now()
-  const touched = value[root]
-  if (touched === undefined || now - touched > KEEP_HERE_MS) return false
-  await keepHere($, root, now)
-  return true
-}
-
-async function keepHere($: EngineInterface, root: string, now?: number): Promise<void> {
-  const { value = {} } = await $.state.get(KEPT_HERE)
-  const at = now ?? (await $.clock.now())
-  await $.state.set(KEPT_HERE, { ...value, [root]: at }, { lasts: 'transcript' })
-}
-
-async function forgetKeptHere($: EngineInterface, root: string): Promise<void> {
-  const { value = {} } = await $.state.get(KEPT_HERE)
-  if (!(root in value)) return
-  const { [root]: _forgotten, ...others } = value
-  await $.state.set(KEPT_HERE, others, { lasts: 'transcript' })
-}
-
-const HANDED_OVER_BY = { plugin: 'ghostty', key: 'handedOverBy' } as const
-/** Deliveries that may carry a task from another session, its model's or a plugin's
- * send: not a relay's event, whose text a third party may have written. */
-const PEER_ORIGINS: ReadonlySet<string> = new Set(['peer', 'peer-send-message'])
-
-/** How a task names the session it came from, for its reports: written at the end
- * of the task, read back from the message carrying it. */
-const reportBackTo = (id: string) => `with the ${REPORT_TOOL} tool, session_id "${id}"`
-const REPORT_BACK_TO = new RegExp(reportBackTo('([^"]+)'), 'g')
-
-async function rememberHandedOverBy($: EngineInterface, id: string): Promise<void> {
-  const { value = {} } = await $.state.get(HANDED_OVER_BY)
-  await $.state.set(HANDED_OVER_BY, { ...value, [id]: await $.clock.now() }, { lasts: 'transcript' })
-}
-
-/** Whether `id` handed this session a task: in a message it got, or through the tab
- * cc-ghostty opened for it (`CC_GHOSTTY_HANDED_OVER_BY`). */
-async function handedOverBy($: EngineInterface, id: string): Promise<boolean> {
-  const { value = {} } = await $.state.get(HANDED_OVER_BY)
-  return id in value || (await $.env.get('CC_GHOSTTY_HANDED_OVER_BY')) === id
-}
-
-
-/** Asks where work on `root` goes, unless the user chose this session for it
- * lately; resolves where it went, if anywhere. `target` gives the route the
- * question offers, its sessions as they are when it is asked. */
-function handOverOnce(
-  $: EngineInterface,
-  s: Session,
-  root: string,
-  prompt: string,
-  target: () => Promise<Route & { root: string }>,
-): Promise<HandedOver> {
-  const pending = s.asking.get(root)
-  if (pending) return pending
-  const answer = (async (): Promise<HandedOver> => {
-    if (await keepsHere($, root).catch(() => false)) return { unreachable: [] }
-    const handed = await handOver($, s, await target(), prompt)
-    if (!handed.went) await keepHere($, root).catch(() => undefined)
-    return handed
-  })().finally(() => s.asking.delete(root))
-  s.asking.set(root, answer)
-  return answer
-}
 
 /** A switch the watcher announced away from this session, as the band shows it:
  * where to, why, the whole seconds left and the spinner's frame. */
@@ -585,178 +490,7 @@ async function rename($: EngineInterface, s: Session, naming: Promise<string>, a
   }
 }
 
-export type Choice = { label: string; description: string }
-
-
-/** Asks in Claude Code's own question dialog, each option saying what it leads to;
- * resolves the label picked, or undefined when nobody answered. */
-async function choose(
-  $: EngineInterface,
-  s: Session,
-  question: string,
-  header: string,
-  options: Choice[],
-): Promise<string | undefined> {
-  s.described.set(question, options)
-  try {
-    const answer = await $.ui.ask(question, { options: options.map(o => o.label), header })
-    return options.some(o => o.label === answer) ? answer : undefined
-  } catch {
-    return undefined
-  } finally {
-    s.described.delete(question)
-  }
-}
-
-/** An AskUserQuestion call with the descriptions of the plugin's own choices, which
- * `$.ui.ask` cannot carry. */
-function withDescriptions<T>(s: Session, e: T): T {
-  const asked = e as unknown as { questions?: { question: string; options?: { label: string }[] }[] }
-  if (!asked.questions?.some(q => s.described.has(q.question))) return e
-  const questions = asked.questions.map(q => {
-    const choices = s.described.get(q.question)
-    if (!choices) return q
-    return {
-      ...q,
-      options: (q.options ?? []).map(o => ({
-        ...o,
-        description: choices.find(c => c.label === o.label)?.description ?? '',
-      })),
-    }
-  })
-  return { ...e, questions }
-}
-
-/** Where the user said a task goes, as the hand_over tool takes it. */
-type HandOverWhere = 'new-tab' | 'open-tab'
-
-const HAND_OVER_WHERE: readonly HandOverWhere[] = ['new-tab', 'open-tab']
-
-/** Where a hand-over went (nowhere: the work stays here), and the open tabs the task
- * could not be delivered to on the way, each with why. */
-export type HandedOver = { went?: string; unreachable: string[] }
-
-type OpenTab = { session: TabSession; label: string }
-
-function handOverChoices(repo: string, open: readonly OpenTab[]): Choice[] {
-  const options: Choice[] = [
-    {
-      label: STAY,
-      description: `Claude makes the change from this session, as it would without cc-ghostty.`,
-    },
-  ]
-  if (open.length) {
-    options.push({
-      label: EXISTING_TAB,
-      description:
-        open.length === 1
-          ? `The Claude session open on ${repo} (${open[0]?.label}) gets the task, and its tab comes to the front.`
-          : `Pick one of the ${open.length} Claude sessions open on ${repo}: it gets the task, and its tab comes to the front.`,
-    })
-  }
-  options.push({
-    label: NEW_TAB,
-    description: `A new Claude session on ${repo}, named after it, starts in a Ghostty tab with the task as its first prompt.`,
-  })
-  return options
-}
-
-async function pickTab($: EngineInterface, s: Session, repo: string, open: readonly OpenTab[]): Promise<OpenTab | undefined> {
-  if (open.length === 1) return open[0]
-  const label = await choose(
-    $,
-    s,
-    `Which Claude session on ${repo} should get the task?`,
-    'Tab',
-    open.map(o => ({ label: o.label, description: `${o.session.account ?? 'default account'}, in ${o.session.cwd}` })),
-  )
-  return open.find(o => o.label === label)
-}
-
-/** Asks where the task goes, offering first what the user said (`where`). An open
- * tab the task cannot be delivered to is dropped from the choices, and the user asked again. */
-async function handOver(
-  $: EngineInterface,
-  s: Session,
-  target: Route & { root: string },
-  prompt: string,
-  where?: HandOverWhere,
-): Promise<HandedOver> {
-  const here = await currentRoot($, s)
-  const repo = basename(target.root)
-  const listed = target.sessions.slice(0, 4)
-  const labels = tabLabels(listed)
-  let open: OpenTab[] = listed.map((session, i) => ({ session, label: labels[i] ?? session.session_id }))
-  const unreachable: string[] = []
-  const task = prompt + (await reportBackNote($, s))
-  const from = here ? ` from the Claude session on ${here}` : ''
-  // What the user said goes first; the question is asked all the same, since `where`
-  // is the model's word: a new tab starts a session on the model's text.
-  const named = where === 'new-tab' ? NEW_TAB : where === 'open-tab' ? EXISTING_TAB : undefined
-  let question = `This is work on ${repo}, outside ${basename(here ?? '')}: "${firstLine(prompt)}". Where should it be done?`
-  for (;;) {
-    const choices = handOverChoices(repo, open)
-    const said = choices.find(o => o.label === named)
-    const choice = await choose($, s, question, 'Hand-over', said ? [said, ...choices.filter(o => o !== said)] : choices)
-    if (choice === NEW_TAB) {
-      // One argument: a task starting with a dash is no option to cc-ghostty's parser.
-      await cli($, ['open-tab', target.root, `--prompt=${task}`, `--handed-over-by=${await $.session.id()}`])
-      return { went: `a new Ghostty tab on ${target.root}`, unreachable }
-    }
-    if (choice !== EXISTING_TAB) return { unreachable }
-    const picked = await pickTab($, s, repo, open)
-    if (!picked) return { unreachable }
-    const sent = await $.session
-      .send({ to: { sessionId: picked.session.session_id }, text: `Task handed over${from}:\n\n${task}` })
-      .catch((error: unknown) => ({
-        isDelivered: false as const,
-        reason: error instanceof Error ? error.message : String(error),
-      }))
-    if (sent.isDelivered) {
-      if (picked.session.ghostty_surface_id) {
-        await cli($, ['focus', picked.session.session_id]).catch(() => undefined)
-      }
-      return { went: `the open Claude tab "${picked.label}" on ${target.root}`, unreachable }
-    }
-    unreachable.push(`"${picked.label}" (${sent.reason})`)
-    open = open.filter(o => o !== picked)
-    question = `${picked.label} could not be reached (${sent.reason}). Where should the work on ${repo} be done?`
-  }
-}
-
-/** What Claude is told of the open tabs a task could not be delivered to. */
-function unreachableNote(unreachable: readonly string[]): string {
-  if (!unreachable.length) return ''
-  const tabs = unreachable.length === 1 ? 'tab' : 'tabs'
-  return ` The task could not be delivered to the open Claude ${tabs} ${unreachable.join(', ')}.`
-}
-
-function firstLine(text: string, max = 80): string {
-  const line = text.trim().split('\n')[0] ?? ''
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line
-}
-
-/** What a handed-over task ends with: how to keep the session handing it over posted. */
-async function reportBackNote($: EngineInterface, s: Session): Promise<string> {
-  const here = await currentRoot($, s)
-  const from = here ? `the Claude session on ${here}` : 'the Claude session that handed this over'
-  return (
-    `\n\nKeep ${from} posted ${reportBackTo(await $.session.id())}: ` +
-    'a short report at each important step (status `progress`), when it needs a decision there ' +
-    '(`needs-decision`), and once the task is done (`done`: what was done, what is left). ' +
-    'Without that tool, send the reports with SendMessage to that session.'
-  )
-}
-
-async function insideGhostty($: EngineInterface): Promise<boolean> {
-  return Boolean(await $.env.get('GHOSTTY_SURFACE_ID'))
-}
-
 const PANE_SIDES = { right: 'on the right', down: 'below', left: 'on the left', up: 'above' }
-
-async function asksHandOver($: EngineInterface, o: Options): Promise<boolean> {
-  return o.handOver === 'ask' || (o.handOver === 'ghostty' && (await insideGhostty($)))
-}
 
 /** Where the command runs: the option's choice, else the user's. */
 async function pickRunTarget($: EngineInterface, s: Session, o: Options, command: string): Promise<RunTarget> {
@@ -835,32 +569,6 @@ async function runInTerminal(
   return `a Ghostty pane ${PANE_SIDES[side]}`
 }
 
-async function registerHandOverTool($: EngineInterface): Promise<void> {
-  await $.tool.register({
-    name: TOOL_NAME,
-    description: HAND_OVER_DESCRIPTION,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        repo_path: { type: 'string', description: 'Absolute path inside the target repository.' },
-        prompt: {
-          type: 'string',
-          description: 'Self-contained instructions for the session that will do the work.',
-        },
-        where: {
-          type: 'string',
-          enum: [...HAND_OVER_WHERE],
-          description:
-            'Only when the user said where the work should go: a new tab, or the Claude tab already ' +
-            'open on that repository. The user confirms it, offered first.',
-        },
-      },
-      required: ['repo_path', 'prompt'],
-    },
-    isDeferred: false,
-  })
-}
-
 async function registerRunTool($: EngineInterface): Promise<void> {
   await $.tool.register({
     name: RUN_TOOL_NAME,
@@ -933,26 +641,7 @@ export const register: Register = (on, options) => {
       $.clock.after(0, () => void rename($, s, naming))
     }
     if (await asksHandOver($, o).catch(() => true)) await registerHandOverTool($)
-    await $.tool.register({
-      name: REPORT_TOOL_NAME,
-      description:
-        'Report on a task another Claude session handed over to this one, back to that session: ' +
-        'at each important step, when it needs a decision there, and once done. Call it when the task says so.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          session_id: { type: 'string', description: 'The id of the session that handed the task over, as the task gives it.' },
-          status: {
-            type: 'string',
-            enum: [...REPORT_STATUSES],
-            description: 'progress: an important step; needs-decision: a question for that session; done: the task is over.',
-          },
-          report: { type: 'string', description: 'What was done, what is left or what needs deciding.' },
-        },
-        required: ['session_id', 'status', 'report'],
-      },
-      isDeferred: false,
-    })
+    await registerReportTool($)
     const handedBy = await $.env.get('CC_GHOSTTY_HANDED_OVER_BY').catch(() => undefined)
     if (handedBy) await rememberHandedOverBy($, handedBy).catch(() => undefined)
     const inGhostty = await insideGhostty($).catch(() => false)
@@ -1182,8 +871,7 @@ export const register: Register = (on, options) => {
   // A task handed over by an open tab arrives as a message: the session it names is
   // remembered, for report_back to deliver to.
   on('session.receive', async ($, e, next) => {
-    const id = [...e.text.matchAll(REPORT_BACK_TO)].pop()?.[1]
-    if (id && e.agentId === undefined && PEER_ORIGINS.has(e.origin.kind)) await rememberHandedOverBy($, id)
+    await noteTaskSender($, e)
     return next(e)
   }).catch(($, e, next) => next(e))
 
@@ -1191,46 +879,15 @@ export const register: Register = (on, options) => {
     ($, e, next) => next(e),
   )
 
-  on('tool.call', { tool: TOOL }, async ($, e) => {
-    const input = e as unknown as { repo_path: string; prompt: string; where?: unknown }
-    const target = await route($, await resolvePath($, input.repo_path))
-    if (!target.root) return { result: `${input.repo_path} is not inside a git repository.` }
-    const where = HAND_OVER_WHERE.find(w => w === input.where)
-    // What the user asks for wins over a "Keep working here" they gave before.
-    if (where) await forgetKeptHere($, target.root).catch(() => undefined)
-    const root = target.root
-    const { went, unreachable } = where
-      ? await handOver($, s, { ...target, root }, input.prompt, where)
-      : await handOverOnce($, s, root, input.prompt, async () => ({ ...target, root }))
-    const failed = unreachableNote(unreachable)
-    if (!went) {
-      return { result: `The user wants this done here, in this session. Go ahead with it.${failed}` }
-    }
-    return {
-      result: `Handed over to ${went}.${failed} Do not do that work here: that session reports back here as it goes.`,
-    }
-  }).catch(($, e, next) =>
+  on('tool.call', { tool: TOOL }, async ($, e) => ({
+    result: await serveHandOver($, s, e as unknown as HandOverInput),
+  })).catch(($, e, next) =>
     next.called ? next(e) : { deny: 'cc-ghostty: the hand-over failed; ask the user how to proceed.' },
   )
 
-  on('tool.call', { tool: REPORT_TOOL }, async ($, e) => {
-    const input = e as unknown as { session_id: string; status?: unknown; report: string }
-    const status = REPORT_STATUSES.find(s => s === input.status) ?? 'progress'
-    if (!(await handedOverBy($, input.session_id))) {
-      return {
-        result:
-          `No session handed a task over to this one under the id "${input.session_id}": the report was not sent. ` +
-          'Report only to the session_id the task handed over gives.',
-      }
-    }
-    const here = await currentRoot($, s)
-    const to = here ? ` to the Claude session on ${here}` : ''
-    const sent = await $.session.send({
-      to: { sessionId: input.session_id },
-      text: `${REPORT_HEADINGS[status]}${to}:\n\n${input.report}`,
-    })
-    return { result: sent.isDelivered ? 'Report sent.' : `The report was not delivered: ${sent.reason}` }
-  }).catch(($, e, next) =>
+  on('tool.call', { tool: REPORT_TOOL }, async ($, e) => ({
+    result: await serveReportBack($, s, e as unknown as ReportInput),
+  })).catch(($, e, next) =>
     next.called ? next(e) : { result: 'cc-ghostty: the report could not be sent; tell the user.' },
   )
 
@@ -1294,32 +951,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit', 'Bash'] }, async ($, e, next) => {
-    if (e.agentId !== undefined || !(await asksHandOver($, o))) return next(e)
-    const targets = toolTargets(e as unknown as { tool: string } & Record<string, unknown>)
-    if (!targets.length) return next(e)
-    const here = await currentRoot($, s)
-    for (const raw of targets) {
-      const path = await resolvePath($, raw)
-      if (here && (path === here || path.startsWith(`${here}/`))) continue
-      const dir = e.tool === 'Bash' ? path : dirname(path)
-      const found = await routeOf($, s, dir)
-      // A clone in a scratchpad is read or tried out, not a project to hand over.
-      if (!found.root || found.root === here || found.temporary) continue
-
-      const root = found.root
-      const prompt = s.lastPrompt ?? `Continue this in ${root}.`
-      const { went, unreachable } = await handOverOnce($, s, root, prompt, async () => ({
-        ...(found.fresh ?? (await route($, dir))),
-        root,
-      }))
-      if (!went) return next(e)
-      return {
-        deny:
-          `cc-ghostty: the user handed the work on ${root} over to ${went}, with their last prompt.${unreachableNote(unreachable)} ` +
-          `Do not change ${root} from this session; finish only what belongs here and tell the user where the rest went. ` +
-          'That session reports back here as it goes.',
-      }
-    }
-    return next(e)
+    const deny = await handedOverDenial($, s, o, e as unknown as GuardedCall)
+    return deny === undefined ? next(e) : { deny }
   }).catch(($, e, next) => next(e))
 }

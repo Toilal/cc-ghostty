@@ -1,9 +1,11 @@
 /* What one session's mod keeps between its hooks. */
 
 import type { Timer } from 'claude-code'
+import type { Choice } from './ask'
 import type { Routed } from './cli'
+import type { HandedOver } from './hand-over'
+import type { Walked } from './register'
 import type { Attention } from './signal'
-import type { Choice, HandedOver, Walked } from './register'
 
 /** What one session's mod keeps between its hooks: created by `register`, passed
  * along next to `$`, never at module level. */
