@@ -28,6 +28,9 @@ export function pickedIndex(t: Walked, picked: string | null): number {
   return i >= 0 ? i : t.index
 }
 
+/** A session's dot, in its state's color if any. */
+export type Dot = { text: string; color?: string }
+
 /** Past this many sessions, the round's dots give way to a count. */
 const MAX_DOTS = 20
 
@@ -46,17 +49,12 @@ const STATE_COLORS: Record<string, string> = { waiting: QUESTION_COLOR, done: 's
 /** Where the user stands in the list: a dot per session in its state's color, the
  * full one theirs, a dotted one for a finished turn (nothing going on there), a heavy
  * one for a question or a session at work; a count past MAX_DOTS. */
-export function position(t: Walked): { text: string; color?: string }[] {
+export function position(t: Walked): Dot[] {
   if (t.names.length > MAX_DOTS) return [{ text: `${t.index + 1}/${t.names.length}` }]
   return t.names.map((_, i) => {
     const state = t.states?.[i] ?? ''
     return { text: i === t.index ? '●' : state === 'done' ? '◌' : state === 'working' || state === 'waiting' ? '⭘' : '○', color: STATE_COLORS[state] }
   })
-}
-
-/** The dots as Text props and text, uncolored ones dim. */
-export function dotTexts(t: Walked): [{ color?: string; dimColor?: true }, string][] {
-  return position(t).map(d => [d.color ? { color: d.color } : { dimColor: true }, d.text])
 }
 
 /** The sessions asking a question, other than the one shown, the oldest question
@@ -106,38 +104,6 @@ export function questionsLabel(t: Walked): string {
   return `? ${names.slice(0, MAX_QUESTIONS_NAMED).join(', ')}${more > 0 ? ` +${more}` : ''}`
 }
 
-/** `plain` dim as the footer, `greyed` fainter still, `marked` the band's color,
- * `here` the session shown, a dot in its state's `color`. */
-export type HintPart = { text: string; look: 'plain' | 'greyed' | 'marked' | 'here'; color?: string }
-
-/** The band's buttons as styled text, for the right end of the line under the
- * prompt (its dots go on the row below): no buttons there, the keys walk it. None
- * while this session is the only one, with nowhere to go. */
-export function hintParts(trail: Walked | null, announced: Announced | null, keyboard: Keyboard): HintPart[] | null {
-  if (announced === null && (trail === null || trail.names.length <= 1)) return null
-  const t = trail ?? { sessions: [''], names: [''], states: [''], index: 0, movedAt: 0, byHand: false }
-  const back = neighbour(t, -1)
-  const forth = neighbour(t, 1)
-  const previous = back === undefined ? undefined : t.names[back]
-  const following = forth === undefined ? undefined : t.names[forth]
-  const counting = announced === null ? '' : ` ${SPINNER[announced.frame]} ${announced.seconds}s`
-  const toForth = announced !== null && following !== undefined && announced.toName === following
-  const toBack = announced !== null && !toForth && previous !== undefined && announced.toName === previous
-  const step = (name: string | undefined, label: string, spare: string, marked: boolean): HintPart =>
-    name === undefined
-      ? { text: spare, look: 'greyed' }
-      : { text: `${label}${marked ? counting : ''}`, look: marked ? 'marked' : 'plain' }
-  return [
-    step(previous, `${backKeys(keyboard)} ◀ ${previous}`, `${backKeys(keyboard)} ◀ Back`, toBack),
-    { text: t.names[t.index] ? `  ${t.names[t.index]}  ` : '  ', look: 'here' },
-    step(following, `${following} ▶ ${nextKeys(keyboard)}`, `Next ▶ ${nextKeys(keyboard)}`, toForth),
-    ...(announced !== null && !toBack && !toForth
-      ? [{ text: `  → ${announced.toName}${counting}`, look: 'marked' as const }]
-      : []),
-    ...(t.byHand && following !== undefined && layout(keyboard).pad ? [{ text: `  ${resumeKeys(keyboard)}Auto`, look: 'marked' as const }] : []),
-  ]
-}
-
 /** Why the band counts down to a switch, for its note. */
 export function reason(a: Announced): string {
   switch (a.kind) {
@@ -149,5 +115,72 @@ export function reason(a: Announced): string {
       return `nothing done here: back to ${a.toName}`
     default:
       return `${a.toName} finished its turn`
+  }
+}
+
+/** A button walking the band: the session it goes to (none: greyed out), its label
+ * with its key, and whether the announced switch goes there. */
+export type BandStep = { name?: string; label: string; marked: boolean }
+
+/** What both bands draw, the line above the prompt and the hint under it. */
+export type BandModel = {
+  /** A dot per session, or a count; `alone`: this session is the only one. */
+  dots: Dot[]
+  alone: boolean
+  back: BandStep
+  /** The session shown, '' when it has no name. */
+  here: string
+  forth: BandStep
+  /** The announced switch's countdown, its `target` named when it goes neither back
+   * nor forth. */
+  countdown: { target: string | null; text: string } | null
+  /** Walked by hand with a session to go to: the key that resumes the switches ('' for
+   * none but the band's button); null when there is nothing to resume. */
+  resume: string | null
+  /** Why the switch is announced. */
+  why: string | null
+  /** Whether the walking keys are the keypad's, and typed with no modifier. */
+  pad: boolean
+  typed: boolean
+  questions: [string, string] | null
+  working: [string, string] | null
+}
+
+const NO_TRAIL: Walked = { sessions: [''], names: [''], states: [''], index: 0, movedAt: 0, byHand: false }
+
+/** The band, null while this session is the only one and no switch is announced:
+ * nowhere to go. An announced switch counts down at the button it goes to, Next
+ * mostly, Back for a return. */
+export function bandModel(
+  trail: Walked | null,
+  announced: Announced | null,
+  keyboard: Keyboard,
+  picked: string | null,
+): BandModel | null {
+  if (announced === null && (trail === null || trail.names.length <= 1)) return null
+  const t = trail ?? NO_TRAIL
+  const backIndex = neighbour(t, -1)
+  const forthIndex = neighbour(t, 1)
+  const previous = backIndex === undefined ? undefined : t.names[backIndex]
+  const following = forthIndex === undefined ? undefined : t.names[forthIndex]
+  const toForth = announced !== null && following !== undefined && announced.toName === following
+  const toBack = announced !== null && !toForth && previous !== undefined && announced.toName === previous
+  const { modifier, pad } = layout(keyboard)
+  return {
+    dots: position(t),
+    alone: t.names.length <= 1,
+    back: { name: previous, label: `${backKeys(keyboard)} ◀ ${previous ?? 'Back'}`, marked: toBack },
+    here: t.names[t.index] ?? '',
+    forth: { name: following, label: `${following ?? 'Next'} ▶ ${nextKeys(keyboard)}`, marked: toForth },
+    countdown:
+      announced === null
+        ? null
+        : { target: toBack || toForth ? null : announced.toName, text: `${SPINNER[announced.frame]} ${announced.seconds}s` },
+    resume: t.byHand && following !== undefined ? resumeKeys(keyboard) : null,
+    why: announced === null ? null : reason(announced),
+    pad,
+    typed: modifier === undefined,
+    questions: offer(t, keyboard),
+    working: atWork(t, keyboard, picked),
   }
 }

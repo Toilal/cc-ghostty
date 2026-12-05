@@ -1,7 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, RenderElement } from 'claude-code'
 import { withDescriptions } from './ask'
-import { atWork, dotTexts, hintParts, neighbour, offer, position, QUESTION_COLOR, reason, SPINNER } from './band-model'
+import { drawAbove, drawHint } from './band'
+import { bandModel } from './band-model'
 import type { Announced, Walked } from './band-model'
 import { insideGhostty } from './cli'
 import {
@@ -31,12 +32,6 @@ import { bandTakes, cancelAnnounced, noteKeystroke, pick, resumeAutoSwitch, star
 // in that file.
 const ANNOUNCED = atom({ plugin: 'ghostty', key: 'announced' } as const, null as Announced | null)
 const TRAIL = atom({ plugin: 'ghostty', key: 'trail' } as const, null as Walked | null)
-
-/** The orange of the plugin's icon, the band's tag and its marked button. */
-const ACCENT = '#DB7758'
-const TAG = '[ghostty]'
-const TAG_WIDTH = `${TAG} `.length
-const NOTE_GAP = 2
 
 const entries = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string' && v.trim() !== '')
@@ -90,140 +85,17 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // Claude Code's survey answers digits too: the band yields to it.
     if (e.props.hasSurvey || (o.bandInHint && e.surface === 'terminal')) return next(e)
-    const announced = await read($, ANNOUNCED)
-    const trail = await read($, TRAIL)
-    if (announced === null && (trail === null || trail.names.length <= 1)) return next(e)
-    const { Box, Button, Text } = $.ui.resolve(e)
-    // One row after a blank one: the mark and the row on the left, the longest of the
-    // notes that fits on the right.
-    const band = (rowWidth: number, notes: string[], ...row: unknown[]) => {
-      const room = e.props.bodyColumns - rowWidth - TAG_WIDTH
-      const note = notes.find(n => n.length + NOTE_GAP <= room)
-      return h(
-        Box,
-        { width: '100%', justifyContent: 'space-between', marginTop: 1 },
-        h(Box, {}, h(Text, { color: ACCENT }, `${TAG} `), ...row),
-        ...(note === undefined ? [] : [h(Text, { dimColor: true }, note)]),
-      ) as RenderElement
-    }
-    // The terminal draws `[ label ]` around a Button: a plain one, bracketed by hand,
-    // is narrower. A desktop keeps its native buttons.
-    const terminal = e.surface === 'terminal'
-    // The button an announced switch goes to takes the mark's color.
-    const pressable = (key: string, label: string, onPress: () => Promise<void>, marked = false) =>
-      h(
-        Button,
-        { key, label, onPress, ...(terminal ? { plain: true as const } : {}) },
-        h(Text, marked ? { color: ACCENT } : { dimColor: true }, label),
-      )
-    const greyed = (label: string) => h(Text, { color: 'subtle' }, label)
-    const t = trail ?? { sessions: [''], names: [''], states: [''], index: 0, movedAt: 0, byHand: false }
-    const backIndex = neighbour(t, -1)
-    const forthIndex = neighbour(t, 1)
-    const previous = backIndex === undefined ? undefined : t.names[backIndex]
-    const following = forthIndex === undefined ? undefined : t.names[forthIndex]
-    const alone = t.names.length <= 1
-    const where = alone ? '' : `${position(t).map(d => d.text).join('')} `
-    const back = `${backKeys(o.keyboard)} ◀ ${previous ?? 'Back'}`
-    const here = t.names[t.index] ? ` ${t.names[t.index]} ` : ' '
-    const forth = `${following ?? 'Next'} ▶ ${nextKeys(o.keyboard)}`
-    // An announced switch counts down right of the button it goes to: Next mostly,
-    // Back for a return; one to elsewhere names its target.
-    const toForth = announced !== null && following !== undefined && announced.toName === following
-    const toBack = announced !== null && !toForth && previous !== undefined && announced.toName === previous
-    const target = announced !== null && !toBack && !toForth ? ` → ${announced.toName}` : ''
-    const counting = announced === null ? '' : `${target} ${SPINNER[announced.frame]} ${announced.seconds}s`
-    const countdown = announced === null ? [] : [h(Text, { color: ACCENT }, counting)]
-    // Paused by walking, with a session waiting: where the countdown would run, a
-    // button to switch again.
-    const resume = t.byHand && following !== undefined ? `${resumeKeys(o.keyboard)}↻ Auto` : ''
-    const resuming = resume ? [h(Text, {}, ' '), pressable('resume', resume, () => resumeAutoSwitch($), true)] : []
-    const offered = offer(t, o.keyboard)
-    const answer = offered?.[0] ?? ''
-    const press = offered?.[1] ?? ''
-    const working = atWork(t, o.keyboard, s.picked)
-    const answering = answer
-      ? [
-          h(Text, { dimColor: true }, working ? ' · ' : '  '),
-          h(
-            Button,
-            { key: 'question', label: answer, onPress: async () => pick($, s, o, 'question'), ...(terminal ? { plain: true as const } : {}) },
-            h(Text, { color: QUESTION_COLOR }, answer),
-          ),
-          h(Text, { dimColor: true }, ` ${press}`),
-        ]
-      : []
-    const followingWork = working
-      ? [
-          h(Text, {}, '  '),
-          h(
-            Button,
-            { key: 'working', label: working[0], onPress: async () => pick($, s, o, 'working'), ...(terminal ? { plain: true as const } : {}) },
-            h(Text, { color: 'error' }, working[0]),
-          ),
-          h(Text, { dimColor: true }, ` ${working[1]}`),
-        ]
-      : []
-    const notes =
-      resume
-        ? ['switches paused while you walk · ↻ Auto resumes them', 'switches paused']
-        : announced === null
-          ? layout(o.keyboard).modifier === undefined
-            ? ['in an empty prompt · auto_switch in /plugin, ghostty options', 'in an empty prompt']
-            : ['auto_switch in /plugin, ghostty options']
-          : [`${reason(announced)} · any key stays`, 'any key stays']
-    return band(
-      where.length + back.length + forth.length + here.length + counting.length + (resume ? resume.length + 1 : 0) + (answer ? answer.length + press.length + 3 : 0) + (working ? working[0].length + working[1].length + 3 : 0),
-      notes,
-      ...(alone ? [h(Text, {}, where)] : [...dotTexts(t).map(([props, text]) => h(Text, props, text)), h(Text, {}, ' ')]),
-      previous === undefined ? greyed(back) : pressable('back', back, () => walkTrail($, s, o, 'back'), toBack),
-      ...(toBack ? countdown : []),
-      h(Text, {}, here),
-      following === undefined ? greyed(forth) : pressable('forward', forth, () => walkTrail($, s, o, 'forward'), toForth),
-      ...(toBack ? [] : countdown),
-      ...resuming,
-      ...followingWork,
-      ...answering,
-    )
+    const m = bandModel(await read($, TRAIL), await read($, ANNOUNCED), o.keyboard, s.picked)
+    return m === null ? next(e) : drawAbove($, s, o, e, m)
   }).catch(($, e, next) => next(e))
 
   // The mode labels sit at the right end of the prompt's footer: the round goes there,
   // before them, taking no row of its own.
   on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
     if (!o.bandInHint || e.surface !== 'terminal') return next(e)
-    const trail = await read($, TRAIL)
-    const parts = hintParts(trail, await read($, ANNOUNCED), o.keyboard)
-    if (parts === null) return next(e)
-    const { Box, Text } = $.ui.resolve(e)
-    const drawn = parts.map(p =>
-      h(Text, p.color ? { color: p.color } : p.look === 'greyed' ? { color: 'subtle' } : p.look === 'marked' ? { color: ACCENT } : p.look === 'here' ? {} : { dimColor: true }, p.text),
-    )
-    const modes = e.props.modes.length > 0 ? [h(Text, { dimColor: true }, ' · '), await next(e)] : []
-    // The dots on the row below the buttons, at its right end: the names around them
-    // change from one session to the next, the dots stay put. The question 0 goes to
-    // comes before them.
-    const offered = trail ? offer(trail, o.keyboard) : null
-    const working = trail ? atWork(trail, o.keyboard, s.picked) : null
-    const dots =
-      trail !== null && trail.names.length > 1
-        ? [
-            h(
-              Box,
-              { flexDirection: 'row' },
-              ...(working ? [h(Text, { color: 'error' }, working[0]), h(Text, { dimColor: true }, ` ${working[1]}${offered ? ' · ' : '  '}`)] : []),
-              ...(offered
-                ? [h(Text, { color: QUESTION_COLOR }, offered[0]), h(Text, { dimColor: true }, ` ${offered[1]}  `)]
-                : []),
-              ...dotTexts(trail).map(([props, text]) => h(Text, props, text)),
-            ),
-          ]
-        : []
-    return h(
-      Box,
-      { flexDirection: 'column', alignItems: 'flex-end' },
-      h(Box, { flexDirection: 'row' }, h(Box, { flexDirection: 'row' }, ...drawn), ...modes),
-      ...dots,
-    ) as RenderElement
+    const m = bandModel(await read($, TRAIL), await read($, ANNOUNCED), o.keyboard, s.picked)
+    if (m === null) return next(e)
+    return drawHint($, e, m, e.props.modes.length > 0 ? await next(e) : null)
   }).catch(($, e, next) => next(e))
 
   on('ui.key', ($, e, next) => {
