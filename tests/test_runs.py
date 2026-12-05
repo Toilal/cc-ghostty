@@ -10,8 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import procs, restore, runs, selfcmd
+from cc_ghostty import claude, procs, restore, runs, selfcmd, sessions
 from cc_ghostty.cli import main
+from cc_ghostty.commands import exec_run
+from tests.conftest import FakeClock
 
 
 def _exec_run(run_id: str) -> list[str]:
@@ -99,6 +101,101 @@ def test_a_signal_leaves_the_tab_restorable(isolated_home: Path) -> None:
     assert ended.interrupted
     (candidate,) = restore.from_runs(0)
     assert candidate.session_id == f"run:{record.run_id}"
+
+
+@pytest.mark.spawns
+def test_sigterm_reaches_the_command_and_leaves_the_tab_restorable(
+    isolated_home: Path,
+) -> None:
+    command = (
+        "trap 'kill $!; echo term > trapped; exit 0' TERM; sleep 30 & touch ready; wait"
+    )
+    record = runs.create("command", isolated_home, command, "server")
+    process = _launch(record)
+    _wait((isolated_home / "ready").exists)
+
+    process.terminate()
+
+    assert process.wait(10) == 128 + signal.SIGTERM
+    _wait((isolated_home / "trapped").exists)
+    assert (isolated_home / "trapped").read_text() == "term\n"
+    ended = runs.get(record.run_id)
+    assert ended is not None
+    assert ended.end_reason == runs.INTERRUPTED
+
+
+class _Child:
+    """A tab's process still running for `polls` polls."""
+
+    pid = 4242
+
+    def __init__(self, polls: int) -> None:
+        self.polls = polls
+
+    def poll(self) -> int | None:
+        self.polls -= 1
+        return None if self.polls >= 0 else 0
+
+
+def _live(session_id: str) -> claude.LiveSession:
+    return claude.LiveSession(session_id, 4243, "/work/api", "/home/user/.claude", None)
+
+
+def test_a_claude_tab_follows_its_session_across_a_clear(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    record = runs.create("claude", isolated_home, "claude", "api")
+    answers = iter([None, _live("s1"), _live("s1"), _live("s2")])
+    monkeypatch.setattr(exec_run, "time", FakeClock())
+    monkeypatch.setattr(sessions, "known_config_dirs", lambda: [None])
+    monkeypatch.setattr(exec_run, "_claude_session", lambda pid, dirs: next(answers))
+
+    exec_run._follow_claude(record, _Child(polls=4))  # type: ignore[arg-type]
+
+    followed = runs.get(record.run_id)
+    assert followed is not None
+    assert (followed.session_id, followed.config_dir) == ("s2", "/home/user/.claude")
+
+
+def test_a_claude_tab_stops_following_once_its_run_ended(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    record = runs.create("claude", isolated_home, "claude", "api")
+    record.ended_at, record.end_reason = time.time(), runs.INTERRUPTED
+    record.save()
+    monkeypatch.setattr(exec_run, "time", FakeClock())
+    monkeypatch.setattr(sessions, "known_config_dirs", lambda: [None])
+    monkeypatch.setattr(exec_run, "_claude_session", lambda pid, dirs: _live("s1"))
+    child = _Child(polls=10)
+
+    exec_run._follow_claude(record, child)  # type: ignore[arg-type]
+
+    assert child.polls == 9
+    assert runs.get(record.run_id).session_id is None  # type: ignore[union-attr]
+
+
+def test_the_claude_session_of_a_tab_is_found_up_its_process_tree(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    parents = {300: 200, 200: 100}
+    monkeypatch.setattr(
+        claude,
+        "live_sessions",
+        lambda dirs: [
+            claude.LiveSession("elsewhere", 900, "/work/web", None, None),
+            claude.LiveSession("mine", 300, "/work/api", None, None),
+        ],
+    )
+    monkeypatch.setattr(
+        procs,
+        "info",
+        lambda pid: procs.ProcInfo(parents[pid], "x", "0") if pid in parents else None,
+    )
+
+    found = exec_run._claude_session(100, [None])
+
+    assert found is not None
+    assert found.session_id == "mine"
 
 
 def test_restore_restarts_a_command_tab(

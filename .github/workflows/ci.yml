@@ -84,7 +84,7 @@ jobs:
       - name: Test
         run: >-
           uv run --no-sync pytest --cov=cc_ghostty --cov-report=term-missing
-          ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' && '--cov-fail-under=83' || '' }}
+          ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' && '--cov-fail-under=85' || '' }}
 
   commitizen:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository

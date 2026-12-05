@@ -35,24 +35,49 @@ def _reply(kind: int, serial: int, signature: str, body: bytes) -> bytes:
     return bytes(message + body)
 
 
-class FakeBus:
-    """A session bus answering Hello, then each call from `answers`, by member."""
+Answer = tuple[int, str, bytes]
+# An answer that closes the connection instead.
+HANG_UP = None
 
-    def __init__(self, path: Path, answers: dict[str, tuple[int, str, bytes]]) -> None:
+
+class FakeBus:
+    """A session bus answering Hello, then each call from `answers`, by member: one
+    answer for every call, or a list of them, one per call, in turn."""
+
+    def __init__(
+        self,
+        path: Path,
+        answers: dict[str, Answer | list[Answer | None]],
+        auth_reply: bytes = b"OK 0123456789abcdef",
+    ) -> None:
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.server.bind(str(path))
         self.server.listen(1)
         self.answers = answers
+        self.auth_reply = auth_reply
         self.calls: list[tuple[str, str, bytes]] = []
+        self.connections = 0
         self.thread = threading.Thread(target=self._serve, daemon=True)
         self.thread.start()
 
+    def _answer(self, member: str) -> Answer | None:
+        answers = self.answers[member]
+        return answers.pop(0) if isinstance(answers, list) else answers
+
     def _serve(self) -> None:
-        peer, _ = self.server.accept()
+        while True:
+            peer, _ = self.server.accept()
+            self.connections += 1
+            with peer:
+                self._converse(peer)
+
+    def _converse(self, peer: socket.socket) -> None:
         reader = dbus.Connection.__new__(dbus.Connection)
         reader._sock, reader._buffer = peer, b""
         assert reader._line().startswith(b"\0AUTH EXTERNAL ")
-        peer.sendall(b"OK 0123456789abcdef\r\n")
+        peer.sendall(self.auth_reply + b"\r\n")
+        if not self.auth_reply.startswith(b"OK "):
+            return
         assert reader._line() == b"BEGIN"
         while True:
             try:
@@ -69,7 +94,10 @@ class FakeBus:
                 # A signal in between, as the bus sends NameAcquired.
                 peer.sendall(_reply(4, 0, "", b""))
                 continue
-            kind, signature, value = self.answers[member]
+            answer = self._answer(member)
+            if answer is HANG_UP:
+                return
+            kind, signature, value = answer
             peer.sendall(_reply(kind, serial, signature, value))
 
 
@@ -79,8 +107,10 @@ def bus(monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
     short = Path(tempfile.mkdtemp(dir="/tmp"))
     path = short / "bus"
 
-    def start(answers: dict[str, tuple[int, str, bytes]]) -> FakeBus:
-        fake = FakeBus(path, answers)
+    def start(
+        answers: dict[str, Answer | list[Answer | None]], **options: bytes
+    ) -> FakeBus:
+        fake = FakeBus(path, answers, **options)
         monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={path},guid=x")
         return fake
 
@@ -164,3 +194,60 @@ def test_addresses() -> None:
     assert dbus._socket_path("unix:abstract=/tmp/dbus-x,guid=1") == "\0/tmp/dbus-x"
     with pytest.raises(dbus.Error):
         dbus._socket_path("tcp:host=localhost,port=1")
+
+
+IDLE_TIME = (2, "t", struct.pack("<Q", 12058))
+
+
+def _idle_time() -> int:
+    return dbus.call_uint(
+        "org.gnome.Mutter.IdleMonitor",
+        "/org/gnome/Mutter/IdleMonitor/Core",
+        "org.gnome.Mutter.IdleMonitor",
+        "GetIdletime",
+    )
+
+
+def test_the_kept_connection_serves_every_call(bus) -> None:  # type: ignore[no-untyped-def]
+    fake = bus({"GetIdletime": IDLE_TIME})
+
+    assert [_idle_time(), _idle_time()] == [12058, 12058]
+    assert fake.connections == 1
+
+
+def test_a_connection_the_bus_closed_is_opened_again_once(bus) -> None:  # type: ignore[no-untyped-def]
+    fake = bus({"GetIdletime": [HANG_UP, IDLE_TIME]})
+
+    assert _idle_time() == 12058
+    assert [c[1] for c in fake.calls] == ["Hello", "GetIdletime"] * 2
+    assert fake.connections == 2
+
+
+def test_a_bus_that_closes_twice_is_an_error(bus) -> None:  # type: ignore[no-untyped-def]
+    bus({"GetIdletime": [HANG_UP, HANG_UP]})
+
+    with pytest.raises(dbus.Error, match="closed the connection"):
+        _idle_time()
+    assert dbus._connections == {}
+
+
+def test_a_reply_cut_short_is_an_error(bus) -> None:  # type: ignore[no-untyped-def]
+    bus({"GetIdletime": (2, "t", struct.pack("<I", 12058))})
+
+    with pytest.raises(dbus.Error, match="unreadable reply"):
+        _idle_time()
+
+
+def test_a_reply_that_is_not_one_integer_is_refused(bus) -> None:  # type: ignore[no-untyped-def]
+    bus({"GetIdletime": (2, "s", struct.pack("<I", 2) + b"no\0")})
+
+    with pytest.raises(dbus.Refused, match="unexpected reply"):
+        _idle_time()
+
+
+def test_a_bus_that_rejects_the_authentication(bus) -> None:  # type: ignore[no-untyped-def]
+    bus({}, auth_reply=b"REJECTED EXTERNAL")
+
+    with pytest.raises(dbus.Error, match="refused the authentication"):
+        _idle_time()
+    assert dbus._connections == {}

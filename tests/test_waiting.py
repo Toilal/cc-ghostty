@@ -577,6 +577,41 @@ def test_the_log_tells_why_a_switch_was_called_off(
     assert "call off the switch to web: Stay pressed" in out
 
 
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [
+        ("stops waiting", "target no longer waits"),
+        ("leaves", "target gone"),
+        ("focus moves", "focus now on '✳ docs'"),
+    ],
+)
+def test_a_countdown_ends_once_its_switch_makes_no_sense(
+    capsys: pytest.CaptureFixture[str],
+    desktop: Desktop,
+    live: list[sessions.Session],
+    change: str,
+    why: str,
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watcher = _watcher(desktop)
+    _run(watcher, desktop, [(0, 8)])
+    assert waiting.read_pending() is not None
+
+    if change == "stops waiting":
+        _record("web", attention.WORKING, at=2)
+    elif change == "leaves":
+        live[:] = [s for s in live if s.name != "web"]
+    else:
+        desktop.focused = "docs"
+    _run(watcher, desktop, [(1, 9)])
+
+    assert waiting.read_pending() is None
+    assert desktop.focused_sessions == []
+    assert main(["waiting", "log"]) == 0
+    assert f"call off the switch to web: {why}" in capsys.readouterr().out
+
+
 def test_the_band_walks_from_the_session_it_shows_in(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
