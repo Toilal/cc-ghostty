@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from cc_ghostty import claude, registry, runs
+from cc_ghostty import claude, registry, repos, runs, sessions
 
 BATCH_WINDOW_SECONDS = 120
 IDLE_FOR_SUMMARY_SECONDS = 3600
@@ -48,6 +48,26 @@ def _registry_pick(record: registry.SessionRecord, closed: bool) -> bool:
     return not record.deliberately_ended
 
 
+def _modified(path: Path) -> float | None:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
+def _transcript_of(
+    record: registry.SessionRecord,
+) -> tuple[Path | None, float | None]:
+    """The session's transcript and when it was last written, without reading it."""
+    if record.transcript_path:
+        path = Path(record.transcript_path)
+        if (written_at := _modified(path)) is not None:
+            return path, written_at
+    found = claude.find_transcript(record.config_dir, record.session_id)
+    written_at = _modified(found) if found else None
+    return (found, written_at) if written_at is not None else (None, None)
+
+
 def from_registry(since: float, closed: bool = False) -> list[Candidate]:
     """Sessions the hooks recorded as interrupted, or as closed with `closed`."""
     records = registry.all_records()
@@ -60,11 +80,11 @@ def from_registry(since: float, closed: bool = False) -> list[Candidate]:
             or not _registry_pick(record, closed)
         ):
             continue
-        transcript = Path(record.transcript_path) if record.transcript_path else None
-        if transcript is None or not transcript.exists():
-            transcript = claude.find_transcript(record.config_dir, record.session_id)
-        info = claude.read_transcript(transcript) if transcript else None
-        interrupted_at = record.ended_at or (info.mtime if info else record.started_at)
+        if record.ended_at is not None and record.ended_at < since:
+            continue
+        transcript, written_at = _transcript_of(record)
+        # A crash runs no end hook: the transcript's last write dates it.
+        interrupted_at = record.ended_at or written_at or record.started_at
         if interrupted_at < since:
             continue
         candidates.append(
@@ -73,7 +93,7 @@ def from_registry(since: float, closed: bool = False) -> list[Candidate]:
                 cwd=record.cwd,
                 config_dir=record.config_dir,
                 interrupted_at=interrupted_at,
-                title=info.title if info else None,
+                title=claude.transcript_title(transcript) if transcript else None,
                 surface=record.ghostty_surface_id
                 if record.terminal == "ghostty"
                 else None,
@@ -129,6 +149,62 @@ def filter_account(candidates: list[Candidate], pattern: str | None) -> list[Can
         return candidates
     needle = pattern.lower()
     return [c for c in candidates if needle in (c.account or "").lower()]
+
+
+def filter_repo(candidates: list[Candidate], path: str | None) -> list[Candidate]:
+    """The sessions of the repository holding `path`, its worktrees' included; none
+    for a path outside any repository."""
+    if not path:
+        return candidates
+    root = repos.repo_root(path)
+    if root is None:
+        return []
+    roots: dict[str, Path | None] = {}
+    for c in candidates:
+        if c.cwd not in roots:
+            roots[c.cwd] = repos.repo_root(c.cwd)
+    return [c for c in candidates if roots[c.cwd] == root]
+
+
+class NoMatch(LookupError):
+    """No candidate goes by this name or id."""
+
+    def __init__(self, query: str) -> None:
+        super().__init__(query)
+        self.query = query
+
+
+def _ids(candidate: Candidate) -> list[str]:
+    found = [candidate.session_id, candidate.resumes, candidate.run_id]
+    return [i for i in found if i]
+
+
+def _matching(candidates: list[Candidate], query: str) -> list[Candidate]:
+    name = query.removeprefix(runs.TITLE_PREFIX.strip()).strip()
+    named = [
+        c
+        for c in candidates
+        if c.title is not None and (c.title == query or (c.run_id and c.title == name))
+    ]
+    if named:
+        return named
+    exact = [c for c in candidates if query in _ids(c)]
+    if exact or len(query) < sessions.MIN_ID_PREFIX:
+        return exact
+    return [c for c in candidates if any(i.startswith(query) for i in _ids(c))]
+
+
+def select(candidates: list[Candidate], queries: list[str]) -> list[Candidate]:
+    """The candidates each query names: by title (a command tab's with or without
+    its `▶ `), else by id, else by id prefix. Raises NoMatch for a query that
+    names none."""
+    chosen: dict[int, Candidate] = {}
+    for query in queries:
+        found = _matching(candidates, query)
+        if not found:
+            raise NoMatch(query)
+        chosen.update((id(c), c) for c in found)
+    return [c for c in candidates if id(c) in chosen]
 
 
 def _run_pick(record: runs.RunRecord, closed: bool) -> bool:

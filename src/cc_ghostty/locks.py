@@ -16,8 +16,9 @@ class Held(TimeoutError):
 
 
 @contextmanager
-def exclusive(path: Path, timeout: float) -> Iterator[None]:
-    """Hold `path`'s lock, waiting for it up to `timeout` seconds (0: one try)."""
+def exclusive(path: Path, timeout: float, poll: float = POLL_SECONDS) -> Iterator[None]:
+    """Hold `path`'s lock, waiting for it up to `timeout` seconds (0: one try),
+    trying again every `poll` seconds."""
     path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + timeout
     with path.open("a") as handle:
@@ -28,5 +29,5 @@ def exclusive(path: Path, timeout: float) -> Iterator[None]:
             except BlockingIOError:
                 if time.monotonic() >= deadline:
                     raise Held(f"{path} still locked after {timeout:g} s") from None
-                time.sleep(POLL_SECONDS)
+                time.sleep(poll)
         yield

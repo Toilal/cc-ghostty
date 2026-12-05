@@ -145,6 +145,18 @@ def test_restore_reopens_each_window_in_order(
     assert all("--resume" in r.command for r in runs.all_records())
 
 
+def test_sessions_chosen_by_name_keep_their_windows_and_order(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    _interrupted_in_two_windows(monkeypatch, isolated_home)
+    backend = LayoutBackend([])
+    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
+
+    assert main(["restore", "s2", "s3"]) == 0
+
+    assert _opened_sessions(backend) == [(["s3"], "new-window"), (["s2"], "new-window")]
+
+
 def test_restore_fills_a_window_holding_only_the_caller(
     monkeypatch: pytest.MonkeyPatch,
     isolated_home: Path,
