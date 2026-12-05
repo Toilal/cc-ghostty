@@ -46,6 +46,11 @@ which `ps`, `focus` and `close` then know it by. Every tab cc-ghostty opens, Cla
 command, is remembered and restored after a crash; a command that ended by itself
 (or with Ctrl-C) is not restarted.
 
+Where Ghostty cannot be driven (Linux: no `ghostty` or `gdbus`; macOS: no `osascript`
+or Ghostty.app), `open-tab`, `open-tabs` and `split` open nothing and record nothing:
+they exit 1 with one line on stderr naming what is missing. `--dry-run` prints the
+commands they would run, Ghostty or not.
+
 `ps` shows each session's STATE: `working`, `waiting` (a question or a permission to
 answer) or `done` (its turn is over), `-` for a session started before the plugin
 was loaded. `next` brings to the front the tab of the session that has waited longest

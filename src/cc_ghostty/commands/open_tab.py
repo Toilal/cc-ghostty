@@ -207,7 +207,18 @@ def print_plans(plans: list[TabPlan]) -> None:
             print(f"cd {shlex.quote(record.cwd)} && {record.command}")
 
 
+def drivable(terminal: ghostty.Backend) -> bool:
+    """Whether Ghostty can be driven from here; says why not on stderr."""
+    missing = terminal.missing()
+    if missing is not None:
+        print(f"cc-ghostty: Ghostty cannot be driven here: {missing}", file=sys.stderr)
+    return missing is None
+
+
 def run(args: argparse.Namespace) -> int:
+    terminal = ghostty.backend()
+    if not args.dry_run and not drivable(terminal):
+        return 1
     try:
         specs = pane_specs(args)
         plan_panes(specs, ".", save=False)
@@ -218,8 +229,7 @@ def run(args: argparse.Namespace) -> int:
     if record is None:
         return 1
     plan = TabPlan(record, plan_panes(specs, record.cwd, save=not args.dry_run))
-    terminal = ghostty.backend()
-    if args.dry_run or not terminal.available():
+    if args.dry_run:
         print_plans([plan])
         return 0
     try:

@@ -267,9 +267,14 @@ class MacOSBackend:
     name = "Ghostty (macOS, AppleScript)"
 
     def available(self) -> bool:
-        return shutil.which("osascript") is not None and any(
-            p.exists() for p in APP_PATHS
-        )
+        return self.missing() is None
+
+    def missing(self) -> str | None:
+        if shutil.which("osascript") is None:
+            return "osascript not found"
+        if not any(p.exists() for p in APP_PATHS):
+            return "Ghostty.app not found in " + " or ".join(map(str, APP_PATHS))
+        return None
 
     def open_tabs(self, commands: Sequence[str], target: Target) -> None:
         osascript(OPEN_TABS, target, *(_shell_command(c) for c in commands))

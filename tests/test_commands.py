@@ -92,10 +92,14 @@ class FakeBackend:
 
     def __init__(self, found: bool = True) -> None:
         self.found = found
+        self.absent: str | None = None
         self.calls: list[tuple[str, object]] = []
 
     def available(self) -> bool:
-        return True
+        return self.absent is None
+
+    def missing(self) -> str | None:
+        return self.absent
 
     def open_tabs(self, commands: list[str], target: str) -> None:
         self.calls.append(("open_tabs", (commands, target)))
@@ -192,7 +196,19 @@ def test_split_runs_a_named_session(
     assert "exec-run" in command
     assert record.run_id in command
     assert (record.kind, record.name) == ("claude", "api")
-    assert record.command.endswith("--name api hi")
+    assert record.command.endswith("--name api -- hi")
+
+
+def test_a_prompt_given_as_one_argument_is_never_an_option(
+    isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+
+    assert main(["open-tab", str(repo), "--prompt=--name=x do it"]) == 0
+
+    (record,) = runs.all_records()
+    assert (record.kind, record.name) == ("claude", "api")
+    assert record.command.endswith("--name api -- '--name=x do it'")
 
 
 @pytest.mark.parametrize(
@@ -294,6 +310,54 @@ def test_the_session_start_hook_survives_a_failed_repair(
 
     assert main(["hook", "session-start"]) == 0
     assert registry.get("s1") is not None
+
+
+def _open_commands(repo: Path, plan: Path) -> list[list[str]]:
+    plan.write_text(json.dumps([{"dir": str(repo)}]))
+    return [
+        ["open-tab", str(repo)],
+        ["open-tab", str(repo), "--run", "npm run dev"],
+        ["open-tabs", str(plan)],
+        ["split", "right", str(repo), "--run", "npm run dev"],
+    ]
+
+
+def test_without_ghostty_opening_fails_in_one_line(
+    capsys: pytest.CaptureFixture[str], isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+    fake_backend.absent = "gdbus not found"
+
+    for argv in _open_commands(repo, isolated_home / "plan.json"):
+        assert main(argv) == 1, argv
+
+        assert capsys.readouterr() == (
+            "",
+            "cc-ghostty: Ghostty cannot be driven here: gdbus not found\n",
+        )
+    assert fake_backend.calls == []
+    assert runs.all_records() == []
+    assert not (registry.state_dir() / "runs").exists()
+
+
+@pytest.mark.parametrize("absent", [None, "ghostty not found"])
+def test_dry_run_prints_the_plan_whether_ghostty_can_be_driven_or_not(
+    capsys: pytest.CaptureFixture[str],
+    isolated_home: Path,
+    fake_backend: FakeBackend,
+    absent: str | None,
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+    fake_backend.absent = absent
+
+    for argv in _open_commands(repo, isolated_home / "plan.json"):
+        assert main([*argv, "--dry-run"]) == 0, argv
+
+        captured = capsys.readouterr()
+        assert captured.out.startswith(f"cd {repo} && ")
+        assert captured.err == ""
+    assert fake_backend.calls == []
+    assert runs.all_records() == []
 
 
 def test_close_unknown_session(isolated_home: Path) -> None:

@@ -86,6 +86,42 @@ jobs:
           uv run --no-sync pytest --cov=cc_ghostty --cov-report=term-missing
           ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' && '--cov-fail-under=85' || '' }}
 
+  mod:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Claude Code
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Validate the plugin
+        # As --strict, but for the warning that claude.ai refuses a plugin with files in
+        # bin/: the hooks and skills run bin/cc-ghostty, and Claude Code loads it.
+        run: |
+          claude plugin validate . --json > validate.json || true
+          python3 - <<'EOF'
+          import json, os, sys
+
+          report = json.load(open("validate.json"))
+          found = [
+              (part["file"], level, issue)
+              for part in [report["manifest"], *report["contents"]]
+              for level in ("errors", "warnings")
+              for issue in part[level]
+              if not (level == "warnings" and issue["path"] == "bin")
+          ]
+          for file, level, issue in found:
+              print(f"::error file={os.path.relpath(file)}::{level[:-1]} at {issue['path']}: {issue['message']}")
+          sys.exit(1 if found or not report["success"] else 0)
+          EOF
+
+      - name: Test the mod
+        run: claude plugin test .
+
   commitizen:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
