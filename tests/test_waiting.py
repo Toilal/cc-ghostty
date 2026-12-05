@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, idle, layout, procs, sessions, waiting
+from cc_ghostty import attention, idle, layout, sessions, waiting
 from cc_ghostty.cli import main
 from cc_ghostty.commands.waiting import duration_seconds
 from cc_ghostty.ghostty import linux
@@ -406,40 +405,6 @@ def test_pause_durations(text: str, seconds: int) -> None:
 def test_a_bad_pause_duration_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["waiting", "pause", "soon"]) == 2
     assert waiting.paused_until() is None
-
-
-def test_idle_time_from_mutter(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(procs, "LINUX", True)
-    monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda argv, **kw: subprocess.CompletedProcess(argv, 0, "(uint64 12058,)\n"),
-    )
-
-    assert idle.seconds() == pytest.approx(12.058)
-
-
-def test_idle_time_from_iokit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(procs, "LINUX", False)
-    out = '    | |   "HIDIdleTime" = 4500000000\n'
-    monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda argv, **kw: subprocess.CompletedProcess(argv, 0, out),
-    )
-
-    assert idle.seconds() == pytest.approx(4.5)
-
-
-def test_no_idle_time_without_mutter(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(procs, "LINUX", True)
-
-    def refuse(argv: list[str], **kw: object) -> subprocess.CompletedProcess[str]:
-        raise FileNotFoundError(argv[0])
-
-    monkeypatch.setattr(subprocess, "run", refuse)
-
-    assert idle.seconds() is None
 
 
 def test_linux_focused_title_is_the_active_window(

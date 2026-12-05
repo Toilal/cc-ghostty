@@ -49,7 +49,6 @@ EVENTS_KEPT = 200
 CODE_CHECK_SECONDS = 5.0
 TICK_SECONDS = 1.0
 SAMPLES_PER_TICK = 4
-BURST_SECONDS = 1.0
 LIVE_REFRESH_SECONDS = 5.0
 # Ghostty's tabs are walked again when the sessions or the focused terminal change
 # (a tab opened or closed, the user moving between tabs and panes), else at this
@@ -612,51 +611,12 @@ def focused_session(title: str | None, live: list[sessions.Session]) -> str | No
     return named[0] if len(named) == 1 else None
 
 
-class Activity:
-    """The user's input, from samples of the desktop's idle time (keyboard and mouse
-    alike) and the keystrokes Claude sessions note. A key always ends an idle spell;
-    other input only when seen again within BURST_SECONDS (a move, a scroll), so a
-    mouse nudged or a desk bumped does not."""
-
-    def __init__(self) -> None:
-        self.last_input: float | None = None
-        self.idle_since: float | None = None
-        self.last_keystroke: float | None = None
-        self._recent: list[float] = []
-
-    def observe(
-        self, now: float, idle_for: float, keystroke: float | None = None
-    ) -> None:
-        last = now - idle_for
-        if self.last_input is None or self.idle_since is None:
-            self.last_input = self.idle_since = last
-            self.last_keystroke = keystroke
-            return
-        if keystroke is not None and keystroke != self.last_keystroke:
-            self.last_keystroke = keystroke
-            self.idle_since = max(self.idle_since, keystroke)
-            self.last_input = max(self.last_input, keystroke)
-        if last <= self.last_input + 0.05:
-            return
-        self.last_input = last
-        self._recent = [t for t in self._recent if last - t <= BURST_SECONDS] + [last]
-        if len(self._recent) >= 2:
-            self.idle_since = last
-
-    def idle_for(self, now: float) -> float:
-        return now - (self.idle_since if self.idle_since is not None else now)
-
-    def input_after(self, moment: float) -> bool:
-        """Any input, a lone event too, since `moment`."""
-        return self.last_input is not None and self.last_input > moment
-
-
 class Watcher:
     def __init__(self, backend: Backend) -> None:
         self.backend = backend
         self.home: str | None = None
         self.pending: Pending | None = None
-        self.activity = Activity()
+        self.activity = idle.Activity()
         self.idle_spell: float | None = None
         self.switched_while_idle = False
         self.empty_ticks = 0
@@ -792,7 +752,7 @@ class Watcher:
             if sid in by_id
         )
         if not self.needs_idle:
-            self.activity = Activity()
+            self.activity = idle.Activity()
         idle_known = self.needs_idle and self.sample(now)
         self.idle_known = idle_known
         if self.needs_idle and not idle_known:
