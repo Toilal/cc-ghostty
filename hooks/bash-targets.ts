@@ -6,9 +6,9 @@
 /** A word as the shell would pass it, its quotes removed; `dynamic` when it holds an
  * expansion (`$x`, a backtick, `$(…)`), whose value the text does not give. `subs`:
  * the command lists of its substitutions, run in subshells. */
-type Word = { text: string; dynamic: boolean; subs: Token[][] }
+export type Word = { text: string; dynamic: boolean; subs: Token[][] }
 
-type Token =
+export type Token =
   | ({ kind: 'word' } & Word)
   | { kind: 'op'; op: string }
   | { kind: 'redirect'; op: string }
@@ -22,7 +22,7 @@ type Lexed = { tokens: Token[]; end: number }
 
 /** Splits `src` from `start` into words and operators, up to its end or, `inside` a
  * substitution, the `)` that closes it. */
-function lex(src: string, start: number, inside: boolean): Lexed {
+export function lex(src: string, start: number, inside: boolean): Lexed {
   const tokens: Token[] = []
   let i = start
   let text = ''

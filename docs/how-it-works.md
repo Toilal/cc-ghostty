@@ -354,8 +354,20 @@ password, an interactive tool), Claude asks where it should run: **Run it here**
 first (what Claude Code does without the plugin), **Pane on the right**, **Pane below**
 or **New tab** (each remembered and restored like any tab cc-ghostty opens). A guard on
 `Bash` asks the same when Claude runs a typical such command directly (`npm run dev`,
-`docker compose up`, `tail -f`, `ssh`, `gh auth login`…; text in quotes does not
-count). "Run it here" is remembered for that command in this session.
+`docker compose up`, `tail -f`, `ssh host`, `gh auth login`, `make dev`, `tsc
+--watch`…). It reads each command of the line (after `&&`, `;`, a newline, inside
+`( )` or `$( )`, after `then`), past `VAR=value` and wrappers (`env`, `sudo`, `uv run`,
+`npx`…), its program by name whatever its path; text in quotes, heredocs and comments
+do not count. A command that ends by itself is let through: `--help` or `--version`,
+`ssh host cmd`, `docker compose up -d`, `tail -f log | grep -m1 ready`, a login reading
+its secret from stdin. "Run it here" is remembered for that command in this session.
+
+Two more options adjust the commands the guard knows, each entry the first words of a
+command, compared word by word past the wrappers: `run_commands_also` adds some
+(`just serve` covers `just serve --port 3`, not `just serve-docs`), `run_commands_never`
+takes some away (`ssh`); `run_commands_never` wins over `run_commands_also`. From a
+shell: `echo '{"run_commands_never": ["ssh"]}' | claude plugin configure
+ghostty@cc-ghostty --values-stdin`.
 
 The `run_commands` plugin option (`/plugin configure`) answers for you: `here` (as
 without the plugin: no question, no `run_in_terminal` tool), `pane-right`, `pane-down`,

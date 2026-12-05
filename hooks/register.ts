@@ -1,6 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, SessionState, Timer } from 'claude-code'
 import { bashTargets } from './bash-targets'
+import { watched as watchedCommand } from './watched'
+import type { WatchRules } from './watched'
 
 type TabSession = {
   session_id: string
@@ -51,23 +53,6 @@ const RUN_DESCRIPTION = [
   "A command run in a pane or tab is the user's: you cannot read its output, so do not wait for it; ask the user when you need its result.",
 ].join(' ')
 
-/** Commands that keep running, are watched or need a human: offered a pane or a tab
- * when Claude runs them with Bash. */
-const WATCHED_COMMAND = new RegExp(
-  '(?:^|&&|;|\\|\\||\\|)\\s*(?:\\w+=\\S*\\s+)*(?:' +
-    [
-      '(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?(?:dev|start|serve|watch)\\b',
-      '(?:npx\\s+)?(?:vite(?!\\s+build)|nodemon|next\\s+dev|ng\\s+serve)\\b',
-      'docker[ -]compose\\s+(?:up(?![^;&|]*\\s(?:-d|--detach)\\b)|logs\\s+(?:-f|--follow))',
-      'tail\\s+-[fF]',
-      'watch\\s',
-      'ssh\\s',
-      '(?:gh\\s+auth|npm|docker|gcloud\\s+auth|az|aws\\s+sso)\\s+login\\b',
-      '(?:uvicorn|flask\\s+run|rails\\s+s(?:erver)?\\b|python3?\\s+-m\\s+http\\.server)',
-    ].join('|') +
-    ')',
-)
-
 const basename = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path
 
 /** `path` from `base`, without `.` and `..`: `../api` from a repository is no path
@@ -102,9 +87,6 @@ function tabLabels(sessions: readonly TabSession[]): string[] {
 }
 
 let lastPrompt: string | undefined
-/** The command without what its quotes hold: a pattern searched for (`grep 'npm run
- * dev'`) is not a command run. */
-const unquoted = (command: string) => command.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "''")
 
 /** Commands the user chose to run here: not offered a pane again. */
 const runHere = new Set<string>()
@@ -969,6 +951,12 @@ const RUN_TARGETS: readonly RunTarget[] = ['ask', 'here', 'tab', 'pane-right', '
 const PANE_SIDES = { right: 'on the right', down: 'below', left: 'on the left', up: 'above' }
 
 let runTarget: RunTarget = 'ask'
+/** The commands `run_commands_also` and `run_commands_never` add to those offered a
+ * pane or a tab, or take away. */
+let runRules: WatchRules = { also: [], never: [] }
+
+const entries = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string' && v.trim() !== '')
 
 /** Whether the cross-repository question is asked (the `hand_over` option): always,
  * in Ghostty only, or never. */
@@ -1129,6 +1117,7 @@ export const register: Register = (on, options) => {
   const configured = (options as Record<string, unknown> | undefined)?.run_commands
   runTarget = RUN_TARGETS.find(t => t === configured) ?? 'ask'
   const settings = (options ?? {}) as Record<string, unknown>
+  runRules = { also: entries(settings.run_commands_also), never: entries(settings.run_commands_never) }
   notify = SETTINGS.find(n => n === settings.notify) ?? 'all'
   autoSwitch = SETTINGS.find(n => n === settings.auto_switch) ?? 'off'
   const delay = Number(settings.auto_switch_delay)
@@ -1506,7 +1495,7 @@ export const register: Register = (on, options) => {
       runTarget === 'here' ||
       typeof command !== 'string' ||
       runHere.has(command) ||
-      !WATCHED_COMMAND.test(unquoted(command))
+      !watchedCommand(command, runRules)
     ) {
       return next(e)
     }
