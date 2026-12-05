@@ -339,6 +339,10 @@ def test_doctor_warns_about_a_stuck_config(
     _stuck()
     # By name: another test may have imported the module again.
     monkeypatch.setattr("cc_ghostty.commands.doctor._run", lambda argv: None)
+    monkeypatch.setattr("cc_ghostty.idle.seconds", lambda: None)
+    monkeypatch.setattr(
+        "cc_ghostty.ghostty.linux.accessible_windows", lambda with_tabs: None
+    )
 
     main(["doctor"])
 

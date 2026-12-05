@@ -21,6 +21,74 @@ dev servers open from one prompt, and when Ghostty crashes, they all come back.
 
 *An unofficial plugin, not affiliated with the Ghostty project.*
 
+## Install
+
+In Claude Code:
+
+```
+/plugin marketplace add Toilal/cc-ghostty
+/plugin install ghostty@cc-ghostty
+```
+
+That's it: sessions started from now on are remembered (sessions already running can
+still be found after a crash: *"restore my sessions"* falls back to scanning
+transcripts). Then run `/ghostty:doctor` once: it checks your setup and, on Linux,
+offers the one-line Ghostty config panes need.
+
+For the shell commands too:
+
+```sh
+uv tool install cc-ghostty    # or: pipx install cc-ghostty
+```
+
+**Requirements:** a recent Claude Code (2.1.332+, for the mod that names sessions,
+shows the band and hands work over), Python 3.9+ as `python3` (standard library only;
+on macOS, the one that comes with the Xcode Command Line Tools is enough), and
+
+- **Linux:** Ghostty 1.4+ (GTK) and `gdbus`; for the band's tab order, the automatic
+  switches and restoring tabs in their windows and order, the accessibility bus
+  (`at-spi2-core`, there on every desktop); for the automatic switches, GNOME, which
+  tells how long you have been idle;
+- **macOS:** Ghostty 1.3+, driven through its AppleScript support: macOS asks once to
+  let your terminal control Ghostty.
+
+Outside Ghostty, restore prints the commands to run instead of opening tabs.
+
+Options (the band, its keys, the automatic switches, where commands run…) are set
+with `/plugin configure ghostty@cc-ghostty`:
+[every option](https://github.com/Toilal/cc-ghostty/blob/develop/docs/configuration.md).
+Something off?
+[Troubleshooting](https://github.com/Toilal/cc-ghostty/blob/develop/docs/troubleshooting.md).
+
+**Updating:** updates come with releases. From a shell:
+
+```sh
+claude plugin marketplace update cc-ghostty
+claude plugin update ghostty@cc-ghostty       # then restart Claude Code
+uv tool upgrade cc-ghostty                    # or: pipx upgrade cc-ghostty
+```
+
+**Uninstalling:**
+
+1. `claude plugin uninstall ghostty@cc-ghostty` (or `/plugin uninstall
+   ghostty@cc-ghostty` in Claude Code), then `claude plugin marketplace remove
+   cc-ghostty`.
+2. `uv tool uninstall cc-ghostty` (or `pipx uninstall cc-ghostty`), if you installed
+   the CLI.
+3. On Linux, if you ran `cc-ghostty setup`: delete these two lines from Ghostty's
+   config (`~/.config/ghostty/config.ghostty` or `~/.config/ghostty/config`, under
+   `$XDG_CONFIG_HOME` when set):
+
+   ```
+   # cc-ghostty: lets it open panes running a command (cc-ghostty split)
+   config-file = ?<state directory>/ghostty-pane.conf
+   ```
+
+4. Delete the state directory: `~/.local/state/cc-ghostty` on Linux,
+   `~/Library/Application Support/cc-ghostty` on macOS, `$XDG_STATE_HOME/cc-ghostty`
+   when `XDG_STATE_HOME` is set. The `?` of the include line makes it optional:
+   Ghostty ignores it once the file is gone.
+
 ## Features
 
 ### 🪟 Tabs, panes and dev servers from one prompt
@@ -153,40 +221,6 @@ on the account a new terminal in its directory would pick (claude-switch, direnv
 shell hook) or, with the `same_account` plugin option, on the account of the session
 opening it.
 
-## Install
-
-In Claude Code:
-
-```
-/plugin marketplace add Toilal/cc-ghostty
-/plugin install ghostty@cc-ghostty
-```
-
-That's it: sessions started from now on are remembered (sessions already running can
-still be found after a crash: *"restore my sessions"* falls back to scanning
-transcripts). Then run `/ghostty:doctor` once: it checks your setup and, on Linux,
-offers the one-line Ghostty config panes need.
-
-For the shell commands too:
-
-```sh
-uv tool install cc-ghostty    # or: pipx install cc-ghostty
-```
-
-**Requirements:** a recent Claude Code (2.1.332+, for the mod that names sessions and
-hands work over), Python 3.9+ as `python3` (standard library only; on macOS, the one that
-comes with the Xcode Command Line Tools is enough), and
-
-- **Linux:** Ghostty 1.4+ (GTK) and `gdbus`; for restoring tabs in their windows and
-  order, the accessibility bus (`at-spi2-core`, there on every desktop);
-- **macOS:** Ghostty 1.3+, driven through its AppleScript support: macOS asks once to
-  let your terminal control Ghostty.
-
-Updates come with releases: `/plugin marketplace update cc-ghostty`, then
-`/plugin update ghostty@cc-ghostty`.
-
-Outside Ghostty, restore prints the commands to run instead of opening tabs.
-
 ## What it runs, reads and stores
 
 Everything stays on your machine: cc-ghostty makes no network request and sends
@@ -220,8 +254,10 @@ nothing anywhere.
   transcripts of the sessions it lists or restores (titles, and the last prompt and
   reply for "where you stopped"), the account email in `.claude.json`, and the
   environment of Claude processes (their Ghostty tab, through `GHOSTTY_SURFACE_ID`).
-- **What it stores:** session, tab, layout and session state records under
-  `~/.local/state/cc-ghostty/`. Records older than 14 days are deleted, and only the
+- **What it stores:** session, tab, layout and session state records in its state
+  directory: `~/.local/state/cc-ghostty/` on Linux, `~/Library/Application
+  Support/cc-ghostty/` on macOS, `$XDG_STATE_HOME/cc-ghostty/` when that is set.
+  Records older than 14 days are deleted, and only the
   last 50 layout snapshots are kept.
 - **What it runs:** `ghostty` and `gdbus` on Linux, `osascript` and `ioreg` (idle time) on macOS, and `claude` to start or resume sessions in the tabs
   it opens.
@@ -235,6 +271,10 @@ nothing anywhere.
 - [The band](https://github.com/Toilal/cc-ghostty/blob/develop/docs/band.md): every key
   and option, the automatic switches
 - [Command line reference](https://github.com/Toilal/cc-ghostty/blob/develop/docs/cli.md)
+- [Configuration](https://github.com/Toilal/cc-ghostty/blob/develop/docs/configuration.md):
+  every plugin option and environment variable, the state directory
+- [Troubleshooting](https://github.com/Toilal/cc-ghostty/blob/develop/docs/troubleshooting.md):
+  symptoms, causes and fixes
 - [How it works](https://github.com/Toilal/cc-ghostty/blob/develop/docs/how-it-works.md):
   what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS
 - [Development](https://github.com/Toilal/cc-ghostty/blob/develop/docs/development.md):

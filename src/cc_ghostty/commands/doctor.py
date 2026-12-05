@@ -6,13 +6,26 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 
-from cc_ghostty import claude, registry, sessions
+from cc_ghostty import (
+    __version__,
+    attention,
+    claude,
+    idle,
+    redact,
+    registry,
+    sessions,
+    waiting,
+)
 
 OK, WARN, FAIL = "ok", "warn", "FAIL"
 MACOS_MIN_VERSION = (1, 3)
+LINUX_MIN_VERSION = (1, 4)
+# The engine API the mod needs (band, naming, hand-over); README's requirements too.
+MIN_CLAUDE_CODE = (2, 1, 332)
 
 
 @dataclass
@@ -30,6 +43,45 @@ def _run(argv: list[str]) -> str | None:
     return done.stdout.strip() if done.returncode == 0 else None
 
 
+def _version(text: str | None, parts: int = 2) -> tuple[int, ...]:
+    found = re.search(r"\.".join([r"(\d+)"] * parts), text or "")
+    return tuple(int(p) for p in found.groups()) if found else ()
+
+
+def _dotted(version: tuple[int, ...]) -> str:
+    return ".".join(map(str, version))
+
+
+def _ghostty_linux(path: str | None) -> Check:
+    if path is None:
+        return Check(FAIL, "ghostty", "not found")
+    version = _version(_run(["ghostty", "+version"]))
+    if not version:
+        return Check(WARN, "ghostty", f"{path}, version unreadable")
+    if version < LINUX_MIN_VERSION:
+        needed = _dotted(LINUX_MIN_VERSION)
+        return Check(
+            FAIL, "ghostty", f"{path}, version {_dotted(version)} (needs {needed}+)"
+        )
+    return Check(OK, "ghostty", f"{path}, version {_dotted(version)}")
+
+
+def _accessibility(ghostty_on_dbus: bool) -> Check:
+    label = "accessibility bus"
+    if not ghostty_on_dbus:
+        return Check(WARN, label, "not checked: Ghostty is not on D-Bus")
+    from cc_ghostty.ghostty.linux import accessible_windows
+
+    windows = accessible_windows(with_tabs=False)
+    if not windows:
+        return Check(
+            WARN,
+            label,
+            "Ghostty's windows unreadable: no tab order, no automatic switch",
+        )
+    return Check(OK, label, f"{len(windows)} Ghostty window(s)")
+
+
 def _linux() -> list[Check]:
     from cc_ghostty.ghostty.linux import (
         DBUS_NAME,
@@ -38,11 +90,11 @@ def _linux() -> list[Check]:
         pane_config_left_set,
     )
 
-    checks = []
-    for tool in ("ghostty", "gdbus"):
-        path = shutil.which(tool)
-        checks.append(Check(OK if path else FAIL, tool, path or "not found"))
-    if shutil.which("gdbus"):
+    checks = [_ghostty_linux(shutil.which("ghostty"))]
+    gdbus = shutil.which("gdbus")
+    checks.append(Check(OK if gdbus else FAIL, "gdbus", gdbus or "not found"))
+    on_dbus = False
+    if gdbus:
         reply = _run(
             [
                 "gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
@@ -50,9 +102,10 @@ def _linux() -> list[Check]:
                 "--method", "org.freedesktop.DBus.NameHasOwner", DBUS_NAME,
             ]
         )  # fmt: skip
-        running = reply == "(true,)"
-        detail = DBUS_NAME if running else f"{DBUS_NAME} not owned"
-        checks.append(Check(OK if running else FAIL, "Ghostty on D-Bus", detail))
+        on_dbus = reply == "(true,)"
+        detail = DBUS_NAME if on_dbus else f"{DBUS_NAME} not owned"
+        checks.append(Check(OK if on_dbus else FAIL, "Ghostty on D-Bus", detail))
+    checks.append(_accessibility(on_dbus))
     included = pane_config_included()
     checks.append(
         Check(
@@ -73,11 +126,6 @@ def _linux() -> list[Check]:
             )
         )
     return checks
-
-
-def _version(text: str | None) -> tuple[int, ...]:
-    match = re.match(r"(\d+)\.(\d+)", text or "")
-    return tuple(int(p) for p in match.groups()) if match else ()
 
 
 def _macos() -> list[Check]:
@@ -124,18 +172,34 @@ def _inside_ghostty() -> Check:
     return Check(OK if inside else WARN, "inside Ghostty", "yes" if inside else "no")
 
 
+def _claude_code(executable: str) -> Check:
+    label = "Claude Code"
+    version = _version(_run([executable, "--version"]), 3)
+    if not version:
+        return Check(WARN, label, "version unreadable")
+    if version < MIN_CLAUDE_CODE:
+        return Check(
+            FAIL,
+            label,
+            f"{_dotted(version)}: the mod needs {_dotted(MIN_CLAUDE_CODE)}+: no band, "
+            "no naming, no hand-over",
+        )
+    return Check(OK, label, _dotted(version))
+
+
 def _claude() -> list[Check]:
+    if not shutil.which("claude"):
+        return [Check(FAIL, "claude", "not found")]
     here = claude.executable()
     shell = os.environ.get("SHELL") or "bash"
     login = _run([shell, "-lc", "command -v claude"])
     detail = here
     if login and login != here:
         detail += f" (a login shell finds {login}; new tabs use {here})"
-    return [Check(OK if shutil.which("claude") else FAIL, "claude", detail)]
+    return [Check(OK, "claude", detail), _claude_code(here)]
 
 
-def _accounts() -> list[Check]:
-    live = sessions.live()
+def _accounts(live: list[sessions.Session]) -> list[Check]:
     checks = []
     for config_dir in sessions.known_config_dirs():
         directory = claude.resolve_config_dir(config_dir)
@@ -153,8 +217,7 @@ def _accounts() -> list[Check]:
     return checks
 
 
-def _registry() -> list[Check]:
-    records = registry.all_records()
+def _registry(records: list[registry.SessionRecord]) -> list[Check]:
     if not records:
         return [Check(WARN, "hook records", "none yet: is the plugin installed?")]
     latest = max(r.started_at for r in records)
@@ -163,17 +226,101 @@ def _registry() -> list[Check]:
     return [Check(OK, "hook records", detail)]
 
 
-def run(args: argparse.Namespace) -> int:
-    del args
+def _options(records: list[registry.SessionRecord]) -> dict[str, str]:
+    """The plugin options the latest session started with."""
+    latest = max(records, key=lambda r: r.started_at, default=None)
+    return latest.plugin_options if latest else {}
+
+
+def _auto_switch_on(options: dict[str, str]) -> bool:
+    return options.get("auto_switch", attention.SETTING_OFF) != attention.SETTING_OFF
+
+
+def _idle_time(options: dict[str, str]) -> Check:
+    seconds = idle.seconds()
+    if seconds is not None:
+        return Check(OK, "idle time", f"idle for {seconds:.0f} s")
+    if _auto_switch_on(options):
+        return Check(
+            WARN, "idle time", "unknown: `auto_switch` never fires on this desktop"
+        )
+    return Check(OK, "idle time", "unknown: only `auto_switch` needs it")
+
+
+def _watcher(
+    in_ghostty: list[sessions.Session], options: dict[str, str], watching: bool
+) -> Check:
+    if watching:
+        return Check(OK, "watcher", "running")
+    if not in_ghostty:
+        return Check(OK, "watcher", "not running: no session in Ghostty")
+    # The mod starts it only for the band shown all the time or the automatic switches.
+    if options.get("band") == "switches" and not _auto_switch_on(options):
+        return Check(OK, "watcher", "not needed: `band` switches, `auto_switch` off")
+    return Check(
+        WARN,
+        "watcher",
+        f"not running though {len(in_ghostty)} session(s) run in Ghostty: see "
+        "`cc-ghostty waiting log`",
+    )
+
+
+def _mod(in_ghostty: list[sessions.Session], watching: bool) -> Check:
+    recorded = [s for s in in_ghostty if registry.get(s.session_id) is not None]
+    if not recorded:
+        return Check(OK, "mod", "no session of the plugin in Ghostty to check")
+    states = attention.all_recorded()
+    reporting = sum(1 for s in recorded if s.session_id in states)
+    # A session that has not changed state since it started has no record yet.
+    if reporting == 0 and not watching:
+        return Check(
+            WARN,
+            "mod",
+            f"not loaded: Claude Code {_dotted(MIN_CLAUDE_CODE)}+, then "
+            "`/reload-plugins`",
+        )
+    return Check(OK, "mod", f"{reporting} of {len(recorded)} report their state")
+
+
+def _versions(records: list[registry.SessionRecord]) -> Check:
+    running = Counter(
+        r.plugin_version for r in records if r.plugin_version and r.running
+    )
+    if not running:
+        return Check(
+            OK, "versions", f"{__version__}; no running session recorded its plugin's"
+        )
+    others = sorted((v, n) for v, n in running.items() if v != __version__)
+    if not others:
+        return Check(OK, "versions", f"{__version__}, as the running sessions' plugin")
+    detail = ", ".join(f"{n} session(s) run plugin {v}" for v, n in others)
+    return Check(WARN, "versions", f"this cc-ghostty is {__version__}, {detail}")
+
+
+def checks() -> list[Check]:
     platform = _macos() if sys.platform == "darwin" else _linux()
-    checks = [
+    live = sessions.live()
+    records = registry.all_records()
+    options = _options(records)
+    in_ghostty = [s for s in live if s.in_ghostty]
+    watching = waiting.is_watching()
+    return [
         *platform,
         _inside_ghostty(),
         *_claude(),
-        *_accounts(),
-        *_registry(),
+        *_accounts(live),
+        *_registry(records),
+        _idle_time(options),
+        _watcher(in_ghostty, options, watching),
+        _mod(in_ghostty, watching),
+        _versions(records),
     ]
-    width = max(len(c.label) for c in checks)
-    for c in checks:
-        print(f"[{c.status:<4}] {c.label:<{width}}  {c.detail}")
-    return 1 if any(c.status == FAIL for c in checks) else 0
+
+
+def run(args: argparse.Namespace) -> int:
+    found = checks()
+    width = max(len(c.label) for c in found)
+    for c in found:
+        line = f"[{c.status:<4}] {c.label:<{width}}  {c.detail}"
+        print(line if args.full else redact.text(line))
+    return 1 if any(c.status == FAIL for c in found) else 0

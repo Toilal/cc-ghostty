@@ -174,6 +174,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="to: the session whose band picked it",
     )
     waiting.add_argument(
+        "--full",
+        action="store_true",
+        help="log: home paths, emails and terminal titles as they are (masked by "
+        "default)",
+    )
+    waiting.add_argument(
         "--pause",
         action="store_true",
         help="back, forward: also pause the switches until `resume` (the band shown "
@@ -280,7 +286,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="print the commands without opening anything",
     )
 
-    _add_command(sub, "doctor", "check the setup cc-ghostty relies on")
+    doctor = _add_command(sub, "doctor", "check the setup cc-ghostty relies on")
+    doctor.add_argument(
+        "--full",
+        action="store_true",
+        help="home paths, emails and terminal titles as they are (masked by default, "
+        "for the output to be pasted into an issue)",
+    )
     _add_command(sub, "setup", "one-time Ghostty setup (Linux: lets split open panes)")
 
     route = _add_command(sub, "route", "JSON: a path's repository and its sessions")

@@ -5,7 +5,7 @@ import re
 import sys
 from datetime import datetime
 
-from cc_ghostty import attention, ghostty, sessions, waiting
+from cc_ghostty import attention, ghostty, redact, sessions, waiting
 
 _DURATION = re.compile(r"^(\d+)\s*([smhd]?)$")
 _UNIT_SECONDS = {"": 60, "s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -38,7 +38,10 @@ def run(args: argparse.Namespace) -> int:
     if args.action == "cancel":
         waiting.cancel(args.value or "")
     elif args.action == "log":
-        print("\n".join(waiting.events(40)) or "Nothing logged yet.")
+        lines = waiting.events(40)
+        if not args.full:
+            lines = [redact.text(line) for line in lines]
+        print("\n".join(lines) or "Nothing logged yet.")
     elif args.action == "pause":
         seconds = duration_seconds(args.value or "60m")
         if seconds is None:
