@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, locks, procs, waiting
+from cc_ghostty import attention, locks, procs
 from cc_ghostty.cli import main
 
 
@@ -74,7 +74,9 @@ def test_any_state_of_a_session_in_ghostty_starts_the_watcher(
     monkeypatch: pytest.MonkeyPatch, tty: Path
 ) -> None:
     started: list[bool] = []
-    monkeypatch.setattr(waiting, "ensure_watching", lambda: started.append(True))
+    monkeypatch.setattr(
+        "cc_ghostty.waiting.watcher.ensure_watching", lambda: started.append(True)
+    )
 
     main(["signal", "working", "--session", "s1"])
     main(["signal", "done", "--session", "s1", "--auto-switch", "off"])

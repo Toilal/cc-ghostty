@@ -64,13 +64,25 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     name filters, resume command.
   - `attention.py` — whether a session works or waits for its user (`ps`, `next`),
     recorded by the mod (`signal`), and the bell rung on its terminal.
-  - `waiting.py` — every session in Ghostty, listed for the mod's band in the
-    `order` option's order (Ghostty's tabs, the panes of a tab learned as the user
-    moves between them; waiting first; by start), the queue of those waiting for the user, and
-    the watcher (`watch`, one per machine, running while sessions are open in Ghostty)
-    that, with `auto_switch` on, brings them to the front in turn once the user is
-    idle, announcing each switch.
-  - `idle.py` — seconds since the last keyboard or mouse input (Mutter, IOKit).
+  - `waiting/` — the sessions waiting for the user and the automatic switches to
+    them; imports go one way, `files` → `roster` → `moves` → `watcher`, and
+    `__init__.py` holds only the docstring:
+    - `files.py` — the state files the watcher, the CLI and the mods share
+      (`pending.json`, `trail.json`, `answering.json`, pause, cancel, reload,
+      keystroke, event log), with their readers and writers;
+    - `roster.py` — every session in Ghostty, listed for the mod's band in the
+      `order` option's order (Ghostty's tabs, the panes of a tab learned as the
+      user moves between them; waiting first; by start), and the queue of those
+      waiting for the user;
+    - `moves.py` — the moves made from a band (`waiting back`, `forward`, `to`);
+    - `watcher.py` — the watcher (`watch`, one per machine, running while sessions
+      are open in Ghostty) that, with `auto_switch` on, brings them to the front in
+      turn once the user is idle, announcing each switch. Each tick reads
+      (`observe`), writes what it saw (`publish`), then applies `decide`, which
+      touches no file.
+  - `idle.py` — seconds since the last keyboard or mouse input (Mutter, IOKit), and
+    the spells of idleness the watcher follows (`Activity`: a key ends one, mouse
+    input only when seen again within a second).
   - `dbus.py` — D-Bus calls over one kept connection per bus, standard library only
     (string arguments, any reply): the idle time and the accessibility tree the
     watcher asks every second, without a `gdbus` or PyGObject.

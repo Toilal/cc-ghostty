@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import layout, registry, restore, runs, waiting
+from cc_ghostty import layout, registry, restore, runs
 from cc_ghostty.cli import main
 from cc_ghostty.sessions import Session
 from tests.conftest import real_snapshot_soon
@@ -236,7 +236,7 @@ def test_hooks_leave_the_snapshots_to_a_running_watcher(
 ) -> None:
     calls: list[float] = []
     monkeypatch.setattr(layout, "snapshot_soon", lambda *a: calls.append(1) or True)
-    monkeypatch.setattr(waiting, "is_watching", lambda: True)
+    monkeypatch.setattr("cc_ghostty.waiting.watcher.is_watching", lambda: True)
     monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
 
     assert main(["hook", "stop"]) == 0

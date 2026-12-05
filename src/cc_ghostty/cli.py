@@ -16,7 +16,7 @@ from cc_ghostty import __version__
 Handler = Callable[[argparse.Namespace], int]
 
 
-# waiting.ORDERS: kept here, as cli.py imports nothing of the package.
+# waiting.roster.ORDERS: kept here, as cli.py imports nothing of the package.
 ORDERS = ("tabs", "waiting", "oldest", "newest")
 
 

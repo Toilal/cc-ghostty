@@ -14,7 +14,6 @@ from cc_ghostty import (
     procs,
     registry,
     sessions,
-    waiting,
 )
 from cc_ghostty.cli import build_parser
 from cc_ghostty.commands import doctor
@@ -57,7 +56,9 @@ def machine(monkeypatch: pytest.MonkeyPatch) -> Machine:
     monkeypatch.setattr(linux, "pane_config_included", lambda: True)
     monkeypatch.setattr(linux, "accessible_windows", lambda with_tabs: found.windows)
     monkeypatch.setattr(idle, "seconds", lambda: found.idle)
-    monkeypatch.setattr(waiting, "is_watching", lambda: found.watching)
+    monkeypatch.setattr(
+        "cc_ghostty.waiting.watcher.is_watching", lambda: found.watching
+    )
     monkeypatch.setattr(sessions, "live", lambda: found.live)
     monkeypatch.setattr(procs, "is_alive", lambda pid, start=None: True)
     return found
