@@ -142,7 +142,7 @@ Every second it reads:
   `auto_switch` is on (or a switch is announced): GNOME's
   `org.gnome.Mutter.IdleMonitor` (Wayland and X11), asked over one D-Bus connection
   kept open (`dbus.py`), `HIDIdleTime` from `ioreg` on macOS, sampled four times a
-  second; without either it never switches. Neither tells a key from the mouse, so
+  second; without either it never switches, and asks again a minute later. Neither tells a key from the mouse, so
   the mod of each Claude session with `auto_switch` on notes every key pressed there
   (`ui.key`, in `waiting/keyboard`, at most twice a second): a key always ends
   an idle spell, other input only when seen again within a second (a move, a
@@ -238,6 +238,13 @@ the next idle spell announces a switch back to it. `cc-ghostty waiting pause
 [DURATION]` holds every switch until then (`waiting/paused-until`), `resume` lifts
 it, `cc-ghostty waiting` shows the queue and `cc-ghostty waiting log` what the watcher
 decided lately, and why.
+
+A tick that fails (Ghostty or a bus not answering as expected, a state file that
+cannot be written) does not stop the watcher: it calls off the switch it announced,
+logs one `tick failed` line while the same failure repeats, writes the traceback to
+`waiting/watch-error.log` and tries again 1, 2, 4… up to 30 seconds later. After ten
+failures in a row it gives up (`watcher gave up`); the next session that changes
+state starts another.
 
 ## Account of new sessions
 

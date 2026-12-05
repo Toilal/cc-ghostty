@@ -31,8 +31,9 @@ import json
 import os
 import subprocess
 import time
+import traceback
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -56,6 +57,10 @@ LIVE_REFRESH_SECONDS = 5.0
 # pace (a tab dragged elsewhere).
 LAYOUT_REFRESH_SECONDS = 60.0
 EMPTY_TICKS_BEFORE_EXIT = 3
+# A desktop that cannot tell the idle time (no Mutter) is asked again this late.
+IDLE_RETRY_SECONDS = 60.0
+FAILURES_BEFORE_GIVING_UP = 10
+LONGEST_BACKOFF_SECONDS = 30.0
 ANSWER_REACH_SECONDS = 10.0
 HOME = "home"
 RETURN = "return"
@@ -508,6 +513,19 @@ def _events_path() -> Path:
     return state_dir() / "events.log"
 
 
+def error_log_path() -> Path:
+    return state_dir() / "watch-error.log"
+
+
+def write_error_log(error: BaseException) -> None:
+    """The full traceback of the watcher's last failure, in place of the one
+    before."""
+    path = error_log_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = traceback.format_exception(type(error), error, error.__traceback__)
+    path.write_text(f"{datetime.now():%Y-%m-%d %H:%M:%S}\n{''.join(lines)}")
+
+
 def log_event(text: str) -> None:
     """What the watcher decided and why, for `cc-ghostty waiting log`."""
     path = _events_path()
@@ -651,6 +669,8 @@ class Watcher:
         self.places: dict[str, int] = {}
         self._walked: tuple[float, frozenset[str], str] | None = None
         self.needs_idle = True
+        self.idle_known = True
+        self._idle_retry_at: float | None = None
 
     def live(self, now: float) -> list[sessions.Session]:
         if now - self._live_at >= LIVE_REFRESH_SECONDS:
@@ -745,10 +765,16 @@ class Watcher:
 
     def sample(self, now: float) -> bool:
         """Note the user's input since the last sample; False when the desktop
-        cannot tell it."""
+        cannot tell it, which it is then not asked again for IDLE_RETRY_SECONDS."""
+        if self._idle_retry_at is not None and now < self._idle_retry_at:
+            return False
         raw = idle.seconds()
         if raw is None:
+            if self._idle_retry_at is None:
+                log_event("idle time unknown: no automatic switch")
+            self._idle_retry_at = now + IDLE_RETRY_SECONDS
             return False
+        self._idle_retry_at = None
         self.activity.observe(now, raw, last_keystroke())
         return True
 
@@ -770,6 +796,7 @@ class Watcher:
         if not self.needs_idle:
             self.activity = Activity()
         idle_known = self.needs_idle and self.sample(now)
+        self.idle_known = idle_known
         if self.needs_idle and not idle_known:
             self._set_pending(None, "idle time unknown")
         if self.pending and self.activity.input_after(self.pending.announced_at):
@@ -968,7 +995,58 @@ def is_watching() -> bool:
 
 def _code_stamp() -> float:
     """When cc-ghostty's code last changed on disk."""
-    return max(f.stat().st_mtime for f in Path(__file__).parent.rglob("*.py"))
+    stamps = []
+    for path in Path(__file__).parent.rglob("*.py"):
+        # An update replacing files as this runs.
+        with suppress(OSError):
+            stamps.append(path.stat().st_mtime)
+    return max(stamps, default=0.0)
+
+
+class _Failures:
+    """The watcher's failed ticks in a row: each logged once while it repeats, its
+    traceback kept, and the pause before the next tick."""
+
+    def __init__(self) -> None:
+        self.count = 0
+        self.last: str | None = None
+
+    def note(self, error: Exception) -> float:
+        """Records a failure; the seconds to wait before the next tick."""
+        self.count += 1
+        frame = traceback.extract_tb(error.__traceback__)[-1]
+        where = f"{Path(frame.filename).name}:{frame.lineno}"
+        line = f"tick failed: {type(error).__name__}: {error} ({where})"
+        with suppress(OSError):
+            if line != self.last:
+                log_event(line)
+            write_error_log(error)
+        self.last = line
+        return float(min(2 ** (self.count - 1), LONGEST_BACKOFF_SECONDS))
+
+    def clear(self) -> None:
+        self.count, self.last = 0, None
+
+    @property
+    def too_many(self) -> bool:
+        return self.count >= FAILURES_BEFORE_GIVING_UP
+
+
+def _turn(watcher: Watcher) -> bool:
+    """One tick, then the pause until the next (sampling the user's input
+    meanwhile when switches need it); False once there is nothing left to watch."""
+    if not watcher.tick(time.time()):
+        return False
+    if not watcher.needs_idle or not watcher.idle_known:
+        time.sleep(TICK_SECONDS)
+        return True
+    pause = TICK_SECONDS / SAMPLES_PER_TICK
+    for _ in range(SAMPLES_PER_TICK - 1):
+        time.sleep(pause)
+        if not watcher.sample(time.time()):
+            break
+    time.sleep(pause)
+    return True
 
 
 def watch(backend: Backend) -> None:
@@ -981,22 +1059,27 @@ def watch(backend: Backend) -> None:
         _trim_events()
         log_event("watcher started")
         watcher = Watcher(backend)
-        pause = TICK_SECONDS / SAMPLES_PER_TICK
+        failures = _Failures()
         checked = time.time()
         try:
-            while watcher.tick(time.time()):
-                if not watcher.needs_idle:
-                    time.sleep(TICK_SECONDS)
-                else:
-                    for _ in range(SAMPLES_PER_TICK - 1):
-                        time.sleep(pause)
-                        if not watcher.sample(time.time()):
-                            break
-                    time.sleep(pause)
-                if time.time() - checked >= CODE_CHECK_SECONDS:
-                    checked = time.time()
-                    if renewed := _code_stamp() != stamp:
+            while True:
+                try:
+                    if not _turn(watcher):
                         break
+                    if time.time() - checked >= CODE_CHECK_SECONDS:
+                        checked = time.time()
+                        if renewed := _code_stamp() != stamp:
+                            break
+                except Exception as error:
+                    with suppress(Exception):
+                        watcher._set_pending(None, "tick failed")
+                    backoff = failures.note(error)
+                    if failures.too_many:
+                        log_event("watcher gave up")
+                        break
+                    time.sleep(backoff)
+                    continue
+                failures.clear()
         finally:
             write_pending(None)
             write_roster(None)
