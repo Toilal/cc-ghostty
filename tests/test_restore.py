@@ -465,3 +465,64 @@ def test_restore_reopens_the_moved_conversation_in_the_tab_cc_ghostty_opened(
     reopened = restore_command._record_for(candidates[0])
     assert reopened.session_id == "job"
     assert "--resume job" in reopened.command
+
+
+def _candidate(session_id, title=None, cwd="/", **kwargs):
+    return restore.Candidate(session_id, cwd, None, 0, title=title, **kwargs)
+
+
+def test_filter_repo_keeps_the_repository_and_its_worktrees(tmp_path):
+    from tests.test_delegate import _make_repo, _make_worktree
+
+    main_repo = _make_repo(tmp_path / "api")
+    (main_repo / "src").mkdir()
+    worktree = _make_worktree(main_repo, tmp_path / "api-wt", "wt")
+    other = _make_repo(tmp_path / "web")
+    outside = tmp_path / "loose"
+    outside.mkdir()
+    found = [
+        _candidate("in-repo", cwd=str(main_repo / "src")),
+        _candidate("in-worktree", cwd=str(worktree)),
+        _candidate("other", cwd=str(other)),
+        _candidate("outside", cwd=str(outside)),
+    ]
+
+    kept = restore.filter_repo(found, str(worktree))
+
+    assert [c.session_id for c in kept] == ["in-repo", "in-worktree"]
+    assert restore.filter_repo(found, str(outside)) == []
+    assert restore.filter_repo(found, None) == found
+
+
+def test_select_by_title_command_title_id_and_prefix():
+    api = _candidate("aaaa1111", "api")
+    web = _candidate("bbbb2222", "web")
+    dev = _candidate("run:cccc3333", "dev", run_id="cccc3333")
+    parked = _candidate("dddd4444", "tab", resume_id="eeee5555")
+    found = [api, web, dev, parked]
+
+    assert restore.select(found, ["api"]) == [api]
+    assert restore.select(found, ["▶ dev"]) == [dev]
+    assert restore.select(found, ["▶dev"]) == [dev]
+    assert restore.select(found, ["dev"]) == [dev]
+    assert restore.select(found, ["bbbb2222"]) == [web]
+    assert restore.select(found, ["bbbb"]) == [web]
+    assert restore.select(found, ["cccc3333"]) == [dev]
+    assert restore.select(found, ["eeee5555"]) == [parked]
+    assert restore.select(found, ["web", "api"]) == [api, web]
+
+
+def test_select_keeps_every_session_of_a_shared_title():
+    first, second = _candidate("aaaa1111", "api"), _candidate("bbbb2222", "api")
+
+    assert restore.select([first, second], ["api"]) == [first, second]
+
+
+def test_select_refuses_a_short_prefix_and_an_unknown_name():
+    found = [_candidate("aaaa1111", "api")]
+
+    with pytest.raises(restore.NoMatch):
+        restore.select(found, ["aaa"])
+    with pytest.raises(restore.NoMatch) as missing:
+        restore.select(found, ["api", "nope"])
+    assert missing.value.query == "nope"

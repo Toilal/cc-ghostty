@@ -37,7 +37,19 @@ def _add_session_argument(parser: argparse.ArgumentParser) -> None:
 
 def _add_selection_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
+        "sessions",
+        nargs="*",
+        metavar="SESSION",
+        help="only these sessions: name, id or id prefix, looked for in the whole "
+        "--since window (written together, before or after the options)",
+    )
+    parser.add_argument(
         "--account", help="only sessions whose account email contains this text"
+    )
+    parser.add_argument(
+        "--repo",
+        metavar="PATH",
+        help="only sessions in this repository (its worktrees included)",
     )
     parser.add_argument(
         "--all",

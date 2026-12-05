@@ -52,8 +52,8 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   - `registry.py` — the plugin's own session records (`sessions/`).
   - `claude.py` — read-only access to Claude Code's files (config dirs, accounts, live
     sessions, transcripts).
-  - `restore.py` — interrupted-session detection, batching, account filter, resume
-    command.
+  - `restore.py` — interrupted-session detection, batching, account, repository and
+    name filters, resume command.
   - `attention.py` — whether a session works or waits for its user (`ps`, `next`),
     recorded by the mod (`signal`), and the bell rung on its terminal.
   - `waiting.py` — every session in Ghostty, listed for the mod's band in the

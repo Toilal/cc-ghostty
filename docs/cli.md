@@ -110,6 +110,10 @@ command (`/ghostty:<skill> [arguments]`).
 cc-ghostty list                       # interrupted sessions of the last batch
 cc-ghostty restore                    # reopen them as tabs, in their windows
 cc-ghostty restore --account work.com # only sessions of a Claude account (email match)
+cc-ghostty restore api web           # only the sessions named api and web (name, id or
+                                     # id prefix), even before the last batch
+cc-ghostty restore --repo ~/src/api   # only that repository's (worktrees included): its last batch
+cc-ghostty list --repo . --all        # every interrupted session of this repository
 cc-ghostty restore --all              # every interrupted session of the last 24 hours
 cc-ghostty restore --since 72 --all   # ... of the last 72 hours
 cc-ghostty restore --target current-window  # all in the current window
@@ -129,6 +133,13 @@ cc-ghostty restore --no-summary       # never where each stopped
 cc-ghostty list --scan --config-dir ~/.claude-work   # also scan this config dir
 cc-ghostty restore --scan --config-dir ~/.claude-work
 ```
+
+Sessions named on the command line (the name `list` shows, a command tab's with
+or without its `▶ `, else an id, or an id prefix of 4 characters or more) are looked
+for in the whole `--since` window, not only in the last batch, and come back in their
+windows and tab order. Write the names together, before or after the options. A name
+that matches nothing reopens nothing: `list` and `restore` exit 1. Two sessions with
+the same title both match; an id tells them apart.
 
 `list` and `restore` tell where each session stopped (last activity, last prompt,
 Claude's last text) when even the latest one stopped working over an hour ago: back the

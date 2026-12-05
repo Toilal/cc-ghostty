@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from cc_ghostty import claude, registry, runs
+from cc_ghostty import claude, registry, repos, runs, sessions
 
 BATCH_WINDOW_SECONDS = 120
 IDLE_FOR_SUMMARY_SECONDS = 3600
@@ -149,6 +149,62 @@ def filter_account(candidates: list[Candidate], pattern: str | None) -> list[Can
         return candidates
     needle = pattern.lower()
     return [c for c in candidates if needle in (c.account or "").lower()]
+
+
+def filter_repo(candidates: list[Candidate], path: str | None) -> list[Candidate]:
+    """The sessions of the repository holding `path`, its worktrees' included; none
+    for a path outside any repository."""
+    if not path:
+        return candidates
+    root = repos.repo_root(path)
+    if root is None:
+        return []
+    roots: dict[str, Path | None] = {}
+    for c in candidates:
+        if c.cwd not in roots:
+            roots[c.cwd] = repos.repo_root(c.cwd)
+    return [c for c in candidates if roots[c.cwd] == root]
+
+
+class NoMatch(LookupError):
+    """No candidate goes by this name or id."""
+
+    def __init__(self, query: str) -> None:
+        super().__init__(query)
+        self.query = query
+
+
+def _ids(candidate: Candidate) -> list[str]:
+    found = [candidate.session_id, candidate.resumes, candidate.run_id]
+    return [i for i in found if i]
+
+
+def _matching(candidates: list[Candidate], query: str) -> list[Candidate]:
+    name = query.removeprefix(runs.TITLE_PREFIX.strip()).strip()
+    named = [
+        c
+        for c in candidates
+        if c.title is not None and (c.title == query or (c.run_id and c.title == name))
+    ]
+    if named:
+        return named
+    exact = [c for c in candidates if query in _ids(c)]
+    if exact or len(query) < sessions.MIN_ID_PREFIX:
+        return exact
+    return [c for c in candidates if any(i.startswith(query) for i in _ids(c))]
+
+
+def select(candidates: list[Candidate], queries: list[str]) -> list[Candidate]:
+    """The candidates each query names: by title (a command tab's with or without
+    its `▶ `), else by id, else by id prefix. Raises NoMatch for a query that
+    names none."""
+    chosen: dict[int, Candidate] = {}
+    for query in queries:
+        found = _matching(candidates, query)
+        if not found:
+            raise NoMatch(query)
+        chosen.update((id(c), c) for c in found)
+    return [c for c in candidates if id(c) in chosen]
 
 
 def _run_pick(record: runs.RunRecord, closed: bool) -> bool:
