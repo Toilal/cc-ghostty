@@ -73,12 +73,14 @@ def test_a_new_window_opens_each_command_intact(
     real_run = subprocess.run
     windows: list[list[str]] = []
 
-    def run(argv: list[str], check: bool = False) -> None:
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         windows.append(argv[:4])
-        real_run(
+        return real_run(
             ["bash", argv[4]],
             env={**os.environ, "PATH": f"{stubs}:/usr/bin:/bin", "STUB_LOG": str(log)},
             check=True,
+            capture_output=True,
+            text=True,
         )
 
     monkeypatch.setattr(ghostty.subprocess, "run", run)

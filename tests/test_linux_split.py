@@ -381,6 +381,7 @@ def _pending(until: float) -> None:
     )
 
 
+@pytest.mark.spawns
 def test_the_dispatcher_runs_a_fresh_pane_once(pane_shell: Path) -> None:
     _pending(time.time() + 60)
 
@@ -391,6 +392,7 @@ def test_the_dispatcher_runs_a_fresh_pane_once(pane_shell: Path) -> None:
     assert not list(linux.registry.state_dir().glob("pane-pending*"))
 
 
+@pytest.mark.spawns
 def test_the_dispatcher_gives_a_login_shell_past_the_deadline(
     pane_shell: Path,
 ) -> None:
@@ -402,6 +404,7 @@ def test_the_dispatcher_gives_a_login_shell_past_the_deadline(
     assert not list(linux.registry.state_dir().glob("pane-pending*"))
 
 
+@pytest.mark.spawns
 def test_the_dispatcher_gives_a_login_shell_with_nothing_pending(
     pane_shell: Path,
 ) -> None:
