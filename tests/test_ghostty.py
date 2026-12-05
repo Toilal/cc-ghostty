@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from cc_ghostty.ghostty import linux as ghostty
@@ -34,6 +41,62 @@ def test_bootstrap_signals_once_siblings_are_open(monkeypatch, tmp_path):
         i for i, line in enumerate(script) if line.startswith("ghostty +new-tab")
     )
     assert script[-1] == "exec /bin/bash -lc first"
+
+
+RECORDER = """#!{python}
+import json, os, sys
+with open(os.environ["STUB_LOG"], "a") as log:
+    log.write(json.dumps([os.path.basename(sys.argv[0]), *sys.argv[1:]]) + "\\n")
+"""
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash")
+def test_a_new_window_opens_each_command_intact(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    for name in ("ghostty", "gdbus", "shell"):
+        (stubs / name).write_text(RECORDER.format(python=sys.executable))
+        (stubs / name).chmod(0o755)
+    (stubs / "sleep").write_text("#!/bin/sh\n")
+    (stubs / "sleep").chmod(0o755)
+    log = tmp_path / "log"
+    monkeypatch.setenv("SHELL", str(stubs / "shell"))
+    monkeypatch.setenv("GHOSTTY_SURFACE_ID", "0x1a")
+    commands = [
+        "claude --resume s1",
+        """echo "it's $HOME" > 'a file'""",
+        "npm run dev -- --port=3000 \\$PORT",
+    ]
+    real_run = subprocess.run
+    windows: list[list[str]] = []
+
+    def run(argv: list[str], check: bool = False) -> None:
+        windows.append(argv[:4])
+        real_run(
+            ["bash", argv[4]],
+            env={**os.environ, "PATH": f"{stubs}:/usr/bin:/bin", "STUB_LOG": str(log)},
+            check=True,
+        )
+
+    monkeypatch.setattr(ghostty.subprocess, "run", run)
+
+    ghostty.LinuxBackend().open_tabs(commands, "new-window")
+
+    assert windows == [["ghostty", "+new-window", "-e", "bash"]]
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    shell = str(stubs / "shell")
+    present = [c for c in calls if c[0] == "gdbus"]
+    assert len(present) == 2
+    assert present[0][-2] == "[<uint64 26>]"
+    assert [c for c in calls if c[0] != "gdbus"] == [
+        ["ghostty", "+new-tab", "-e", shell, "-lc", commands[1]],
+        ["ghostty", "+new-tab", "-e", shell, "-lc", commands[2]],
+        ["shell", "-lc", commands[0]],
+    ]
+    assert not list((tmp_path / "state").rglob("restore-*"))
 
 
 def _windows(*tabs: list[str]) -> list[dict[str, object]]:
