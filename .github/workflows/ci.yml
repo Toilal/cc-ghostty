@@ -175,7 +175,7 @@ jobs:
         # python-semantic-release refuses a pull request's detached merge commit;
         # artifacts built from a pull request are never published.
         if: github.event_name != 'pull_request'
-        run: uvx --from python-semantic-release semantic-release version --no-commit --no-tag --no-push
+        run: uv run --locked --only-group release semantic-release version --no-commit --no-tag --no-push
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -230,7 +230,7 @@ jobs:
 
       - name: Bump version
         id: version
-        run: uvx --from python-semantic-release semantic-release version
+        run: uv run --locked --only-group release semantic-release version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -248,7 +248,7 @@ jobs:
 
       - name: Publish release
         if: steps.version.outputs.released == 'true'
-        run: uvx --from python-semantic-release semantic-release publish
+        run: uv run --locked --only-group release semantic-release publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

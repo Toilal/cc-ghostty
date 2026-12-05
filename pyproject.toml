@@ -57,6 +57,9 @@ dev = [
 integration = [
     "pillow>=13.0.0; python_version >= '3.11'",  # integration tests run on the latest Python only
 ]
+release = [
+    "python-semantic-release>=10.7.0",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cc_ghostty"]
