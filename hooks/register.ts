@@ -172,30 +172,46 @@ async function forgetKeptHere($: EngineInterface, root: string): Promise<void> {
 /** Questions on their way, by repository: tool calls made together ask once. */
 const asking = new Map<string, Promise<HandedOver>>()
 
-/** Asks where work on `target` goes, unless the user chose this session for it
- * lately; resolves where it went, if anywhere. */
+/** Asks where work on `root` goes, unless the user chose this session for it
+ * lately; resolves where it went, if anywhere. `target` gives the route the
+ * question offers, its sessions as they are when it is asked. */
 function handOverOnce(
   $: EngineInterface,
-  target: Route & { root: string },
+  root: string,
   prompt: string,
+  target: () => Promise<Route & { root: string }>,
 ): Promise<HandedOver> {
-  const pending = asking.get(target.root)
+  const pending = asking.get(root)
   if (pending) return pending
   const answer = (async (): Promise<HandedOver> => {
-    if (await keepsHere($, target.root).catch(() => false)) return { unreachable: [] }
-    const handed = await handOver($, target, prompt)
-    if (!handed.went) await keepHere($, target.root).catch(() => undefined)
+    if (await keepsHere($, root).catch(() => false)) return { unreachable: [] }
+    const handed = await handOver($, await target(), prompt)
+    if (!handed.went) await keepHere($, root).catch(() => undefined)
     return handed
-  })().finally(() => asking.delete(target.root))
-  asking.set(target.root, answer)
+  })().finally(() => asking.delete(root))
+  asking.set(root, answer)
   return answer
+}
+
+/** How long a cc-ghostty command may take: a hook waits on it, and the tool call
+ * the guard holds with it. Those that drive Ghostty get above the CLI's own worst
+ * case (a split waits up to 10 s for its pane and reads the accessibility tree, 15 s
+ * at most, twice; `osascript` gets 30 s on macOS); those that read files and
+ * processes, far less. */
+const DRIVING_GHOSTTY_MS = 60_000
+const READING_MS = 10_000
+const DRIVING_COMMANDS = new Set(['open-tab', 'split', 'focus'])
+const DRIVING_WAITING_MOVES = new Set(['to', 'back', 'forward'])
+
+function cliTimeout(args: readonly string[]): number {
+  const [command = '', sub = ''] = args
+  const driving = DRIVING_COMMANDS.has(command) || (command === 'waiting' && DRIVING_WAITING_MOVES.has(sub))
+  return driving ? DRIVING_GHOSTTY_MS : READING_MS
 }
 
 async function cli($: EngineInterface, args: string[]): Promise<string> {
   const ran = await $.process.run(['python3', `${$.plugin.root}/bin/cc-ghostty`, ...args], {
-    // Above the CLI's own worst case: a split waits up to 10 s for its pane, and reads
-    // the accessibility tree (15 s at most) twice.
-    timeoutMs: 60_000,
+    timeoutMs: cliTimeout(args),
   })
   if (ran.exitCode !== 0) throw new Error(ran.stderr.trim() || `cc-ghostty ${args[0]} failed`)
   return ran.stdout
@@ -712,13 +728,42 @@ async function route($: EngineInterface, path: string): Promise<Route> {
   return JSON.parse(await cli($, ['route', path])) as Route
 }
 
+/** The repository a directory the guard met lies in, without the sessions a
+ * question asks for afresh. One in no repository is looked at again after
+ * UNROUTED_MS: a clone or a `git init` since. */
+type Routed = { root: string | null; temporary: boolean; at: number }
+const routed = new Map<string, Routed>()
+const UNROUTED_MS = 60_000
+const MAX_ROUTED = 200
+
+/** The repository `dir` lies in, from what the guard met or a `route` process;
+ * `fresh`: the route, when one ran. */
+async function routeOf($: EngineInterface, dir: string): Promise<Routed & { fresh?: Route }> {
+  const now = await $.clock.now()
+  const known = routed.get(dir)
+  if (known && (known.root !== null || now - known.at < UNROUTED_MS)) return known
+  const fresh = await route($, dir)
+  routed.delete(dir)
+  const oldest = routed.keys().next()
+  if (routed.size >= MAX_ROUTED && !oldest.done) routed.delete(oldest.value)
+  const found = { root: fresh.root, temporary: fresh.temporary, at: now }
+  routed.set(dir, found)
+  return { ...found, fresh }
+}
+
+const dirname = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
+
 async function findRoot($: EngineInterface): Promise<string | null> {
   const root = await $.session.root()
   return (await route($, root)).root ?? root
 }
 
+/** The session's repository, found once; a failure is tried again on the next call. */
 function currentRoot($: EngineInterface): Promise<string | null> {
-  sessionRoot ??= findRoot($)
+  sessionRoot ??= findRoot($).catch((error: unknown) => {
+    sessionRoot = undefined
+    throw error
+  })
   return sessionRoot
 }
 
@@ -1099,7 +1144,9 @@ export const register: Register = (on, options) => {
     if (runTarget !== 'here' && inGhostty) await registerRunTool($)
     if (e.isInteractive && inGhostty && (autoSwitch !== 'off' || bandAlways)) {
       startedAt = await $.clock.now()
-      const dir = (waitingDir = (await cli($, ['waiting', 'where'])).trim())
+      const dir = (await cli($, ['waiting', 'where']).catch(() => '')).trim()
+      if (!dir) return next(e)
+      waitingDir = dir
       void cli($, ['waiting', 'start', '--order', order]).catch(() => undefined)
       const own = await $.session.id()
       // The watcher knows the session by its tab's id, which a conversation Claude
@@ -1328,9 +1375,10 @@ export const register: Register = (on, options) => {
     const where = HAND_OVER_WHERE.find(w => w === input.where)
     // What the user asks for wins over a "Keep working here" they gave before.
     if (where) await forgetKeptHere($, target.root).catch(() => undefined)
+    const root = target.root
     const { went, unreachable } = where
-      ? await handOver($, { ...target, root: target.root }, input.prompt, where)
-      : await handOverOnce($, { ...target, root: target.root }, input.prompt)
+      ? await handOver($, { ...target, root }, input.prompt, where)
+      : await handOverOnce($, root, input.prompt, async () => ({ ...target, root }))
     const failed = unreachableNote(unreachable)
     if (!went) {
       return { result: `The user wants this done here, in this session. Go ahead with it.${failed}` }
@@ -1410,17 +1458,22 @@ export const register: Register = (on, options) => {
     const here = await currentRoot($)
     if (here && (path === here || path.startsWith(`${here}/`))) return next(e)
 
-    const target = await route($, path)
+    const dir = e.tool === 'Bash' ? path : dirname(path)
+    const found = await routeOf($, dir)
     // A clone in a scratchpad is read or tried out, not a project to hand over.
-    if (!target.root || target.root === here || target.temporary) return next(e)
+    if (!found.root || found.root === here || found.temporary) return next(e)
 
-    const prompt = lastPrompt ?? `Continue this in ${target.root}.`
-    const { went, unreachable } = await handOverOnce($, { ...target, root: target.root }, prompt)
+    const root = found.root
+    const prompt = lastPrompt ?? `Continue this in ${root}.`
+    const { went, unreachable } = await handOverOnce($, root, prompt, async () => ({
+      ...(found.fresh ?? (await route($, dir))),
+      root,
+    }))
     if (!went) return next(e)
     return {
       deny:
-        `cc-ghostty: the user handed the work on ${target.root} over to ${went}, with their last prompt.${unreachableNote(unreachable)} ` +
-        `Do not change ${target.root} from this session; finish only what belongs here and tell the user where the rest went. ` +
+        `cc-ghostty: the user handed the work on ${root} over to ${went}, with their last prompt.${unreachableNote(unreachable)} ` +
+        `Do not change ${root} from this session; finish only what belongs here and tell the user where the rest went. ` +
         'That session reports back here as it goes.',
     }
   }).catch(($, e, next) => next(e))
