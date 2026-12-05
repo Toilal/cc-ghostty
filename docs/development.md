@@ -57,7 +57,7 @@ plugin cache, as `ghostty@skills-dir`, hooks and mod included:
 
 - Python changes apply at the next call: hooks and the mod run `bin/cc-ghostty` from
   the clone;
-- the mod (`hooks/register.ts`) reloads when you save it;
+- the mod (`hooks/register.ts` and the modules it imports) reloads when you save it;
 - `hooks/hooks.json`, `skills/` and `plugin.json` changes apply to new sessions (or
   after `/reload-plugins`).
 

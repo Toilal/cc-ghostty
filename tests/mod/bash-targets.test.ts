@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { bashTargets } from '../../hooks/bash-targets'
+import { bashTargets, toolTargets } from '../../hooks/bash-targets'
 
 /** A command line, and the places it writes as written (`.` where it starts). */
 const ROWS: [string, string[]][] = [
@@ -82,4 +82,12 @@ test('never throws', () => {
   for (const command of ['(', ')', '$(', '`', '"', "'", '\\', '>', '<<', 'cd', 'git -C', '(((cd x', 'a ) b ) c', '${', '$((']) {
     expect(() => bashTargets(command)).not.toThrow()
   }
+})
+
+test('toolTargets: a file tool writes its path, Bash what its command writes', () => {
+  expect(toolTargets({ tool: 'Edit', file_path: '/w/other/a.py' })).toEqual(['/w/other/a.py'])
+  expect(toolTargets({ tool: 'NotebookEdit', notebook_path: 'n.ipynb' })).toEqual(['n.ipynb'])
+  expect(toolTargets({ tool: 'Bash', command: 'rm -rf /w/other/src' })).toEqual(['/w/other/src'])
+  expect(toolTargets({ tool: 'Bash', command: 'git log' })).toEqual([])
+  expect(toolTargets({ tool: 'Bash' })).toEqual([])
 })

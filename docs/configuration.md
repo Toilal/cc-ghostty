@@ -13,6 +13,8 @@
 | `hand_over` | `ask`, `ghostty`, `here` | when Claude is about to change another repository, or you ask for work there: ask whether to send it to a tab open on it, a new tab, or keep working here; ask only in sessions running in Ghostty; never ask ([details](how-it-works.md#handing-work-over-to-another-repository)) |
 | `auto_name` | `true`, `false` | name each new session you start after its repository ([details](how-it-works.md#naming-sessions)) |
 | `run_commands` | `ask`, `here`, `pane-right`, `pane-down`, `pane-left`, `pane-up`, `tab` | where a command Claude starts that keeps running or needs you runs: ask each time, in the session as without the plugin, or without asking in a pane on that side or a new tab |
+| `run_commands_also` | `[]` (a list of commands) | commands `run_commands` handles beside those cc-ghostty knows, each by its first words: `just serve` covers `just serve --port 3`, not `just serve-docs` ([details](how-it-works.md#commands-to-watch-or-answer)) |
+| `run_commands_never` | `[]` (a list of commands) | commands Claude always runs in its session, each by its first words (`ssh`); they win over `run_commands_also` |
 | `same_account` | `false`, `true` | the Claude sessions cc-ghostty opens start on the account of the session opening them, rather than on the one a new terminal would pick in their directory ([details](how-it-works.md#account-of-new-sessions)) |
 
 Set them in Claude Code with `/plugin configure ghostty@cc-ghostty`, or in `/plugin`:

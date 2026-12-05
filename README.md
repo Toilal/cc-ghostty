@@ -110,8 +110,10 @@ asks first, in Claude Code's own question dialog:
 
 The first answer is what Claude Code does without the plugin. Tired of the question?
 The `run_commands` plugin option picks for you: `here`, `pane-right`, `pane-down`,
-`pane-left`, `pane-up` or `tab` (`ask` by default). Say where in your request ("start
-the server on the right") and that wins over both. Where a command goes is the plugin's
+`pane-left`, `pane-up` or `tab` (`ask` by default); `run_commands_also` and
+`run_commands_never` add commands to those it knows or take some away (`just serve`,
+`ssh`). Say where in your request ("start the server on the right") and that wins over
+both. Where a command goes is the plugin's
 question, whether it runs stays Claude Code's: a command it would ask about with Bash
 is asked about first, one it would refuse never starts. Stop a dev server (Ctrl-C) and its
 pane stays, a shell with the command in its history: Up brings it back, to run it
@@ -235,7 +237,8 @@ nothing anywhere.
   directory, `CLAUDE_CONFIG_DIR`, Claude's pid, Ghostty tab) and how it ended. The
   first two also start a background snapshot of Ghostty's windows and tab titles, at
   most every 20 seconds. A hook never fails a session: errors are swallowed.
-- **The mod** (`hooks/register.ts`, loaded by `hooks/hooks.json`):
+- **The mod** (`hooks/register.ts` and the modules it imports, loaded by
+  `hooks/hooks.json`):
   - names each new session you start yourself after its repository, by running
     `/rename` (resumed and restored sessions keep theirs);
   - adds three tools, `hand_over`, `report_back` (a handed-over task's progress,

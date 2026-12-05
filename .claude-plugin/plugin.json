@@ -123,6 +123,20 @@
         "tab"
       ],
       "default": "ask"
+    },
+    "run_commands_also": {
+      "type": "string",
+      "multiple": true,
+      "title": "More commands run_commands handles",
+      "description": "Commands run_commands handles beside those cc-ghostty knows, each given by its first words (just serve, make run): a command starting with them, after VAR=value, env, sudo, uv run, npx and the like, is offered a pane or a tab. just serve covers just serve --port 3, not just serve-docs.",
+      "default": []
+    },
+    "run_commands_never": {
+      "type": "string",
+      "multiple": true,
+      "title": "Commands run_commands leaves alone",
+      "description": "Commands Claude always runs in its session, as without the plugin, each given by its first words (ssh, npm run dev); they win over run_commands_also and over the commands cc-ghostty knows.",
+      "default": []
     }
   },
   "network": {
