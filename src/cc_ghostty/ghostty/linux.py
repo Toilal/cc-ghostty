@@ -367,7 +367,11 @@ class LinuxBackend:
     name = "Ghostty (GTK, D-Bus)"
 
     def available(self) -> bool:
-        return shutil.which("ghostty") is not None and shutil.which("gdbus") is not None
+        return self.missing() is None
+
+    def missing(self) -> str | None:
+        absent = [c for c in ("ghostty", "gdbus") if shutil.which(c) is None]
+        return f"{' and '.join(absent)} not found" if absent else None
 
     def _new_tab(self, command: str) -> None:
         _run(

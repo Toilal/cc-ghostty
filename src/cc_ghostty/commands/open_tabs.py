@@ -26,6 +26,7 @@ from cc_ghostty.commands.open_tab import (
     PaneSpec,
     PlanError,
     TabPlan,
+    drivable,
     open_planned,
     opening_lock,
     plan_panes,
@@ -123,6 +124,9 @@ def build_plans(tabs: list[Any], save: bool) -> list[TabPlan]:
 
 
 def run(args: argparse.Namespace) -> int:
+    terminal = ghostty.backend()
+    if not args.dry_run and not drivable(terminal):
+        return 1
     try:
         text = sys.stdin.read() if args.plan == "-" else Path(args.plan).read_text()
         window, tabs = read_plan(text)
@@ -130,8 +134,7 @@ def run(args: argparse.Namespace) -> int:
     except (OSError, PlanError) as error:
         print(f"cc-ghostty: {args.plan}: {error}", file=sys.stderr)
         return 1
-    terminal = ghostty.backend()
-    if args.dry_run or not terminal.available():
+    if args.dry_run:
         print_plans(plans)
         return 0
     unopened = 0

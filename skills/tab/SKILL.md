@@ -72,7 +72,9 @@ When the user names a project rather than a path:
 
 ## After opening
 
-Say in one line what opened and its name. If a session already runs on that project
+Say in one line what opened and its name. On `cc-ghostty: Ghostty cannot be driven
+here: …`, nothing opened: tell the user what is missing, and offer the command to run
+by hand (the same call with `--dry-run` prints it). If a session already runs on that project
 (`cc-ghostty ps --repo DIRECTORY`), say so and offer `cc-ghostty focus NAME` instead of
 a second session, unless the user asked for a new one.
 
