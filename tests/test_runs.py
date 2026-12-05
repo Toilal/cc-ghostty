@@ -74,6 +74,23 @@ def test_the_command_knows_it_runs_in_a_tab_cc_ghostty_opened(
 
 
 @pytest.mark.spawns
+def test_the_command_knows_the_session_that_handed_its_task_over(
+    isolated_home: Path,
+) -> None:
+    record = runs.create(
+        "command",
+        isolated_home,
+        f'echo "${runs.HANDED_OVER_BY_ENV}" > handed-over-by',
+        "probe",
+        handed_over_by="web-id",
+    )
+
+    _launch(record).wait(10)
+
+    assert (isolated_home / "handed-over-by").read_text().strip() == "web-id"
+
+
+@pytest.mark.spawns
 def test_ctrl_c_reaches_the_command(isolated_home: Path) -> None:
     probe = (
         "import signal; open('sigint', 'w')"

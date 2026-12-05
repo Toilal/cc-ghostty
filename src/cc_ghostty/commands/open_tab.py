@@ -28,7 +28,10 @@ def new_tab_record(args: argparse.Namespace) -> runs.RunRecord | None:
         return runs.create("command", directory, args.run, args.name, save=save)
     name = args.name or delegate.session_name_for(directory)
     command = delegate.claude_command(directory, name, args.prompt)
-    return runs.create("claude", directory, command, name, save=save)
+    handed_over_by = getattr(args, "handed_over_by", None)
+    return runs.create(
+        "claude", directory, command, name, save=save, handed_over_by=handed_over_by
+    )
 
 
 def describe(record: runs.RunRecord) -> str:

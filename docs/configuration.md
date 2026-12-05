@@ -10,6 +10,8 @@
 | `auto_switch` | `off`, `questions`, `all` | once you are idle, take you to the sessions waiting for you: none, questions and permissions only, or finished turns too ([details](band.md#taken-to-them-once-you-are-idle)) |
 | `auto_switch_delay` | `3` (seconds, 1 at least) | how long you must be idle before `auto_switch` starts its 5-second countdown |
 | `notify` | `all`, `questions`, `off` | what rings a session's tab: a question, a permission or a finished turn; questions and permissions only; nothing |
+| `hand_over` | `ask`, `ghostty`, `here` | when Claude is about to change another repository, or you ask for work there: ask whether to send it to a tab open on it, a new tab, or keep working here; ask only in sessions running in Ghostty; never ask ([details](how-it-works.md#handing-work-over-to-another-repository)) |
+| `auto_name` | `true`, `false` | name each new session you start after its repository ([details](how-it-works.md#naming-sessions)) |
 | `run_commands` | `ask`, `here`, `pane-right`, `pane-down`, `pane-left`, `pane-up`, `tab` | where a command Claude starts that keeps running or needs you runs: ask each time, in the session as without the plugin, or without asking in a pane on that side or a new tab |
 | `same_account` | `false`, `true` | the Claude sessions cc-ghostty opens start on the account of the session opening them, rather than on the one a new terminal would pick in their directory ([details](how-it-works.md#account-of-new-sessions)) |
 
@@ -32,7 +34,7 @@ applies after the next turn.
 | Variable | Effect |
 | --- | --- |
 | `CC_GHOSTTY_CONFIG_DIRS` | more Claude config dirs to look into, besides `~/.claude`, the current `CLAUDE_CONFIG_DIR` and claude-switch's accounts (`:` between them) |
-| `CC_GHOSTTY_AUTO_NAME` | `0`: do not name new sessions after their repository |
+| `CC_GHOSTTY_AUTO_NAME` | `0`: do not name new sessions after their repository, as `auto_name` off |
 | `CC_GHOSTTY_SAME_ACCOUNT` | `1` or `0`: overrides `same_account`, also for cc-ghostty run outside Claude |
 
 Set by cc-ghostty for the processes it starts, not meant to be set by hand:
@@ -40,6 +42,7 @@ Set by cc-ghostty for the processes it starts, not meant to be set by hand:
 | Variable | Use |
 | --- | --- |
 | `CC_GHOSTTY_RUN_ID` | the record of a tab or pane cc-ghostty opened, for its launcher; the mod leaves the session there unnamed |
+| `CC_GHOSTTY_HANDED_OVER_BY` | the session that handed over the task a new tab was opened for: the one its reports go to |
 | `CC_GHOSTTY_HISTORY` | the command a stopped tab's shell puts in its history |
 | `CC_GHOSTTY_ZDOTDIR` | the user's `ZDOTDIR`, kept while that shell (zsh) loads cc-ghostty's rc files |
 

@@ -32,6 +32,10 @@ export type Setup = {
   temporary?: boolean
   /** cc-ghostty commands exiting 1. */
   failing?: string[]
+  /** cc-ghostty commands exiting 1 the first time only. */
+  failingOnce?: string[]
+  /** cc-ghostty commands that never answer: killed once their timeout passes. */
+  hanging?: string[]
   /** The answers to the questions, in turn; undefined dismisses one. */
   answers?: Answer[]
   /** How a send to a session ends, delivered unless said otherwise; `reject` leaves
@@ -43,6 +47,8 @@ export type Setup = {
 export type World = {
   /** The cc-ghostty commands run, without `python3 <root>/bin/cc-ghostty`. */
   ran: string[][]
+  /** The timeout each of them got, in turn. */
+  timeouts: (number | undefined)[]
   /** The questions asked, with their options. */
   asked: { question: string; options: string[] }[]
   sent: { to: string; text: string }[]
@@ -57,6 +63,8 @@ const rootOf = (path: string) => (path.startsWith('/work/') ? path.split('/').sl
 /** A session in /work/web, its tool calls answered once the mod lets them through. */
 export function world(on: On, setup: Setup = {}): World {
   const ran: string[][] = []
+  const timeouts: (number | undefined)[] = []
+  const failedOnce = new Set<string>()
   const asked: World['asked'] = []
   const sent: World['sent'] = []
   const passed: string[] = []
@@ -66,10 +74,18 @@ export function world(on: On, setup: Setup = {}): World {
   on('session.cwd', () => ({ value: WEB }))
   on('session.root', () => ({ value: WEB }))
   on('session.id', () => ({ value: 'web-id' }))
-  on('process.run', (_, e) => {
+  on('process.run', async (_, e) => {
     const args = e.argv.slice(2)
+    const command = args[0] ?? ''
     ran.push(args)
-    const fails = setup.failing?.includes(args[0] ?? '') ?? false
+    timeouts.push(e.init?.timeoutMs)
+    if (setup.hanging?.includes(command)) {
+      await clock.sleep(e.init?.timeoutMs ?? 30_000)
+      return { deny: `cc-ghostty ${command} timed out` }
+    }
+    const failsOnce = (setup.failingOnce?.includes(command) ?? false) && !failedOnce.has(command)
+    if (failsOnce) failedOnce.add(command)
+    const fails = failsOnce || (setup.failing?.includes(command) ?? false)
     const root = args[0] === 'route' ? rootOf(args[1] ?? '') : null
     const route = {
       root,
@@ -79,7 +95,7 @@ export function world(on: On, setup: Setup = {}): World {
     return {
       value: {
         exitCode: fails ? 1 : 0,
-        stdout: args[0] === 'route' ? JSON.stringify(route) : '',
+        stdout: command === 'route' ? JSON.stringify(route) : command === 'auto-name' ? 'web\n' : '',
         stderr: fails ? `cc-ghostty: ${args[0]} failed` : '',
         isStdoutTruncated: false,
         isStderrTruncated: false,
@@ -102,8 +118,11 @@ export function world(on: On, setup: Setup = {}): World {
     passed.push(e.tool)
     return { result: `${e.tool} ran` }
   })
-  return { ran, asked, sent, passed, clock }
+  return { ran, timeouts, asked, sent, passed, clock }
 }
 
 /** The cc-ghostty commands run but the routes asked. */
 export const opened = (w: World) => w.ran.filter(args => args[0] !== 'route')
+
+/** The paths routed, the session's own repository's left out. */
+export const routes = (w: World) => w.ran.filter(args => args[0] === 'route' && args[1] !== WEB).map(args => args[1])
