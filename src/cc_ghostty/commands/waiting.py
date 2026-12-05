@@ -5,8 +5,8 @@ import re
 import sys
 from datetime import datetime
 
-from cc_ghostty import attention, ghostty, redact, sessions, waiting
-from cc_ghostty.waiting import files, moves, roster
+from cc_ghostty import attention, ghostty, redact, sessions
+from cc_ghostty.waiting import files, moves, roster, watcher
 
 _DURATION = re.compile(r"^(\d+)\s*([smhd]?)$")
 _UNIT_SECONDS = {"": 60, "s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -24,7 +24,7 @@ def _status() -> None:
         print(f"Paused until {datetime.fromtimestamp(until):%H:%M}.")
     if files.by_hand():
         print("Paused: you walk the round yourself (`waiting resume` to switch again).")
-    print("Watching." if waiting.is_watching() else "Not watching (queue empty).")
+    print("Watching." if watcher.is_watching() else "Not watching (queue empty).")
     queued = roster.queue(sessions.live(), attention.all_recorded())
     if not queued:
         print("No session is waiting for you.")
@@ -53,7 +53,7 @@ def run(args: argparse.Namespace) -> int:
         print(f"Auto switch paused until {until:%H:%M}.")
     elif args.action == "resume":
         files.resume()
-        waiting.ensure_watching()
+        watcher.ensure_watching()
         print("Auto switch resumed.")
     elif args.action in ("back", "forward"):
         step = -1 if args.action == "back" else 1
@@ -88,7 +88,7 @@ def run(args: argparse.Namespace) -> int:
     elif args.action == "start":
         if args.order:
             roster.set_order(args.order)
-        waiting.ensure_watching()
+        watcher.ensure_watching()
     elif args.action == "where":
         print(files.state_dir())
     else:

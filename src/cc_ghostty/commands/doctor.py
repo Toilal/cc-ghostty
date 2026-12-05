@@ -18,8 +18,8 @@ from cc_ghostty import (
     redact,
     registry,
     sessions,
-    waiting,
 )
+from cc_ghostty.waiting import watcher
 
 OK, WARN, FAIL = "ok", "warn", "FAIL"
 MACOS_MIN_VERSION = (1, 3)
@@ -303,7 +303,7 @@ def checks() -> list[Check]:
     records = registry.all_records()
     options = _options(records)
     in_ghostty = [s for s in live if s.in_ghostty]
-    watching = waiting.is_watching()
+    watching = watcher.is_watching()
     return [
         *platform,
         _inside_ghostty(),

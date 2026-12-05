@@ -30,9 +30,9 @@ def _due(name: str, interval: float) -> bool:
 def _snapshot_soon(interval: float = layout.MIN_INTERVAL_SECONDS) -> None:
     """A snapshot in the background, unless the watcher runs: it takes them itself,
     from the tabs it reads anyway, without starting a process."""
-    from cc_ghostty import waiting
+    from cc_ghostty.waiting import watcher
 
-    if not waiting.is_watching():
+    if not watcher.is_watching():
         layout.snapshot_soon(interval)
 
 
