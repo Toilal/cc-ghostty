@@ -3,7 +3,8 @@
 ## Remembering sessions
 
 - A `SessionStart` hook records each interactive session (id, cwd, `CLAUDE_CONFIG_DIR`,
-  Claude's pid, Ghostty surface) under `~/.local/state/cc-ghostty/`; the `Stop` hook
+  Claude's pid, Ghostty surface) under the [state directory](configuration.md#state-directory)
+  (`~/.local/state/cc-ghostty/` on Linux, the path used below); the `Stop` hook
   records a session the plugin was loaded into after it started. A `SessionEnd` hook
   records how it ended. Non-interactive runs (`claude -p`, the SDK) are ignored.
 - A session is **interrupted** when its process is gone without a deliberate exit
