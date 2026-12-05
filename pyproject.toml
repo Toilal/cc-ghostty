@@ -61,9 +61,6 @@ integration = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/cc_ghostty"]
 
-[tool.hatch.build.targets.sdist]
-exclude = ["/demo"]
-
 # Ahead of any index from a contributor's own uv config: the lock file resolves
 # against PyPI only.
 [[tool.uv.index]]
@@ -137,10 +134,6 @@ ignore = [
 [tool.ruff.lint.isort]
 # `X | None` annotations on Python 3.9, the `python3` macOS ships.
 required-imports = ["from __future__ import annotations"]
-
-[tool.ruff.lint.per-file-ignores]
-"demo/**" = ["PT", "I002"]  # the demo's projects are standalone: unittest, no pytest
-"demo/video/**" = ["RUF001", "RUF002"]  # on-screen text uses typographic signs (×)
 
 [tool.mypy]
 # The oldest mypy checks for; the CI runs the tests on 3.9 too.

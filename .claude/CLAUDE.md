@@ -121,6 +121,12 @@ in CI): python-semantic-release derives versions and the changelog from them.
 - `gh-pages` is an orphan branch holding the static site
   (https://toilal.github.io/cc-ghostty/, GitHub Pages from the branch, no build) and the
   demo video the README shows; edit it in a worktree (`.claude/worktrees/gh-pages`).
+- `demo` is an orphan branch holding the Brewly demo, the tooling that records and
+  edits the README video (and its `demo-video` skill) and the plugin's icon script,
+  kept out of the plugin's branches, which hold only the plugin and what builds,
+  tests and documents it. Work on the demo or the video in its worktree
+  (`.claude/worktrees/demo`, `git worktree add .claude/worktrees/demo demo`); it runs
+  the plugin of the main checkout.
 - Claude Code caches installed plugins by `plugin.json`'s `version`: unreleased changes
   never reach plugin users.
 
