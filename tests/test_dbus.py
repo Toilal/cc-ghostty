@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import shutil
 import socket
 import struct
+import tempfile
 import threading
 from pathlib import Path
 
@@ -72,15 +74,18 @@ class FakeBus:
 
 
 @pytest.fixture
-def bus(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
-    path = tmp_path / "bus"
+def bus(monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
+    # macOS's tmp_path outgrows the 104 bytes a Unix socket's path may take.
+    short = Path(tempfile.mkdtemp(dir="/tmp"))
+    path = short / "bus"
 
     def start(answers: dict[str, tuple[int, str, bytes]]) -> FakeBus:
         fake = FakeBus(path, answers)
         monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={path},guid=x")
         return fake
 
-    return start
+    yield start
+    shutil.rmtree(short, ignore_errors=True)
 
 
 def test_a_call_answered_with_a_uint64(bus) -> None:  # type: ignore[no-untyped-def]
