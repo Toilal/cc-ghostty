@@ -1,0 +1,314 @@
+from __future__ import annotations
+
+import re
+import shutil
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from cc_ghostty import (
+    __version__,
+    attention,
+    idle,
+    procs,
+    registry,
+    sessions,
+    waiting,
+)
+from cc_ghostty.cli import build_parser
+from cc_ghostty.commands import doctor
+from cc_ghostty.ghostty import linux
+from tests.conftest import write_account
+
+EMAIL = "jane.doe@example.com"
+README = Path(__file__).parent.parent / "README.md"
+
+
+class Machine:
+    """What doctor would find on a machine, all of it stubbed."""
+
+    def __init__(self) -> None:
+        self.replies: dict[str, str | None] = {
+            "gdbus call": "(true,)",
+            "ghostty +version": "Ghostty 1.4.0\n\nVersion\n  - version: 1.4.0",
+            "claude --version": "2.1.337 (Claude Code)",
+        }
+        self.missing: set[str] = set()
+        self.windows: list[dict[str, object]] | None = [{"active": True}]
+        self.idle: float | None = 12.0
+        self.watching = True
+        self.live: list[sessions.Session] = []
+
+
+@pytest.fixture
+def machine(monkeypatch: pytest.MonkeyPatch) -> Machine:
+    found = Machine()
+
+    def run(argv: list[str]) -> str | None:
+        return found.replies.get(" ".join(argv[:2]))
+
+    def which(tool: str) -> str | None:
+        return None if tool in found.missing else f"/usr/bin/{tool}"
+
+    monkeypatch.setattr(doctor, "_run", run)
+    monkeypatch.setattr(doctor, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(shutil, "which", which)
+    monkeypatch.setattr(linux, "pane_config_included", lambda: True)
+    monkeypatch.setattr(linux, "accessible_windows", lambda with_tabs: found.windows)
+    monkeypatch.setattr(idle, "seconds", lambda: found.idle)
+    monkeypatch.setattr(waiting, "is_watching", lambda: found.watching)
+    monkeypatch.setattr(sessions, "live", lambda: found.live)
+    monkeypatch.setattr(procs, "is_alive", lambda pid, start=None: True)
+    return found
+
+
+def _check(label: str) -> doctor.Check:
+    found = [c for c in doctor.checks() if c.label == label]
+    assert len(found) == 1, f"{label}: {found}"
+    return found[0]
+
+
+def _session(session_id: str, in_ghostty: bool = True) -> sessions.Session:
+    return sessions.Session(
+        session_id=session_id,
+        pid=100,
+        cwd="/work/api",
+        name="api",
+        account=None,
+        config_dir=None,
+        repo="/work/api",
+        ghostty_surface_id="0x1" if in_ghostty else None,
+        in_ghostty=in_ghostty,
+    )
+
+
+def _record(session_id: str, **fields: object) -> None:
+    registry.SessionRecord(  # type: ignore[arg-type]
+        session_id=session_id, cwd="/work/api", claude_pid=100, **fields
+    ).save()
+
+
+def _doctor(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str]:
+    # The module patched, not one a test dropped from sys.modules imports anew.
+    code = doctor.run(build_parser().parse_args(["doctor", *args]))
+    return code, capsys.readouterr().out
+
+
+def test_doctor_masks_home_paths_and_emails_unless_full(
+    machine: Machine, capsys: pytest.CaptureFixture[str], isolated_home: Path
+) -> None:
+    (isolated_home / ".claude").mkdir()
+    write_account(isolated_home / ".claude.json", EMAIL)
+
+    _, masked = _doctor(capsys)
+    _, full = _doctor(capsys, "--full")
+
+    assert str(isolated_home) not in masked
+    assert EMAIL not in masked
+    assert "config ~/.claude" in masked
+    assert "j…@e….com" in masked
+    assert f"config {isolated_home}/.claude" in full
+    assert EMAIL in full
+
+
+def test_a_config_dir_outside_the_home_is_printed_as_is(
+    machine: Machine,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    elsewhere = tmp_path / "accounts" / "work"
+    elsewhere.mkdir(parents=True)
+    monkeypatch.setenv("CC_GHOSTTY_CONFIG_DIRS", str(elsewhere))
+
+    _, out = _doctor(capsys)
+
+    assert f"config {elsewhere}" in out
+
+
+@pytest.mark.parametrize(
+    ("output", "version"),
+    [
+        ("2.1.337 (Claude Code)", (2, 1, 337)),
+        ("Ghostty 1.4.0\n\nVersion\n  - version: 1.4.0", (1, 4, 0)),
+        ("claude, version unknown", ()),
+        (None, ()),
+    ],
+)
+def test_versions_are_read_from_the_first_dotted_number(output, version):
+    assert doctor._version(output, 3) == version
+
+
+def test_claude_code_too_old_for_the_mod_fails(
+    machine: Machine, capsys: pytest.CaptureFixture[str]
+) -> None:
+    machine.replies["claude --version"] = "2.1.300 (Claude Code)"
+
+    check = _check("Claude Code")
+    code, _ = _doctor(capsys)
+
+    assert check.status == doctor.FAIL
+    assert "the mod needs 2.1.332+: no band, no naming, no hand-over" in check.detail
+    assert code == 1
+
+
+def test_claude_code_recent_enough_or_unreadable(machine: Machine) -> None:
+    assert _check("Claude Code").status == doctor.OK
+    machine.replies["claude --version"] = None
+    assert _check("Claude Code").status == doctor.WARN
+
+
+def test_the_minimum_claude_code_is_the_readme_one() -> None:
+    required = re.search(r"Claude Code \((\d+\.\d+\.\d+)\+", README.read_text())
+
+    assert required is not None
+    assert required.group(1) == doctor._dotted(doctor.MIN_CLAUDE_CODE)
+
+
+@pytest.mark.parametrize(
+    ("output", "status"),
+    [
+        ("Ghostty 1.4.0", doctor.OK),
+        ("Ghostty 1.3.1", doctor.FAIL),
+        (None, doctor.WARN),
+    ],
+)
+def test_the_ghostty_version_on_linux(
+    machine: Machine, output: str | None, status: str
+) -> None:
+    machine.replies["ghostty +version"] = output
+
+    assert _check("ghostty").status == status
+
+
+def test_a_missing_ghostty_or_claude_gives_one_line_each(
+    machine: Machine, capsys: pytest.CaptureFixture[str]
+) -> None:
+    machine.missing = {"ghostty", "claude"}
+
+    code, out = _doctor(capsys)
+
+    assert code == 1
+    assert re.search(r"^\[FAIL\] ghostty +not found$", out, re.MULTILINE)
+    assert re.search(r"^\[FAIL\] claude +not found$", out, re.MULTILINE)
+    assert "Claude Code" not in out
+    assert "Traceback" not in out
+
+
+@pytest.mark.parametrize(
+    ("windows", "status", "detail"),
+    [
+        ([{"active": True}, {}], doctor.OK, "2 Ghostty window(s)"),
+        (None, doctor.WARN, "no tab order, no automatic switch"),
+        ([], doctor.WARN, "no tab order, no automatic switch"),
+    ],
+)
+def test_the_accessibility_bus(
+    machine: Machine,
+    windows: list[dict[str, object]] | None,
+    status: str,
+    detail: str,
+) -> None:
+    machine.windows = windows
+
+    check = _check("accessibility bus")
+
+    assert check.status == status
+    assert detail in check.detail
+
+
+def test_the_accessibility_bus_is_not_checked_without_ghostty_on_dbus(
+    machine: Machine,
+) -> None:
+    machine.replies["gdbus call"] = "(false,)"
+
+    assert "not checked" in _check("accessibility bus").detail
+
+
+def test_no_idle_time_warns_only_with_auto_switch_on(machine: Machine) -> None:
+    assert _check("idle time").status == doctor.OK
+    machine.idle = None
+    check = _check("idle time")
+    assert check.status == doctor.OK
+    assert "only `auto_switch` needs it" in check.detail
+
+    _record("s1", plugin_options={"auto_switch": "questions"})
+    check = _check("idle time")
+
+    assert check.status == doctor.WARN
+    assert "`auto_switch` never fires on this desktop" in check.detail
+
+
+def test_the_watcher(machine: Machine) -> None:
+    assert _check("watcher").status == doctor.OK
+    machine.watching = False
+    assert _check("watcher").status == doctor.OK
+    machine.live = [_session("s1"), _session("s2"), _session("s3", in_ghostty=False)]
+
+    check = _check("watcher")
+
+    assert check.status == doctor.WARN
+    assert "not running though 2 session(s) run in Ghostty" in check.detail
+    assert "`cc-ghostty waiting log`" in check.detail
+
+
+def test_the_watcher_is_not_needed_without_the_band_nor_switches(
+    machine: Machine,
+) -> None:
+    machine.watching = False
+    machine.live = [_session("s1")]
+    _record("s1", plugin_options={"band": "switches", "auto_switch": "off"})
+
+    assert _check("watcher").status == doctor.OK
+
+
+def test_the_mod_reports_the_sessions_states(machine: Machine) -> None:
+    machine.live = [_session("s1"), _session("s2"), _session("s3")]
+    _record("s1")
+    _record("s2")
+    attention.record("s1", attention.WORKING)
+
+    check = _check("mod")
+
+    assert check.status == doctor.OK
+    assert check.detail == "1 of 2 report their state"
+
+
+def test_the_mod_not_loaded(machine: Machine) -> None:
+    machine.watching = False
+    machine.live = [_session("s1")]
+    _record("s1")
+
+    check = _check("mod")
+
+    assert check.status == doctor.WARN
+    assert "Claude Code 2.1.332+, then `/reload-plugins`" in check.detail
+
+
+def test_sessions_on_another_plugin_version_warn(machine: Machine) -> None:
+    _record("s1", plugin_version=__version__)
+    assert _check("versions").status == doctor.OK
+
+    _record("s2", plugin_version="0.0.1")
+    _record("s3", plugin_version="0.0.1")
+    _record("s4")
+    check = _check("versions")
+
+    assert check.status == doctor.WARN
+    assert check.detail == (
+        f"this cc-ghostty is {__version__}, 2 session(s) run plugin 0.0.1"
+    )
+
+
+def test_doctor_exits_0_on_warnings(
+    machine: Machine, capsys: pytest.CaptureFixture[str]
+) -> None:
+    machine.windows = None
+    machine.idle = None
+
+    code, out = _doctor(capsys)
+
+    assert "[warn]" in out
+    assert "[FAIL]" not in out
+    assert code == 0

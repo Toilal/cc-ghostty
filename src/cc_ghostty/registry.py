@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from cc_ghostty import procs
+from cc_ghostty import __version__, procs
 
 # SessionEnd reasons meaning the user chose to leave, plus `cc-ghostty close` and a tab
 # or window closed in Ghostty. "other" covers signals (SIGHUP, SIGTERM): restorable
@@ -64,6 +64,7 @@ class SessionRecord:
     ended_at: float | None = None
     end_reason: str | None = None
     plugin_options: dict[str, str] = field(default_factory=dict)
+    plugin_version: str | None = None
     # The session of the background job Claude moved this conversation to, the tab
     # left showing it.
     parked_into: str | None = None
@@ -189,6 +190,7 @@ def record_start(hook_input: dict[str, Any]) -> SessionRecord | None:
         ghostty_pid=ghostty[0] if ghostty else None,
         ghostty_start=ghostty[1] if ghostty else None,
         plugin_options=plugin_options(),
+        plugin_version=__version__,
     )
     record.save()
     known = config_dirs()
@@ -198,8 +200,9 @@ def record_start(hook_input: dict[str, Any]) -> SessionRecord | None:
 
 
 def record_turn(hook_input: dict[str, Any]) -> None:
-    """Keep up with options changed during the session (`/plugin configure`), and
-    record a session the plugin was loaded into after it started (no start hook)."""
+    """Keep up with options changed during the session (`/plugin configure`) and the
+    plugin updated under it (`/reload-plugins`), and record a session the plugin was
+    loaded into after it started (no start hook)."""
     session_id = hook_input.get("session_id")
     if not session_id:
         return
@@ -208,8 +211,9 @@ def record_turn(hook_input: dict[str, Any]) -> None:
         record_start(hook_input)
         return
     options = plugin_options()
-    if record.plugin_options != options:
+    if record.plugin_options != options or record.plugin_version != __version__:
         record.plugin_options = options
+        record.plugin_version = __version__
         record.save()
 
 

@@ -23,4 +23,16 @@ Summarize: what is fine in one line, then each `warn` or `FAIL` with what to do:
   `config-file` include line to Ghostty's config, then restart Ghostty.
 - `hook records: none yet`: the plugin's hooks have not recorded a session yet; new
   sessions will be, and tabs cc-ghostty opens are remembered anyway.
+- `Claude Code` FAIL: update Claude Code to the version shown; the band, the session
+  names and the hand-over need it.
+- `ghostty` FAIL (Linux): Ghostty older than 1.4, update it.
+- `accessibility bus` warning (Linux): without `at-spi2-core` answering, no tab order,
+  no automatic switch, no restoring tabs in their windows.
+- `idle time` warning: this desktop does not tell how long the user is idle (GNOME
+  or macOS needed), so `auto_switch` never fires; offer to turn it off.
+- `watcher` warning: run `cc-ghostty waiting log` and summarize its last lines.
+- `mod` warning: Claude Code too old, or the plugin not reloaded: `/reload-plugins`
+  in each session.
+- `versions` warning: sessions run another plugin version than this cc-ghostty;
+  `/reload-plugins` in them, or update the CLI (`uv tool upgrade cc-ghostty`).
 - A login shell finding another `claude`: informational, new tabs run the one shown.

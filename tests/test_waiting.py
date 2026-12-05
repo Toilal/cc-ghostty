@@ -614,6 +614,25 @@ def test_a_countdown_ends_once_its_switch_makes_no_sense(
     assert f"call off the switch to web: {why}" in capsys.readouterr().out
 
 
+def test_the_log_masks_home_paths_and_terminal_titles(
+    capsys: pytest.CaptureFixture[str], isolated_home: Path
+) -> None:
+    title = f"{isolated_home.name}@laptop: {isolated_home}/api"
+    waiting.log_event(f"call off the switch to web: focused {title}")
+    waiting.log_event(f"cannot read {isolated_home}/.config/ghostty/config")
+
+    assert main(["waiting", "log"]) == 0
+    masked = capsys.readouterr().out
+    assert main(["waiting", "log", "--full"]) == 0
+    full = capsys.readouterr().out
+
+    assert str(isolated_home) not in masked
+    assert "focused …@…: ~/api" in masked
+    assert "cannot read ~/.config/ghostty/config" in masked
+    assert title in full
+    assert f"{isolated_home}/.config/ghostty/config" in full
+
+
 def test_the_band_walks_from_the_session_it_shows_in(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
