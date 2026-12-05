@@ -137,7 +137,7 @@ def test_the_launcher_finds_its_session_with_one_ps(
     sessions.mkdir(parents=True)
     launchers = [_tab(fake_ps, sessions, i) for i in range(tabs)]
 
-    found = exec_run._claude_session(launchers[-1], [None])
+    found = exec_run._claude_session(launchers[-1])
 
     assert found is not None
     assert found.session_id == f"s{tabs - 1}"

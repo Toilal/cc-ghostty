@@ -333,3 +333,39 @@ def test_the_tab_of_a_moved_conversation_is_remembered(isolated_home: Path) -> N
     sessions.canonical_id("moved")
 
     assert registry.get("tab").parked_into == "moved"  # type: ignore[union-attr]
+
+
+def test_config_dirs_come_from_the_index_without_loading_a_record(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from cc_ghostty import sessions
+
+    registry.SessionRecord(session_id="a", cwd="/repo", config_dir="/cfg/a").save()
+    registry.SessionRecord(session_id="b", cwd="/repo", config_dir="/cfg/b").save()
+    before = sorted(sessions.known_config_dirs()[1:])
+    monkeypatch.setattr(
+        registry.SessionRecord, "load", lambda path: pytest.fail("record loaded")
+    )
+
+    dirs = sessions.known_config_dirs()
+
+    assert dirs[0] is None
+    assert sorted(dirs[1:]) == before == ["/cfg/a", "/cfg/b"]
+
+
+def test_a_session_under_a_new_config_dir_is_live_once_started(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from cc_ghostty import sessions
+
+    work = isolated_home / "work"
+    sessions.known_config_dirs()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(work))
+    registry.record_start({"session_id": "s1", "cwd": "/repo"})
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR")
+    _write_entry(work, sessionId="s1", kind="interactive")
+    monkeypatch.setattr(
+        registry.SessionRecord, "load", lambda path: pytest.fail("record loaded")
+    )
+
+    assert [s.session_id for s in sessions.live()] == ["s1"]

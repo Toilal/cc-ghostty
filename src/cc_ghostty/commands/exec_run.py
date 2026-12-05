@@ -13,9 +13,6 @@ from types import FrameType
 from cc_ghostty import claude, procs, registry, runs, sessions
 
 FOLLOW_INTERVAL_SECONDS = 5.0
-# Finding them reads every record cc-ghostty keeps: a tab follows its Claude
-# session for hours.
-CONFIG_DIRS_REFRESH_SECONDS = 60.0
 
 HISTORY_ENV = "CC_GHOSTTY_HISTORY"
 ZDOTDIR_ENV = "CC_GHOSTTY_ZDOTDIR"
@@ -78,14 +75,10 @@ def shell_with_history(shell: str, command: str) -> tuple[list[str], dict[str, s
     return [shell], env
 
 
-def _claude_session(
-    child_pid: int, config_dirs: list[str | None] | None = None
-) -> claude.LiveSession | None:
+def _claude_session(child_pid: int) -> claude.LiveSession | None:
     """The Claude session running under the tab's shell, if any."""
-    if config_dirs is None:
-        config_dirs = sessions.known_config_dirs()
     with procs.snapshot():
-        for live in claude.live_sessions(config_dirs):
+        for live in claude.live_sessions(sessions.known_config_dirs()):
             pid: int | None = live.pid
             while pid is not None and pid > 1:
                 if pid == child_pid:
@@ -102,12 +95,8 @@ def _leave_to_the_command(signum: int, frame: FrameType | None) -> None:
 def _follow_claude(record: runs.RunRecord, child: subprocess.Popen[bytes]) -> None:
     """Keep the record on the session running in the tab (its id changes on
     `/clear`)."""
-    config_dirs: list[str | None] = []
-    found_at = float("-inf")
     while child.poll() is None:
-        if time.time() - found_at >= CONFIG_DIRS_REFRESH_SECONDS:
-            config_dirs, found_at = sessions.known_config_dirs(), time.time()
-        session = _claude_session(child.pid, config_dirs)
+        session = _claude_session(child.pid)
         current = record.reload()
         if current.end_reason is not None:
             return

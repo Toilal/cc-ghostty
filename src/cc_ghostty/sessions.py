@@ -24,7 +24,7 @@ class Session:
 
 def known_config_dirs() -> list[str | None]:
     dirs: list[str | None] = [None, *claude.extra_config_dirs()]
-    dirs += [r.config_dir for r in registry.all_records() if r.config_dir]
+    dirs += registry.config_dirs()
     return list(dict.fromkeys(dirs))
 
 

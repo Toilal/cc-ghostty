@@ -56,6 +56,20 @@ def test_ps_json_filters_by_repo(
     assert [s["name"] for s in found] == ["repo"]
 
 
+def test_signal_reads_no_record(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_live_session(isolated_home / ".claude", "s1", isolated_home, name="api")
+    registry.config_dirs()
+    monkeypatch.setattr(registry, "all_records", lambda: pytest.fail("records read"))
+    monkeypatch.setattr(
+        registry.SessionRecord, "load", lambda path: pytest.fail("record read")
+    )
+
+    assert main(["signal", "working", "--session", "s1"]) == 0
+    assert attention.recorded("s1") is not None
+
+
 def test_ps_table(capsys: pytest.CaptureFixture[str], isolated_home: Path) -> None:
     repo = _make_repo(isolated_home / "repo")
     (repo / "src").mkdir()
