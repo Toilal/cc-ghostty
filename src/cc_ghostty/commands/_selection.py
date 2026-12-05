@@ -26,7 +26,7 @@ def candidates(args: argparse.Namespace) -> list[restore.Candidate]:
         )
     else:
         found = restore.merge(restore.from_runs(since), restore.from_registry(since))
-    found = restore.filter_account(found, args.account)
+    found = restore.filter_account(restore.follow_parked(found), args.account)
     if not args.all:
         found = restore.last_batch(found)
     return sorted(found, key=lambda c: c.interrupted_at)

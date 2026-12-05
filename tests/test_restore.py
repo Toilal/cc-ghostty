@@ -262,3 +262,79 @@ def test_a_signalled_session_end_settles_later(isolated_home, monkeypatch):
     main(["hook", "session-end"])
 
     assert settled == [True]
+
+
+def _killed_in_tab(session_id, surface, **kwargs):
+    return _dead_record(
+        session_id,
+        "/repo",
+        ended_at=time.time(),
+        end_reason="other",
+        ghostty_surface_id=surface,
+        terminal="ghostty",
+        **kwargs,
+    )
+
+
+def test_a_tab_resumes_the_conversation_claude_moved_to_the_background(
+    isolated_home,
+):
+    _killed_in_tab("tab", "0x1", parked_into="job")
+    _dead_record("job", "/repo", ended_at=time.time(), end_reason="other")
+
+    (candidate,) = restore.follow_parked(restore.from_registry(0))
+
+    assert (candidate.session_id, candidate.resumes) == ("tab", "job")
+    assert "--resume job" in restore.resume_claude_command(candidate)
+
+
+def test_a_tab_whose_conversation_goes_on_elsewhere_is_not_restored(isolated_home):
+    _killed_in_tab("tab", "0x1", parked_into="job")
+    _killed_in_tab("other", "0x2")
+
+    found = restore.follow_parked(restore.from_registry(0))
+
+    assert [c.session_id for c in found] == ["other"]
+
+
+def test_a_tab_cc_ghostty_opened_is_restored_once(isolated_home):
+    record = runs.create("command", "/repo", "claude --resume s-1", "op")
+    record.pid, record.ended_at, record.end_reason = 1, time.time(), runs.INTERRUPTED
+    record.ghostty_surface_id = "0x1"
+    record.save()
+    _killed_in_tab("s-1", "0x1")
+    _dead_record(
+        "daemon-job",
+        "/repo",
+        ended_at=time.time(),
+        end_reason="other",
+        ghostty_surface_id="0x1",
+    )
+
+    found = restore.merge(restore.from_runs(0), restore.from_registry(0))
+
+    assert sorted(c.run_id or c.session_id for c in found) == sorted(
+        [record.run_id, "daemon-job"]
+    )
+
+
+def test_restore_reopens_the_moved_conversation_in_the_tab_cc_ghostty_opened(
+    isolated_home,
+):
+    from cc_ghostty.commands import restore as restore_command
+
+    record = runs.create("claude", "/repo", "claude", "api", session_id="tab")
+    record.pid, record.ended_at, record.end_reason = 1, time.time(), runs.INTERRUPTED
+    record.ghostty_surface_id = "0x1"
+    record.save()
+    _killed_in_tab("tab", "0x1", parked_into="job")
+    _dead_record("job", "/repo", ended_at=time.time(), end_reason="other")
+
+    candidates = restore.follow_parked(
+        restore.merge(restore.from_runs(0), restore.from_registry(0))
+    )
+
+    assert [(c.run_id, c.resumes) for c in candidates] == [(record.run_id, "job")]
+    reopened = restore_command._record_for(candidates[0])
+    assert reopened.session_id == "job"
+    assert "--resume job" in reopened.command

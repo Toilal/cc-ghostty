@@ -320,3 +320,16 @@ def test_a_conversation_moved_to_the_background_is_known_by_its_tab(
     assert sessions.canonical_id("tab") == "tab"
     assert sessions.canonical_id("other") == "other"
     assert sessions.canonical_id("unknown") == "unknown"
+
+
+def test_the_tab_of_a_moved_conversation_is_remembered(isolated_home: Path) -> None:
+    from cc_ghostty import registry, sessions
+
+    config = isolated_home / ".claude"
+    _write_entry(config, sessionId="tab", kind="interactive", parkedJobId="job1")
+    _write_entry(config, sessionId="moved", kind="bg", jobId="job1")
+    registry.SessionRecord(session_id="tab", cwd="/repo").save()
+
+    sessions.canonical_id("moved")
+
+    assert registry.get("tab").parked_into == "moved"  # type: ignore[union-attr]

@@ -225,6 +225,12 @@ Claude Code:
 - Live session entries also carry `name` (the `/rename` or `--name` value). `claude
   --name X` starts a named session. `/proc/<pid>/environ` of a session gives its
   `GHOSTTY_SURFACE_ID`, i.e. its tab.
+- A conversation Claude Code moves to the background runs in a daemon's `bg` job
+  under a new session id (`kind: "bg"`, `jobId`); the tab keeps its own entry, whose
+  `parkedJobId` names the job, and a stale copy of the conversation. The job's hooks
+  get the daemon's environment: the `GHOSTTY_SURFACE_ID` of whichever tab started
+  the daemon, without `TERM_PROGRAM`. Nothing on disk links the two once they die,
+  hence `registry.note_parked`.
 - A mod hears `session.state` (`busy`, `waiting` with `waitingFor`, `idle`) on each
   change; a session starts `idle` without the event. `prompt.edit` fires on each key
   typed in the prompt box, `$.prompt.read()` gives the draft.

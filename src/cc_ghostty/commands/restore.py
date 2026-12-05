@@ -20,11 +20,12 @@ def _record_for(candidate: restore.Candidate) -> runs.RunRecord:
             candidate.cwd,
             "",
             name=candidate.title or candidate.session_id[:8],
-            session_id=candidate.session_id,
+            session_id=candidate.resumes,
             config_dir=candidate.config_dir,
         )
     if record.kind == "claude":
         record.command = restore.resume_claude_command(candidate)
+        record.session_id, record.config_dir = candidate.resumes, candidate.config_dir
         record.save()
     return record
 

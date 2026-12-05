@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 
 from cc_ghostty import claude, procs, registry, repos
@@ -54,7 +55,8 @@ def live() -> list[Session]:
 def canonical_id(session_id: str) -> str:
     """The session of the tab, for a conversation Claude moved to the background: it
     then runs in a `bg` job under its own id, and the tab keeps its entry, whose
-    `parkedJobId` names the job."""
+    `parkedJobId` names the job. The link is recorded for `restore`, which finds no
+    entry left after a crash."""
     entries = claude.live_sessions(known_config_dirs())
     job = next(
         (e.job_id for e in entries if e.session_id == session_id and e.kind == "bg"),
@@ -63,7 +65,11 @@ def canonical_id(session_id: str) -> str:
     if job is None:
         return session_id
     tab = next((e for e in entries if e.parked_job_id == job), None)
-    return tab.session_id if tab else session_id
+    if tab is None:
+        return session_id
+    with contextlib.suppress(OSError):
+        registry.note_parked(tab.session_id, session_id)
+    return tab.session_id
 
 
 MIN_ID_PREFIX = 4

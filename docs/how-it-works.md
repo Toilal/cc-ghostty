@@ -24,6 +24,12 @@
 - Sessions still running somewhere are skipped, using Claude Code's own registry of live
   sessions (`<config dir>/sessions/*.json`).
 - Each session reopens in its directory, under its Claude account (`CLAUDE_CONFIG_DIR`).
+- Each tab reopens once. A tab cc-ghostty opened (see below) restarts what it ran,
+  and the session that ran inside it is not reopened beside it. A tab whose
+  conversation Claude Code moved to a background job resumes that job's
+  conversation, not the one it was left showing; the job gets no tab of its own.
+  cc-ghostty notes which tab each moved conversation belongs to while both run,
+  since a crash leaves no trace of it in Claude Code's files.
 
 ### Tabs cc-ghostty opens
 

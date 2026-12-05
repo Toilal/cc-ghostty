@@ -22,10 +22,18 @@ class Candidate:
     interrupted_at: float
     title: str | None = None
     run_id: str | None = None
+    # The tab the session ran in, when known: one tab is restored once.
+    surface: str | None = None
+    # The conversation the tab resumes, when Claude moved its own to a background job.
+    resume_id: str | None = None
 
     @property
     def account(self) -> str | None:
         return claude.account_email(self.config_dir)
+
+    @property
+    def resumes(self) -> str:
+        return self.resume_id or self.session_id
 
 
 def _known_config_dirs(records: Iterable[registry.SessionRecord]) -> list[str | None]:
@@ -66,6 +74,9 @@ def from_registry(since: float, closed: bool = False) -> list[Candidate]:
                 config_dir=record.config_dir,
                 interrupted_at=interrupted_at,
                 title=info.title if info else None,
+                surface=record.ghostty_surface_id
+                if record.terminal == "ghostty"
+                else None,
             )
         )
     return candidates
@@ -137,6 +148,7 @@ def from_runs(since: float, closed: bool = False) -> list[Candidate]:
             interrupted_at=record.interrupted_at(),
             title=record.name,
             run_id=record.run_id,
+            surface=record.ghostty_surface_id,
         )
         for record in runs.all_records()
         if not record.running
@@ -146,18 +158,47 @@ def from_runs(since: float, closed: bool = False) -> list[Candidate]:
 
 
 def merge(*groups: Iterable[Candidate]) -> list[Candidate]:
-    """One candidate per session, the tab cc-ghostty opened for it first."""
+    """One candidate per session, and per tab: the tab cc-ghostty opened first, which
+    restarts what it ran (a command may resume a Claude session itself)."""
     merged: dict[str, Candidate] = {}
     for group in groups:
         for candidate in group:
             if candidate.run_id or candidate.session_id not in merged:
                 merged[candidate.session_id] = candidate
-    return list(merged.values())
+    opened = {c.surface for c in merged.values() if c.run_id and c.surface}
+    return [c for c in merged.values() if c.run_id or c.surface not in opened]
+
+
+def follow_parked(candidates: list[Candidate]) -> list[Candidate]:
+    """A tab whose conversation Claude moved to a background job resumes that job's
+    conversation, in the tab's place, rather than its own, left behind; the job is
+    no tab of its own. A conversation that went on elsewhere, still running or
+    ended, leaves its tab nothing to reopen."""
+    by_id = {c.session_id: c for c in candidates}
+    moved: dict[str, str] = {}
+    for candidate in candidates:
+        record = registry.get(candidate.session_id)
+        if record is not None and record.parked_into:
+            moved[candidate.session_id] = record.parked_into
+    resumed_by_tab = {job for job in moved.values() if job in by_id}
+    followed = []
+    for candidate in candidates:
+        if candidate.session_id in resumed_by_tab:
+            continue
+        job = moved.get(candidate.session_id)
+        if job is not None:
+            if job not in by_id:
+                continue
+            candidate.resume_id = job
+            candidate.config_dir = by_id[job].config_dir
+            candidate.title = by_id[job].title or candidate.title
+        followed.append(candidate)
+    return followed
 
 
 def resume_claude_command(candidate: Candidate) -> str:
     """The shell command resuming the session, run in its directory."""
-    resume = shlex.join([claude.executable(), "--resume", candidate.session_id])
+    resume = shlex.join([claude.executable(), "--resume", candidate.resumes])
     return f"{claude.account_env(candidate.config_dir)} && {resume}"
 
 
@@ -176,7 +217,7 @@ class Summary:
 def summary(candidate: Candidate) -> Summary:
     """Where the session stopped; a command tab, which has no transcript, last
     worked when it was interrupted."""
-    transcript = claude.find_transcript(candidate.config_dir, candidate.session_id)
+    transcript = claude.find_transcript(candidate.config_dir, candidate.resumes)
     if transcript is None:
         return Summary(candidate.interrupted_at)
     activity = claude.read_activity(transcript)

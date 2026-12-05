@@ -63,6 +63,9 @@ class SessionRecord:
     ended_at: float | None = None
     end_reason: str | None = None
     plugin_options: dict[str, str] = field(default_factory=dict)
+    # The session of the background job Claude moved this conversation to, the tab
+    # left showing it.
+    parked_into: str | None = None
 
     @property
     def running(self) -> bool:
@@ -98,6 +101,13 @@ class SessionRecord:
 
 def get(session_id: str) -> SessionRecord | None:
     return SessionRecord.load(sessions_dir() / f"{session_id}.json")
+
+
+def note_parked(tab_session: str, job_session: str) -> None:
+    record = get(tab_session)
+    if record is not None and record.parked_into != job_session:
+        record.parked_into = job_session
+        record.save()
 
 
 def all_records() -> list[SessionRecord]:
