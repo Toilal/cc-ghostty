@@ -49,6 +49,10 @@ def run(args: argparse.Namespace) -> int:
             if registry.is_interactive_session():
                 runs.settle_closed_tabs()
                 _snapshot_soon(START_SNAPSHOT_INTERVAL)
+            if sys.platform != "darwin":
+                from cc_ghostty.ghostty import linux
+
+                linux.repair_pane_config()
         elif args.event == "session-end":
             ended = registry.record_end(hook_input)
             if session_id:

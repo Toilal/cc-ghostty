@@ -3,13 +3,14 @@ from __future__ import annotations
 import shutil
 import socket
 import struct
+import subprocess
 import tempfile
 import threading
 from pathlib import Path
 
 import pytest
 
-from cc_ghostty import dbus
+from cc_ghostty import dbus, idle, procs
 
 
 def _field(data: bytearray, code: int, signature: str, value: bytes) -> None:
@@ -182,6 +183,18 @@ def test_a_reply_of_structs_and_variants_is_decoded(bus) -> None:  # type: ignor
     assert fake.calls[1][2] == (
         struct.pack("<I", 1) + b"x\0\0\0" + struct.pack("<I", 1) + b"y\0"
     )
+
+
+def test_no_idle_monitor_on_the_bus_means_no_idle_time_and_no_gdbus(  # type: ignore[no-untyped-def]
+    bus, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bus({"GetIdletime": (3, "", b"")})
+    monkeypatch.setattr(procs, "LINUX", True)
+    monkeypatch.setattr(
+        subprocess, "run", lambda *a, **kw: pytest.fail("no gdbus expected")
+    )
+
+    assert idle.seconds() is None
 
 
 def test_no_session_bus_is_an_error() -> None:

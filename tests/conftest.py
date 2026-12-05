@@ -113,6 +113,7 @@ WAITING_MODULES = (
     "cc_ghostty.commands.open_tab",
     "cc_ghostty.commands.settle",
     "cc_ghostty.ghostty.linux",
+    "cc_ghostty.locks",
 )
 
 

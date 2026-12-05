@@ -263,24 +263,49 @@ def _linux_ghostty(tmp: Path) -> Iterator[Ghostty]:
         shutil.copy(out / "ghostty.log", ARTIFACTS / "ghostty.log")
 
 
-def _open_macos_ghostty() -> None:
+def macos_ghostty_answers() -> bool:
+    """Whether Ghostty runs and answers AppleScript (asking launches it)."""
+    return (
+        subprocess.run(
+            ["osascript", "-e", 'tell application "Ghostty" to get version'],
+            capture_output=True,
+            check=False,
+            timeout=30,
+        ).returncode
+        == 0
+    )
+
+
+def macos_ghostty_process() -> bool:
+    return subprocess.run(["pgrep", "-x", "ghostty"], check=False).returncode == 0
+
+
+def macos_ghostty_running() -> bool:
+    """Whether Ghostty runs as AppleScript sees it (asking whether an application
+    runs does not launch it)."""
+    reply = subprocess.run(
+        ["osascript", "-e", 'application "Ghostty" is running'],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    return reply.stdout.strip() == "true"
+
+
+def open_macos_ghostty() -> None:
     opened = subprocess.run(
         ["open", "/Applications/Ghostty.app"], capture_output=True, text=True
     )
     if opened.returncode != 0:
         pytest.fail(f"cannot open Ghostty: {opened.stderr.strip()}")
-    wait_for(
-        lambda: (
-            subprocess.run(
-                ["osascript", "-e", 'tell application "Ghostty" to get version'],
-                capture_output=True,
-                check=False,
-            ).returncode
-            == 0
-        ),
-        60,
-        "Ghostty to answer AppleScript",
-    )
+    wait_for(macos_ghostty_answers, 60, "Ghostty to answer AppleScript")
+
+
+def kill_macos_ghostty() -> None:
+    """Kill Ghostty as a crash would, its tabs going down with it."""
+    subprocess.run(["pkill", "-9", "-x", "ghostty"], check=False)
+    wait_for(lambda: not macos_ghostty_process(), 15, "Ghostty to exit")
 
 
 def _macos_ghostty(tmp: Path) -> Iterator[Ghostty]:
@@ -293,16 +318,11 @@ def _macos_ghostty(tmp: Path) -> Iterator[Ghostty]:
     (out / "colors.json").write_text("{}")
     # The app reads the runner user's config, not the tests' HOME.
     _write_ghostty_config(Path.home() / ".config")
-    _open_macos_ghostty()
+    open_macos_ghostty()
 
     def restart() -> None:
-        subprocess.run(["pkill", "-9", "-x", "ghostty"], check=False)
-        wait_for(
-            lambda: subprocess.run(["pgrep", "-x", "ghostty"], check=False).returncode,
-            15,
-            "Ghostty to exit",
-        )
-        _open_macos_ghostty()
+        kill_macos_ghostty()
+        open_macos_ghostty()
 
     yield Ghostty(home=home, out=out, env=env, restart=restart)
 

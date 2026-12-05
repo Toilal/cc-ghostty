@@ -6,6 +6,7 @@ import os
 import signal
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -210,6 +211,89 @@ def test_open_tab_target(
     assert (call, opened_in) == ("open_tabs", target)
     focused = [c for c in fake_backend.calls if c[0] == "focus_caller"]
     assert bool(focused) == (target == "current-window")
+
+
+def _unresponsive(*args: object) -> None:
+    raise ghostty.Unresponsive(
+        "Ghostty did not answer Ghostty's split-right within 5 s"
+    )
+
+
+@pytest.mark.parametrize("command", ["split", "open-tab"])
+def test_an_unresponsive_ghostty_is_one_line_and_closes_the_record(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    isolated_home: Path,
+    fake_backend: FakeBackend,
+    command: str,
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+    monkeypatch.setattr(fake_backend, "split", _unresponsive)
+    monkeypatch.setattr(fake_backend, "open_tabs", _unresponsive)
+    where = ["right", str(repo)] if command == "split" else [str(repo)]
+
+    assert main([command, *where]) == 1
+
+    err = capsys.readouterr().err
+    assert (
+        err == "cc-ghostty: Ghostty did not answer Ghostty's split-right within 5 s.\n"
+    )
+    (record,) = runs.all_records()
+    assert record.end_reason == registry.CLOSED
+
+
+def test_open_tab_gives_up_on_a_lock_held_too_long(
+    capsys: pytest.CaptureFixture[str],
+    isolated_home: Path,
+    fake_backend: FakeBackend,
+    fake_clock: Any,
+) -> None:
+    from cc_ghostty import locks
+    from cc_ghostty.commands import open_tab
+
+    repo = _make_repo(isolated_home / "api")
+
+    with locks.exclusive(registry.state_dir() / "open-tab.lock", 0):
+        assert main(["open-tab", str(repo)]) == 1
+
+    assert fake_backend.calls == []
+    assert "another tab is still opening" in capsys.readouterr().err
+    assert fake_clock.slept == pytest.approx(open_tab.OPENING_LOCK_TIMEOUT, abs=0.2)
+    (record,) = runs.all_records()
+    assert record.end_reason == registry.CLOSED
+
+
+def _hook_input(monkeypatch: pytest.MonkeyPatch, cwd: Path) -> None:
+    hook_input = {"session_id": "s1", "cwd": str(cwd)}
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(hook_input)))
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="Linux's pane config")
+def test_the_session_start_hook_repairs_the_pane_config(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    linux.include_pane_config()
+    linux.pane_config().write_text(f"{linux.PANE_CONFIG_IDLE}command = /bin/sh x\n")
+    monkeypatch.setattr(linux, "ghostty_pid", lambda: None)
+    _hook_input(monkeypatch, isolated_home)
+
+    assert main(["hook", "session-start"]) == 0
+
+    assert linux.pane_config().read_text() == linux.PANE_CONFIG_IDLE
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="Linux's pane config")
+def test_the_session_start_hook_survives_a_failed_repair(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    def broken() -> bool:
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr(linux, "repair_pane_config", broken)
+    _hook_input(monkeypatch, isolated_home)
+
+    assert main(["hook", "session-start"]) == 0
+    assert registry.get("s1") is not None
 
 
 def test_close_unknown_session(isolated_home: Path) -> None:

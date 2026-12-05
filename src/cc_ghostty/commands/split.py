@@ -18,7 +18,7 @@ def run(args: argparse.Namespace) -> int:
         return 0
     try:
         terminal.split(runs.tab_command(record), args.direction)
-    except ghostty.Unsupported as error:
+    except ghostty.Error as error:
         runs.mark_closed(record)
         print(f"cc-ghostty: {error}.", file=sys.stderr)
         return 1

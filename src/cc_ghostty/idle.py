@@ -38,6 +38,9 @@ def seconds() -> float | None:
                 dbus.call_uint(_IDLE_MONITOR, _IDLE_CORE, _IDLE_MONITOR, "GetIdletime")
                 / 1000
             )
+        except dbus.Refused:
+            # No idle monitor on this desktop: `gdbus` would get the same answer.
+            return None
         except dbus.Error:
             pass
         found = _MUTTER_REPLY.search(_output(_MUTTER) or "")
