@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/cc-ghostty?cacheSeconds=3600)](https://pypi.org/project/cc-ghostty/)
 [![Python](https://img.shields.io/pypi/pyversions/cc-ghostty?cacheSeconds=3600)](https://pypi.org/project/cc-ghostty/)
 [![CI](https://github.com/Toilal/cc-ghostty/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Toilal/cc-ghostty/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Toilal/cc-ghostty/blob/develop/LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Toilal/cc-ghostty/blob/main/LICENSE)
 
 [![cc-ghostty at work: one prompt opens every tab, a task goes to its repository's session, Ctrl and the arrows walk the sessions](https://toilal.github.io/cc-ghostty/media/cc-ghostty-demo.gif)](https://toilal.github.io/cc-ghostty/)
 
@@ -33,7 +33,8 @@ In Claude Code:
 That's it: sessions started from now on are remembered (sessions already running can
 still be found after a crash: *"restore my sessions"* falls back to scanning
 transcripts). Then run `/ghostty:doctor` once: it checks your setup and, on Linux,
-offers the one-line Ghostty config panes need.
+offers the one-line Ghostty config panes need. You get the latest release (`main`);
+GitHub shows `develop`, where the next one is prepared.
 
 For the shell commands too:
 
@@ -56,9 +57,9 @@ Outside Ghostty, restore prints the commands to run instead of opening tabs.
 
 Options (the band, its keys, the automatic switches, where commands run…) are set
 with `/plugin configure ghostty@cc-ghostty`:
-[every option](https://github.com/Toilal/cc-ghostty/blob/develop/docs/configuration.md).
+[every option](https://github.com/Toilal/cc-ghostty/blob/main/docs/configuration.md).
 Something off?
-[Troubleshooting](https://github.com/Toilal/cc-ghostty/blob/develop/docs/troubleshooting.md).
+[Troubleshooting](https://github.com/Toilal/cc-ghostty/blob/main/docs/troubleshooting.md).
 
 **Updating:** updates come with releases. From a shell:
 
@@ -157,7 +158,7 @@ options pick other keys (`keyboard`: Shift or Alt with the arrows, or the numeri
 keypad), another order (`order`: the sessions waiting for you first, or by start), or
 a band of its own above the prompt, with buttons to click (`band`). Every key and
 option, and the keys Ghostty or GNOME may keep for themselves:
-[the band](https://github.com/Toilal/cc-ghostty/blob/develop/docs/band.md).
+[the band](https://github.com/Toilal/cc-ghostty/blob/main/docs/band.md).
 
 ### 🔔 Know which one needs you
 
@@ -175,7 +176,7 @@ waiting for you, then takes you there; once none is left, back where you were. A
 key calls it off, a draft in the prompt keeps you where you are, and it never leaves
 a session that asks you something. Not now? `cc-ghostty waiting pause 1h`. It needs
 GNOME on Linux (or macOS) to tell that you are idle; the details are in
-[the band](https://github.com/Toilal/cc-ghostty/blob/develop/docs/band.md#taken-to-them-once-you-are-idle).
+[the band](https://github.com/Toilal/cc-ghostty/blob/main/docs/band.md#taken-to-them-once-you-are-idle).
 
 ### 🔁 Pick up where you left off: after a crash, the next morning, on Monday
 
@@ -269,18 +270,18 @@ nothing anywhere.
 ## Learn more
 
 - [Website](https://toilal.github.io/cc-ghostty/): the demo video and the features at a glance
-- [The band](https://github.com/Toilal/cc-ghostty/blob/develop/docs/band.md): every key
+- [The band](https://github.com/Toilal/cc-ghostty/blob/main/docs/band.md): every key
   and option, the automatic switches
-- [Command line reference](https://github.com/Toilal/cc-ghostty/blob/develop/docs/cli.md)
-- [Configuration](https://github.com/Toilal/cc-ghostty/blob/develop/docs/configuration.md):
+- [Command line reference](https://github.com/Toilal/cc-ghostty/blob/main/docs/cli.md)
+- [Configuration](https://github.com/Toilal/cc-ghostty/blob/main/docs/configuration.md):
   every plugin option and environment variable, the state directory
-- [Troubleshooting](https://github.com/Toilal/cc-ghostty/blob/develop/docs/troubleshooting.md):
+- [Troubleshooting](https://github.com/Toilal/cc-ghostty/blob/main/docs/troubleshooting.md):
   symptoms, causes and fixes
-- [How it works](https://github.com/Toilal/cc-ghostty/blob/develop/docs/how-it-works.md):
+- [How it works](https://github.com/Toilal/cc-ghostty/blob/main/docs/how-it-works.md):
   what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS
-- [Development](https://github.com/Toilal/cc-ghostty/blob/develop/docs/development.md):
+- [Development](https://github.com/Toilal/cc-ghostty/blob/main/docs/development.md):
   setup, running your working copy as the plugin, releases
-- [Changelog](https://github.com/Toilal/cc-ghostty/blob/develop/CHANGELOG.md)
+- [Changelog](https://github.com/Toilal/cc-ghostty/blob/main/CHANGELOG.md)
 
 > **Status:** early. Daily-driven on Linux; macOS support is new: issues and ideas are
 > welcome.
