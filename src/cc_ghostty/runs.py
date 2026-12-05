@@ -65,6 +65,7 @@ class RunRecord:
     config_dir: str | None = None
     ended_at: float | None = None
     end_reason: str | None = None
+    handed_over_by: str | None = None
 
     @property
     def key(self) -> str:
@@ -116,6 +117,7 @@ def create(
     session_id: str | None = None,
     config_dir: str | None = None,
     save: bool = True,
+    handed_over_by: str | None = None,
 ) -> RunRecord:
     record = RunRecord(
         run_id=uuid.uuid4().hex[:12],
@@ -125,6 +127,7 @@ def create(
         name=name or default_name(command),
         session_id=session_id,
         config_dir=config_dir,
+        handed_over_by=handed_over_by,
     )
     if save:
         record.save()
@@ -235,6 +238,19 @@ def settle_closed_tabs(min_age: float = registry.SETTLE_DELAY_SECONDS) -> None:
 # Set for the command a tab cc-ghostty opened runs: its Claude session is named by
 # cc-ghostty, or resumed, and keeps that name.
 RUN_ID_ENV = "CC_GHOSTTY_RUN_ID"
+
+# Set for a Claude tab opened for a task another session handed over: the session
+# its reports may go to.
+HANDED_OVER_BY_ENV = "CC_GHOSTTY_HANDED_OVER_BY"
+
+
+def command_env(record: RunRecord) -> dict[str, str]:
+    """What the launcher adds to the environment of the record's command."""
+    env = {RUN_ID_ENV: record.run_id}
+    if record.handed_over_by:
+        env[HANDED_OVER_BY_ENV] = record.handed_over_by
+    return env
+
 
 # Where the launcher finds the record: a tab does not always get the environment of
 # the process that opened it (Ghostty on macOS gives its own).

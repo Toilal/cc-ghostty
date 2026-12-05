@@ -32,7 +32,9 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   per repository in `$.state`, whose contract is `types/ghostty.d.ts`, until an hour
   without touching it), both left out as the `hand_over` option says (`here`, or
   `ghostty` outside Ghostty), and the `report_back` tool a session that got a task calls to
-  keep the one that handed it over posted (progress, decision needed, done); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
+  keep the one that handed it over posted (progress, decision needed, done), delivering
+  only to a session remembered as having handed it one (`session.receive`,
+  `CC_GHOSTTY_HANDED_OVER_BY`); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
   keep running or need a human; it records (`signal`) the session's `session.state`
   (working, waiting, done), which rings the tab and feeds the queue of sessions waiting, and
   draws the band of the sessions (`AbovePrompt`, or `SessionMode` with `band` `hint`) from `waiting/sessions.json`, `trail.json` and `pending.json`. What Claude must know to use the tools lives in their

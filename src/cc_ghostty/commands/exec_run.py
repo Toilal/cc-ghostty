@@ -151,7 +151,7 @@ def run(args: argparse.Namespace) -> int:
         print(f"cc-ghostty: {error}", file=sys.stderr)
     child = subprocess.Popen(
         [shell, "-lc", record.command],
-        env={**os.environ, runs.RUN_ID_ENV: record.run_id},
+        env={**os.environ, **runs.command_env(record)},
     )
     started.append(child)
 

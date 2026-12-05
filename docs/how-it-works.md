@@ -329,6 +329,12 @@ that session tells you about it, brings a decision to you, and once the task is 
 goes on with what depended on it. A session without the plugin is told to use
 SendMessage instead.
 
+`report_back` delivers only to a session that handed this one a task, whatever id the
+model gives: one named by a task message from another session (its `session.receive`;
+a relay's event does not count), or the one a new tab was opened for
+(`open-tab --handed-over-by`, which the launcher exports as `CC_GHOSTTY_HANDED_OVER_BY`).
+They are kept with the conversation (`$.state`), so a resumed session keeps them.
+
 Worktrees count as their main repository. If anything fails, the mod lets the tool call
 through: it never blocks your work.
 

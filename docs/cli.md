@@ -26,6 +26,9 @@ cc-ghostty close api2 --keep-shell    # stop Claude only, keep the tab and its s
 cc-ghostty open-tab ~/src/api --prompt "fix the login test"   # new tab, session "api"
 cc-ghostty open-tab ~/src/api --name api-review      # ... named api-review
 cc-ghostty open-tab ~/src/api --dry-run               # print the tab's command only
+cc-ghostty open-tab ~/src/api --prompt "…" --handed-over-by <session id>
+                                     # the session handing the task over: the one the
+                                     # new session's report_back delivers to (the mod's)
 cc-ghostty split right ~/src/api      # a new session in a pane right of this one
 cc-ghostty split down                 # ... below it, in the current directory
 cc-ghostty split left ~/src/web --prompt "review the diff"   # left, with a first prompt
