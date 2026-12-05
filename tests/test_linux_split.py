@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 from cc_ghostty.cli import main
-from cc_ghostty.commands import doctor
 from cc_ghostty.ghostty import Error, Unresponsive, Unsupported, linux
 from cc_ghostty.sessions import Session
 
@@ -338,7 +337,8 @@ def test_doctor_warns_about_a_stuck_config(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _stuck()
-    monkeypatch.setattr(doctor, "_run", lambda argv: None)
+    # By name: another test may have imported the module again.
+    monkeypatch.setattr("cc_ghostty.commands.doctor._run", lambda argv: None)
 
     main(["doctor"])
 
