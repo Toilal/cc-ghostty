@@ -115,11 +115,15 @@ in CI): python-semantic-release derives versions and the changelog from them.
   `main-guard`, `lint`, `commitizen`, tests); its one bypass is the release deploy key.
 - Releasing = the owner merging a pull request `develop` → `main`. The CI `release` job
   bumps the version (`pyproject.toml`, `__init__.py`, `.claude-plugin/plugin.json`),
-  updates `CHANGELOG.md` and `uv.lock`, tags `vX.Y.Z`, publishes to PyPI (Trusted
-  Publishing, environment `pypi`), creates the GitHub release and merges `main` back
-  into `develop`. It pushes over SSH with the `RELEASE_DEPLOY_KEY` secret (environment
-  `pypi`, limited to `main`), hence `ignore_token_for_push`; the run its release commit
-  triggers skips the job. Never edit versions or `CHANGELOG.md` by hand.
+  updates `CHANGELOG.md` and `uv.lock`, commits and tags `vX.Y.Z` (`semantic-release
+  version --no-push`), then pushes both in one `git push --atomic` over SSH with the
+  `RELEASE_DEPLOY_KEY` secret (environment `pypi`, limited to `main`); the run its
+  release commit triggers skips the job. `publish` (environment `pypi`, which PyPI's
+  trusted publisher names with `ci.yml`) builds from the tag, uploads to PyPI and
+  makes the GitHub release, each step safe to run twice: re-run it, or dispatch `ci`
+  on `main` with `tag`. `merge-back` merges `main` into `develop` with `GITHUB_TOKEN`.
+  python-semantic-release is locked in `uv.lock` (group `release`), every action
+  pinned to a commit. Never edit versions or `CHANGELOG.md` by hand.
 - `gh-pages` is an orphan branch holding the static site
   (https://toilal.github.io/cc-ghostty/, GitHub Pages from the branch, no build) and the
   demo video the README shows; edit it in a worktree (`.claude/worktrees/gh-pages`).
