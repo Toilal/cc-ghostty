@@ -84,13 +84,14 @@ def _claude_session(
     """The Claude session running under the tab's shell, if any."""
     if config_dirs is None:
         config_dirs = sessions.known_config_dirs()
-    for live in claude.live_sessions(config_dirs):
-        pid: int | None = live.pid
-        while pid is not None and pid > 1:
-            if pid == child_pid:
-                return live
-            found = procs.info(pid)
-            pid = found.parent if found else None
+    with procs.snapshot():
+        for live in claude.live_sessions(config_dirs):
+            pid: int | None = live.pid
+            while pid is not None and pid > 1:
+                if pid == child_pid:
+                    return live
+                found = procs.info(pid)
+                pid = found.parent if found else None
     return None
 
 

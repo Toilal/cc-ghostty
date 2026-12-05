@@ -1,13 +1,150 @@
 from __future__ import annotations
 
+import json
+import os
 import subprocess
+import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 
 from cc_ghostty import procs
+from cc_ghostty.commands import exec_run
+from tests.conftest import FakePs
+
+GHOSTTY = "/Applications/My Apps/Ghostty.app/Contents/MacOS/ghostty"
 
 
+def test_one_ps_tells_a_process_with_spaces_in_its_path(fake_ps: FakePs) -> None:
+    fake_ps.processes[42] = (1532, "01:02:03", GHOSTTY)
+
+    found = procs.info(42)
+
+    assert found == procs.ProcInfo(
+        parent=1532, comm="ghostty", start="Wed Dec 2 11:26:49 2026"
+    )
+    assert found.started_at == pytest.approx(time.time() - 3723, abs=2)
+    assert len(fake_ps.calls) == 1
+
+
+def test_a_dead_pid_costs_one_ps(fake_ps: FakePs) -> None:
+    assert procs.info(42) is None
+    assert len(fake_ps.calls) == 1
+
+
+def test_a_short_line_reads_as_no_process(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(procs, "LINUX", False)
+    monkeypatch.setattr(procs, "_run_ps", lambda *args: "1532 00:03 Wed Dec 2")
+
+    assert procs.info(42) is None
+
+
+def test_an_unreadable_etime_leaves_the_start_unknown(fake_ps: FakePs) -> None:
+    fake_ps.processes[42] = (1, "soon", "/bin/zsh")
+
+    found = procs.info(42)
+
+    assert found is not None
+    assert found.comm == "zsh"
+    assert found.started_at is None
+
+
+def test_ps_runs_in_the_c_locale(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen = {}
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen.update(argv=argv, env=kwargs["env"])
+        return subprocess.CompletedProcess(argv, 1, "", "")
+
+    monkeypatch.setattr(procs.subprocess, "run", run)
+
+    assert procs._ps(42, "ppid", "etime") is None
+    assert seen["argv"] == ["ps", "-ww", "-p", "42", "-o", "ppid=,etime="]
+    assert seen["env"]["LC_ALL"] == "C"
+
+
+@pytest.mark.parametrize(
+    ("value", "seconds"),
+    [
+        ("00:05", 5),
+        ("01:02:03", 3723),
+        ("2-03:04:05", 183845),
+        ("", None),
+        ("5", None),
+        ("1:2:3:4", None),
+        ("2-03:04", None),
+        ("x-01:02:03", None),
+        ("ab:cd", None),
+    ],
+)
+def test_etime(value: str, seconds: int | None) -> None:
+    assert procs.etime_seconds(value) == seconds
+
+
+def test_a_snapshot_answers_from_one_table(fake_ps: FakePs) -> None:
+    fake_ps.processes[42] = (7, "00:03", GHOSTTY)
+    fake_ps.processes[7] = (1, "2-03:04:05", "/sbin/launchd")
+
+    with procs.snapshot():
+        assert procs.info(42) == procs.ProcInfo(
+            parent=7, comm="ghostty", start="Wed Dec 2 11:26:49 2026"
+        )
+        assert procs.info(7).comm == "launchd"
+        assert procs.info(99) is None
+        with procs.snapshot():
+            assert procs.info(7) is not None
+
+    assert fake_ps.calls == [("-axww", "-o", "pid=,ppid=,etime=,lstart=,comm=")]
+
+
+def test_a_failed_table_falls_back_to_one_ps_per_pid(fake_ps: FakePs) -> None:
+    fake_ps.processes[42] = (7, "00:03", GHOSTTY)
+    fake_ps.table_fails = True
+
+    with procs.snapshot():
+        assert procs.info(42) is not None
+        assert procs.info(99) is None
+
+    assert len(fake_ps.calls) == 3
+
+
+def test_a_snapshot_forks_nothing_on_linux(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(procs, "LINUX", True)
+    monkeypatch.setattr(procs, "_run_ps", lambda *args: pytest.fail("ps"))
+
+    with procs.snapshot():
+        assert procs.info(os.getpid()) is not None
+
+
+def _tab(fake_ps: FakePs, sessions: Path, index: int) -> int:
+    """A tab `ghostty → launcher → shell → claude`; the launcher's pid."""
+    launcher, shell, claude = 1000 + 10 * index, 1001 + 10 * index, 1002 + 10 * index
+    fake_ps.processes[launcher] = (500, "05:00", "/usr/bin/python3")
+    fake_ps.processes[shell] = (launcher, "05:00", "/bin/zsh")
+    fake_ps.processes[claude] = (shell, "04:00", "/usr/local/bin/claude")
+    entry = {"pid": claude, "sessionId": f"s{index}", "cwd": "/work/api"}
+    (sessions / f"{claude}.json").write_text(json.dumps(entry))
+    return launcher
+
+
+@pytest.mark.parametrize("tabs", [1, 5])
+def test_the_launcher_finds_its_session_with_one_ps(
+    fake_ps: FakePs, isolated_home: Path, tabs: int
+) -> None:
+    fake_ps.processes[500] = (1, "1-00:00:00", GHOSTTY)
+    sessions = isolated_home / ".claude" / "sessions"
+    sessions.mkdir(parents=True)
+    launchers = [_tab(fake_ps, sessions, i) for i in range(tabs)]
+
+    found = exec_run._claude_session(launchers[-1], [None])
+
+    assert found is not None
+    assert found.session_id == f"s{tabs - 1}"
+    assert len(fake_ps.calls) == 1
+
+
+# The same through `subprocess.run`, with the columns `tty_of` and `environ_var` ask.
 @dataclass
 class Proc:
     ppid: int
@@ -17,7 +154,7 @@ class Proc:
     command: str = ""
 
 
-class FakePs:
+class RunPs:
     """`ps` as macOS answers it, for the processes of `table`."""
 
     def __init__(self, table: dict[int, Proc]) -> None:
@@ -33,13 +170,17 @@ class FakePs:
             return subprocess.CompletedProcess(argv, 1, "", "")
         if "-E" in argv:
             return subprocess.CompletedProcess(argv, 0, f"{found.command}\n", "")
-        column = argv[argv.index("-o") + 1].rstrip("=")
+        columns = [c.rstrip("=") for c in argv[argv.index("-o") + 1].split(",")]
+        if columns == ["ppid", "etime", "lstart", "comm"]:
+            line = f"  {found.ppid}    00:05 {found.lstart}     {found.comm}"
+            return subprocess.CompletedProcess(argv, 0, line + "\n", "")
+        (column,) = columns
         return subprocess.CompletedProcess(argv, 0, f"  {getattr(found, column)}\n", "")
 
 
 @pytest.fixture
-def ps(monkeypatch: pytest.MonkeyPatch) -> FakePs:
-    fake = FakePs(
+def ps(monkeypatch: pytest.MonkeyPatch) -> RunPs:
+    fake = RunPs(
         {
             400: Proc(300, "/usr/local/bin/node", tty="ttys003"),
             300: Proc(200, "/bin/zsh", tty="ttys003"),
@@ -53,21 +194,22 @@ def ps(monkeypatch: pytest.MonkeyPatch) -> FakePs:
     return fake
 
 
-def test_a_process_from_ps(ps: FakePs) -> None:
+def test_a_process_from_ps(ps: RunPs) -> None:
     found = procs.info(400)
 
     assert found == procs.ProcInfo(300, "node", "Wed Dec 2 11:26:49 2026")
+    assert len(ps.calls) == 1
     assert all(call[:2] == ["ps", "-ww"] for call in ps.calls)
 
 
-def test_a_command_name_with_spaces(ps: FakePs) -> None:
+def test_a_command_name_with_spaces(ps: RunPs) -> None:
     found = procs.info(50)
 
     assert found is not None
     assert found.comm == "My Helper"
 
 
-def test_a_process_ps_does_not_know(ps: FakePs) -> None:
+def test_a_process_ps_does_not_know(ps: RunPs) -> None:
     assert procs.info(999) is None
     assert not procs.is_alive(999, None)
 
@@ -83,12 +225,7 @@ def test_no_ps_at_all(monkeypatch: pytest.MonkeyPatch) -> None:
     assert procs.tty_of(400) is None
 
 
-def test_claude_s_start_time_is_not_compared_on_macos(ps: FakePs) -> None:
-    assert procs.is_alive_per_claude(400, "1764674809000")
-    assert not procs.is_alive(400, "Thu Dec  3 00:00:00 2026")
-
-
-def test_the_terminal_and_the_tab_of_a_process(ps: FakePs) -> None:
+def test_the_terminal_and_the_tab_of_a_process(ps: RunPs) -> None:
     assert procs.terminal_of(400) == (100, "Wed Dec 2 11:26:49 2026")
     assert procs.tab_processes(400) == [300, 200]
     assert procs.terminal_of(50) is None
@@ -96,19 +233,19 @@ def test_the_terminal_and_the_tab_of_a_process(ps: FakePs) -> None:
 
 
 def test_claude_found_among_the_parents(
-    monkeypatch: pytest.MonkeyPatch, ps: FakePs
+    monkeypatch: pytest.MonkeyPatch, ps: RunPs
 ) -> None:
     monkeypatch.setattr(procs.os, "getppid", lambda: 300)
 
     assert procs.find_claude_pid() == 200
 
 
-def test_the_terminal_device_of_a_process(ps: FakePs) -> None:
+def test_the_terminal_device_of_a_process(ps: RunPs) -> None:
     assert procs.tty_of(400) == "/dev/ttys003"
     assert procs.tty_of(100) is None
 
 
-def test_an_environment_variable_from_ps_e(ps: FakePs) -> None:
+def test_an_environment_variable_from_ps_e(ps: RunPs) -> None:
     ps.table[
         200
     ].command = "claude --resume s1 GHOSTTY_SURFACE_ID=0x1a HOME=/Users/user PROMPT=a b"

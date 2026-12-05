@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
-from dataclasses import dataclass
+import threading
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 
 PROC = Path("/proc")
 LINUX = sys.platform.startswith("linux")
+# `etime` counts whole seconds, and Claude Code writes its entry once started.
+START_TOLERANCE_SECONDS = 10.0
 
 
 @dataclass(frozen=True)
@@ -17,6 +23,8 @@ class ProcInfo:
     parent: int
     comm: str
     start: str
+    # Off Linux: when the process started, from its elapsed time, to the second.
+    started_at: float | None = field(default=None, compare=False)
 
 
 def _linux_info(pid: int) -> ProcInfo | None:
@@ -31,10 +39,10 @@ def _linux_info(pid: int) -> ProcInfo | None:
     return ProcInfo(parent=int(fields[1]), comm=comm, start=fields[19])
 
 
-def _ps(pid: int, *columns: str) -> str | None:
+def _run_ps(*args: str) -> str | None:
     try:
         done = subprocess.run(
-            ["ps", "-ww", "-p", str(pid), "-o", ",".join(f"{c}=" for c in columns)],
+            ["ps", *args],
             capture_output=True,
             text=True,
             timeout=5,
@@ -46,21 +54,96 @@ def _ps(pid: int, *columns: str) -> str | None:
     return out if done.returncode == 0 and out else None
 
 
-def _ps_info(pid: int) -> ProcInfo | None:
-    # `lstart` has spaces (e.g. "Wed Dec  2 11:26:49 2026") and `comm` may too:
-    # ask for them one at a time.
-    parent = _ps(pid, "ppid")
-    start = _ps(pid, "lstart")
-    comm = _ps(pid, "comm")
-    if parent is None or start is None or comm is None:
+def _columns(*names: str) -> str:
+    return ",".join(f"{name}=" for name in names)
+
+
+def _ps(pid: int, *columns: str) -> str | None:
+    return _run_ps("-ww", "-p", str(pid), "-o", _columns(*columns))
+
+
+def etime_seconds(value: str) -> int | None:
+    """`ps`'s elapsed time, `[[dd-]hh:]mm:ss`, in seconds."""
+    days, _, clock = value.rpartition("-")
+    parts = clock.split(":")
+    if not 2 <= len(parts) <= 3 or (days and len(parts) != 3):
         return None
+    if not all(part.isdigit() for part in parts) or (days and not days.isdigit()):
+        return None
+    seconds = 0
+    for part in parts:
+        seconds = seconds * 60 + int(part)
+    return seconds + int(days or 0) * 86400
+
+
+# `etime` has no space, `lstart` five words ("Wed Dec  2 11:26:49 2026" under
+# LC_ALL=C), and `comm`, last, is the executable's path, its spaces kept.
+INFO_COLUMNS = ("ppid", "etime", "lstart", "comm")
+INFO_FIELDS = 8
+
+
+def _parse_info(fields: list[str], now: float) -> ProcInfo | None:
+    if len(fields) != INFO_FIELDS or not fields[0].isdigit():
+        return None
+    age = etime_seconds(fields[1])
     return ProcInfo(
-        parent=int(parent), comm=Path(comm).name, start=" ".join(start.split())
+        parent=int(fields[0]),
+        comm=Path(fields[7]).name,
+        start=" ".join(fields[2:7]),
+        started_at=None if age is None else now - age,
     )
 
 
+def _ps_info(pid: int) -> ProcInfo | None:
+    line = _ps(pid, *INFO_COLUMNS)
+    if line is None:
+        return None
+    return _parse_info(line.split(None, INFO_FIELDS - 1), time.time())
+
+
+def _ps_table() -> dict[int, ProcInfo] | None:
+    out = _run_ps("-axww", "-o", _columns("pid", *INFO_COLUMNS))
+    if out is None:
+        return None
+    now = time.time()
+    table = {}
+    for line in out.splitlines():
+        fields = line.split(None, INFO_FIELDS)
+        found = _parse_info(fields[1:], now)
+        if found is not None and fields[0].isdigit():
+            table[int(fields[0])] = found
+    return table
+
+
+class _Snapshot(threading.local):
+    active = False
+    table: dict[int, ProcInfo] | None = None
+
+
+_snapshot = _Snapshot()
+
+
+@contextlib.contextmanager
+def snapshot() -> Iterator[None]:
+    """Within it, off Linux, `info` answers from one `ps` table of every process,
+    taken on entry, a pid missing from it being dead; if `ps` fails, per pid. For
+    one poll: liveness answers must not age."""
+    if LINUX or _snapshot.active:
+        yield
+        return
+    _snapshot.active, _snapshot.table = True, _ps_table()
+    try:
+        yield
+    finally:
+        _snapshot.active, _snapshot.table = False, None
+
+
 def info(pid: int) -> ProcInfo | None:
-    return _linux_info(pid) if LINUX else _ps_info(pid)
+    if LINUX:
+        return _linux_info(pid)
+    if _snapshot.table is not None:
+        return _snapshot.table.get(pid)
+    return _ps_info(pid)
 
 
 def proc_start(pid: int) -> str | None:
@@ -74,10 +157,21 @@ def is_alive(pid: int, start: str | None) -> bool:
     return current is not None and (start is None or current == start)
 
 
-def is_alive_per_claude(pid: int, claude_proc_start: str | None) -> bool:
-    """Liveness of a session listed by Claude Code, whose `procStart` is the kernel
-    start time on Linux (as `proc_start`) and not comparable elsewhere."""
-    return is_alive(pid, claude_proc_start if LINUX else None)
+def is_alive_per_claude(
+    pid: int, claude_proc_start: str | None, written_at: float
+) -> bool:
+    """Liveness of a session listed by Claude Code in an entry last written at
+    `written_at`. Its `procStart` is the kernel start time on Linux (as
+    `proc_start`), not comparable elsewhere: there, a process started after the
+    entry was written did not write it, it got the pid of a dead session."""
+    if LINUX:
+        return is_alive(pid, claude_proc_start)
+    found = info(pid)
+    return (
+        found is not None
+        and found.started_at is not None
+        and found.started_at <= written_at + START_TOLERANCE_SECONDS
+    )
 
 
 def _parent_pid(pid: int) -> int | None:
