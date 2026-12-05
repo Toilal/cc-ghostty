@@ -57,8 +57,13 @@ def _report(here: int, elsewhere: list[list[str]]) -> str:
 
 
 def run(args: argparse.Namespace) -> int:
+    try:
+        chosen = _selection.candidates(args)
+    except restore.NoMatch as missing:
+        print(_selection.no_match(args, missing), file=sys.stderr)
+        return 1
     candidates = []
-    for c in _selection.candidates(args):
+    for c in chosen:
         if Path(c.cwd).is_dir():
             candidates.append(c)
         else:

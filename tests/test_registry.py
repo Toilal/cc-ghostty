@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 
 import pytest
 
-from cc_ghostty import __version__, registry
+from cc_ghostty import __version__, procs, registry, state
 
 
 def test_record_start_records_the_plugin_version(monkeypatch):
@@ -124,3 +125,72 @@ def test_a_missing_or_unreadable_index_is_rebuilt_from_the_records(index):
 
     assert registry.config_dirs() == ["/cfg/a"]
     assert json.loads(path.read_text()) == ["/cfg/a"]
+
+
+def test_two_interleaved_saves_of_one_record_both_succeed(monkeypatch):
+    record = registry.SessionRecord(session_id="s1", cwd="/repo")
+    real_replace = os.replace
+    nested = []
+
+    def replace(src, dst):
+        if not nested:
+            nested.append(True)
+            registry.SessionRecord(session_id="s1", cwd="/other").save()
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+
+    record.save()
+
+    assert registry.get("s1").cwd == "/repo"
+    assert not list(registry.sessions_dir().glob("*.tmp"))
+
+
+def test_concurrent_settles_never_raise():
+    alive = {"ghostty_pid": os.getpid(), "ghostty_start": procs.proc_start(os.getpid())}
+    for n in range(4):
+        registry.SessionRecord(
+            session_id=f"s{n}",
+            cwd="/repo",
+            ended_at=1.0,
+            end_reason=registry.SIGNALLED,
+            **alive,
+        ).save()
+    errors = []
+
+    def settle():
+        try:
+            registry.settle_closed_tabs(min_age=0)
+        except BaseException as error:
+            errors.append(error)
+
+    threads = [threading.Thread(target=settle) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert errors == []
+    assert {r.end_reason for r in registry.all_records()} == {registry.TAB_CLOSED}
+
+
+@pytest.mark.parametrize("content", ['{"session_id": ', "[1]", '{"cwd": "/repo"}'])
+def test_a_corrupt_record_reads_as_absent_and_is_noted(content):
+    path = registry.sessions_dir() / "bad.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(content)
+
+    assert registry.get("bad") is None
+    assert registry.all_records() == []
+    lines = state.rejected_log().read_text().splitlines()
+    assert len(lines) == 1
+    assert str(path) in lines[0]
+
+
+def test_record_end_keeps_a_session_closed_on_purpose():
+    registry.mark_closed("s1", "/repo", None, None)
+
+    record = registry.record_end({"session_id": "s1", "reason": "other"})
+
+    assert record.end_reason == registry.CLOSED
+    assert registry.get("s1").end_reason == registry.CLOSED

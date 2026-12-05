@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import threading
+import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, procs, waiting
+from cc_ghostty import attention, locks, procs, waiting
 from cc_ghostty.cli import main
 
 
@@ -87,6 +90,40 @@ def test_a_new_state_is_not_served_yet() -> None:
     attention.record("s1", attention.WAITING)
 
     assert not attention.recorded("s1").served  # type: ignore[union-attr]
+
+
+def test_marking_served_racing_a_new_state_keeps_the_new_state(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(locks, "time", time)
+    attention.record("s1", attention.DONE)
+    read, go_on = threading.Event(), threading.Event()
+    real_parse = attention._parse
+
+    def parse(path: Path, data: Any) -> attention.Attention | None:
+        found = real_parse(path, data)
+        if threading.current_thread() is not threading.main_thread():
+            read.set()
+            go_on.wait(5)
+        return found
+
+    monkeypatch.setattr(attention, "_parse", parse)
+    serving = threading.Thread(target=attention.mark_served, args=("s1",))
+    serving.start()
+    read.wait(5)
+    recording = threading.Thread(
+        target=attention.record, args=("s1", attention.WORKING)
+    )
+    recording.start()
+    time.sleep(0.2)
+    go_on.set()
+    serving.join()
+    recording.join()
+
+    found = attention.recorded("s1")
+    assert found is not None
+    assert found.state == attention.WORKING
+    assert not found.served
 
 
 def test_the_end_of_a_session_forgets_its_state(

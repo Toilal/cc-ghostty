@@ -1,6 +1,6 @@
 ---
 name: doctor
-description: "Check and set up what cc-ghostty relies on (Ghostty, D-Bus or AppleScript, which claude new tabs run, Claude accounts, hook records), and enable panes on Linux. Use when the user says cc-ghostty, its tabs or its panes do not work, or asks to check or set it up: 'cc-ghostty doesn't work', 'tabs don't open', 'split doesn't work', 'set up cc-ghostty', 'enable panes', 'check my setup', 'cc-ghostty doctor'."
+description: "Check or set up cc-ghostty when tabs or panes fail: 'cc-ghostty doesn't work', 'tabs don't open', 'split doesn't work', 'enable panes', 'check my setup'."
 allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty:*)"]
 ---
 

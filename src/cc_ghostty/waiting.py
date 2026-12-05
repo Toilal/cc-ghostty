@@ -27,7 +27,6 @@ round started; once nothing waits and no switch is under way, the trail is clear
 from __future__ import annotations
 
 import fcntl
-import json
 import os
 import subprocess
 import time
@@ -37,9 +36,9 @@ from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from cc_ghostty import attention, idle, layout, registry, selfcmd, sessions
+from cc_ghostty import attention, idle, layout, registry, selfcmd, sessions, state
 
 if TYPE_CHECKING:
     from cc_ghostty.ghostty import Backend
@@ -136,16 +135,18 @@ def write_trail(trail: Trail | None) -> None:
     if trail is None:
         path.unlink(missing_ok=True)
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(asdict(trail)))
-    tmp.replace(path)
+    state.write_json(path, asdict(trail))
 
 
 def read_trail() -> Trail | None:
+    path = _trail_path()
+    data = state.read_json(path)
+    if data is None:
+        return None
     try:
-        trail = Trail(**json.loads(_trail_path().read_text()))
-    except (OSError, ValueError, TypeError):
+        trail = Trail(**data)
+    except TypeError as error:
+        state.rejected(path, str(error))
         return None
     valid = 0 <= trail.index < len(trail.sessions) == len(trail.names)
     return trail if valid else None
@@ -213,9 +214,14 @@ def _answering_path() -> Path:
 
 
 def read_answering() -> Answering | None:
+    path = _answering_path()
+    data = state.read_json(path)
+    if data is None:
+        return None
     try:
-        return Answering(**json.loads(_answering_path().read_text()))
-    except (OSError, ValueError, TypeError):
+        return Answering(**data)
+    except TypeError as error:
+        state.rejected(path, str(error))
         return None
 
 
@@ -224,8 +230,7 @@ def write_answering(answering: Answering | None) -> None:
     if answering is None:
         path.unlink(missing_ok=True)
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(asdict(answering)))
+    state.write_json(path, asdict(answering))
 
 
 def go(
@@ -294,9 +299,7 @@ def order() -> str:
 def set_order(value: str) -> None:
     if value not in ORDERS or value == order():
         return
-    path = state_dir() / "order"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(value)
+    state.write_text(state_dir() / "order", value)
 
 
 def roster(
@@ -342,16 +345,18 @@ class Tabs:
 
     @classmethod
     def load(cls) -> Tabs:
+        path = state_dir() / "tabs.json"
+        data = state.read_json(path)
+        if data is None:
+            return cls({}, [])
         try:
-            data = json.loads((state_dir() / "tabs.json").read_text())
             return cls(dict(data["mates"]), list(data["shown"]))
-        except (OSError, ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError) as error:
+            state.rejected(path, repr(error))
             return cls({}, [])
 
     def save(self) -> None:
-        path = state_dir() / "tabs.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(asdict(self)))
+        state.write_json(state_dir() / "tabs.json", asdict(self))
 
     def _join(self, a: str, b: str) -> None:
         group, other = self.mates.get(a, a), self.mates.get(b, b)
@@ -401,61 +406,56 @@ def write_roster(entries: list[Entry] | None, queued: set[str] | None = None) ->
     if entries is None:
         path.unlink(missing_ok=True)
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(
-        json.dumps(
-            [
-                {
-                    "session": e.session.session_id,
-                    "name": e.name,
-                    "state": e.state,
-                    "since": e.since,
-                    "queued": e.session.session_id in (queued or set()),
-                }
-                for e in entries
-            ]
-        )
+    state.write_json(
+        path,
+        [
+            {
+                "session": e.session.session_id,
+                "name": e.name,
+                "state": e.state,
+                "since": e.since,
+                "queued": e.session.session_id in (queued or set()),
+            }
+            for e in entries
+        ],
     )
-    tmp.replace(path)
 
 
-def note_state(session_id: str, state: str) -> None:
+def note_state(session_id: str, new_state: str) -> None:
     """A session's new state in the band's list at once, ahead of the watcher's
     next look (which may reorder the list)."""
-    path = _roster_path()
-    try:
-        listed = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return
-    if not isinstance(listed, list):
-        return
-    changed = False
-    for entry in listed:
-        if isinstance(entry, dict) and entry.get("session") == session_id:
-            changed = entry.get("state") != state
-            entry["state"] = state
-    if changed:
-        tmp = path.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(listed))
-        tmp.replace(path)
+
+    def note(listed: Any) -> Any:
+        if not isinstance(listed, list):
+            return None
+        changed = False
+        for entry in listed:
+            if isinstance(entry, dict) and entry.get("session") == session_id:
+                changed = entry.get("state") != new_state
+                entry["state"] = new_state
+        return listed if changed else None
+
+    if _roster_path().exists():
+        state.update(_roster_path(), note)
 
 
 def listed_ids() -> list[str]:
     """The band's list as last written, its ids in order."""
+    path = _roster_path()
+    listed = state.read_json(path)
+    if listed is None:
+        return []
     try:
-        listed = json.loads(_roster_path().read_text())
         return [str(e["session"]) for e in listed]
-    except (OSError, ValueError, KeyError, TypeError):
+    except (KeyError, TypeError) as error:
+        state.rejected(path, repr(error))
         return []
 
 
 def ask_reload() -> None:
     """Every session's mod reloads the plugins once it sees this, newer than its own
     start (it polls `waiting/` with the band)."""
-    path = state_dir() / "reload"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(str(time.time()))
+    state.write_text(state_dir() / "reload", str(time.time()))
 
 
 def _keyboard_path() -> Path:
@@ -479,24 +479,24 @@ def write_pending(pending: Pending | None) -> None:
     if pending is None:
         path.unlink(missing_ok=True)
         return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(asdict(pending)))
-    tmp.replace(path)
+    state.write_json(path, asdict(pending))
 
 
 def read_pending() -> Pending | None:
+    path = _pending_path()
+    data = state.read_json(path)
+    if data is None:
+        return None
     try:
-        return Pending(**json.loads(_pending_path().read_text()))
-    except (OSError, ValueError, TypeError):
+        return Pending(**data)
+    except TypeError as error:
+        state.rejected(path, str(error))
         return None
 
 
 def cancel(reason: str = "") -> None:
     """Called off by the user (a key typed in the session left, a draft there)."""
-    path = _cancel_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(reason)
+    state.write_text(_cancel_path(), reason)
 
 
 def _take_cancel() -> str | None:
@@ -520,10 +520,10 @@ def error_log_path() -> Path:
 def write_error_log(error: BaseException) -> None:
     """The full traceback of the watcher's last failure, in place of the one
     before."""
-    path = error_log_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
     lines = traceback.format_exception(type(error), error, error.__traceback__)
-    path.write_text(f"{datetime.now():%Y-%m-%d %H:%M:%S}\n{''.join(lines)}")
+    state.write_text(
+        error_log_path(), f"{datetime.now():%Y-%m-%d %H:%M:%S}\n{''.join(lines)}"
+    )
 
 
 def log_event(text: str) -> None:
@@ -544,13 +544,11 @@ def events(count: int) -> list[str]:
 def _trim_events() -> None:
     kept = events(EVENTS_KEPT)
     if kept:
-        _events_path().write_text("\n".join(kept) + "\n")
+        state.write_text(_events_path(), "\n".join(kept) + "\n")
 
 
 def pause(seconds: float) -> None:
-    path = _paused_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(str(time.time() + seconds))
+    state.write_text(_paused_path(), str(time.time() + seconds))
 
 
 def resume() -> None:

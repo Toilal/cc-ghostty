@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from types import FrameType
 
-from cc_ghostty import claude, procs, registry, runs, sessions
+from cc_ghostty import claude, procs, registry, runs, sessions, state
 
 FOLLOW_INTERVAL_SECONDS = 5.0
 
@@ -48,9 +48,8 @@ add-zsh-hook precmd __cc_ghostty_history
 
 
 def _write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists() or path.read_text() != text:
-        path.write_text(text)
+        state.write_text(path, text)
 
 
 def shell_with_history(shell: str, command: str) -> tuple[list[str], dict[str, str]]:

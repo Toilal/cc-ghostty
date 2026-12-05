@@ -37,19 +37,25 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   descriptions: an organization's plugin may keep a person's plugins out of the system
   prompt (`prompt.compose`). It delegates all machine work to `bin/cc-ghostty`
   (`route`, `open-tab`, `split`, `focus`, `signal`) through `$.process.run`.
-- `skills/` — the skills Claude picks from plain requests (`restore`, `tab`,
-  `window`, `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
+- `skills/` — the skills Claude picks from plain requests (`restore`, `tab`
+  (and windows), `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
   `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty …`, unquoted so their `allowed-tools`
   rule (`Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty:*)`) matches. When a CLI
-  option changes, update the skills that mention it.
+  option changes, update the skills that mention it. Descriptions stay under 250
+  characters, without `<` or `>` (`tests/test_skills.py`): Claude Code lists every
+  plugin's skills within one budget, dropping descriptions once it is spent.
 - `bin/cc-ghostty` — entry point used by the plugin; puts `src/` on `sys.path`, so the
   plugin runs without installing the package.
 - `src/cc_ghostty/`
-  - `registry.py` — the plugin's own session records (`~/.local/state/cc-ghostty/`).
+  - `state.py` — the state directory (`~/.local/state/cc-ghostty/`) and its files:
+    atomic writes (a unique temporary name, then a replace), read-modify-writes
+    under the directory's lock (`update`), unreadable content noted in
+    `rejected.log`. Write state files through it.
+  - `registry.py` — the plugin's own session records (`sessions/`).
   - `claude.py` — read-only access to Claude Code's files (config dirs, accounts, live
     sessions, transcripts).
-  - `restore.py` — interrupted-session detection, batching, account filter, resume
-    command.
+  - `restore.py` — interrupted-session detection, batching, account, repository and
+    name filters, resume command.
   - `attention.py` — whether a session works or waits for its user (`ps`, `next`),
     recorded by the mod (`signal`), and the bell rung on its terminal.
   - `waiting.py` — every session in Ghostty, listed for the mod's band in the

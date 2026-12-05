@@ -2,13 +2,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from dataclasses import asdict
 
+from cc_ghostty import restore
 from cc_ghostty.commands import _selection
 
 
 def run(args: argparse.Namespace) -> int:
-    candidates = _selection.candidates(args)
+    try:
+        candidates = _selection.candidates(args)
+    except restore.NoMatch as missing:
+        print(_selection.no_match(args, missing), file=sys.stderr)
+        return 1
     summaries = _selection.summaries(args, candidates)
     if args.json:
         payload = [

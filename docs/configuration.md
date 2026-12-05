@@ -54,3 +54,7 @@ log) and the files it hands Ghostty in one directory:
 
 `cc-ghostty waiting where` prints its `waiting/` subdirectory. Records older than 14
 days are deleted, and only the last 50 layout snapshots are kept.
+
+Each file is written whole, through a temporary file beside it, under its
+directory's lock (`.lock`). A record that cannot be read counts as absent, and a
+line in `rejected.log` names it, once per version of the file.
