@@ -1,0 +1,128 @@
+import { expect, test } from 'claude-code/testing'
+import { API, WEB, opened, world } from './world'
+
+const EDIT = { tool: 'Edit', file_path: `${API}/a.py`, old_string: 'a', new_string: 'b' } as const
+const bash = (command: string) => ({ tool: 'Bash', command }) as const
+const IN_GHOSTTY = { GHOSTTY_SURFACE_ID: '0x2a' }
+const MINUTE = 60_000
+
+test('an edit in another repository handed over to a new tab is denied', async ($, on) => {
+  const w = world(on, { answers: ['Open a new tab'] })
+
+  const r = await $.tool.call(EDIT)
+
+  expect(r.deny).toStartWith(`cc-ghostty: the user handed the work on ${API} over to a new Ghostty tab`)
+  expect(opened(w)).toHaveLength(1)
+  expect(opened(w)[0]?.slice(0, 2)).toEqual(['open-tab', API])
+  expect(opened(w)[0]?.[2]).toStartWith(`--prompt=Continue this in ${API}.`)
+  expect(w.passed).toEqual([])
+})
+
+test('"Keep working here" lets the edit through, asks nothing for an hour, then asks again', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here', 'Keep working here'] })
+
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+  expect(w.asked).toHaveLength(1)
+
+  await w.clock.advance(61 * MINUTE)
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+  expect(w.asked).toHaveLength(2)
+  expect(opened(w)).toEqual([])
+})
+
+test('no question for reading another repository, or for a subagent', async ($, on) => {
+  const w = world(on)
+
+  await $.tool.call(bash('cd ../api && git log'))
+  await $.tool.call({ ...EDIT, agentId: 'a1' })
+  expect(w.asked).toEqual([])
+  expect(w.passed).toEqual(['Bash', 'Edit'])
+})
+
+test('no question for a repository in a temporary directory', async ($, on) => {
+  const w = world(on, { temporary: true })
+
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+  expect(w.asked).toEqual([])
+})
+
+test('a failing route lets the call through', async ($, on) => {
+  const w = world(on, { failing: ['route'] })
+
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+  expect(w.asked).toEqual([])
+})
+
+/** A command changing a repository, and the path asked about: none for a command
+ * that changes nothing, or changes this repository. */
+const COMMANDS: [string, string | null][] = [
+  ['cd ../api && git commit -am fix', API],
+  ['cd ../api; sed -i s/a/b/ x.py', API],
+  ['git -C "../my api" add .', '/work/my api'],
+  ["git -C '/work/api' push", API],
+  ['(cd /work/api && npm install)', API],
+  ['cd /work/api && echo x > notes.txt', API],
+  ['cd ../api && git log', null],
+  ['cd ../api && grep -r "rm -rf" .', null],
+  ['echo x > notes.txt', null],
+  ['cd src && rm x.py', null],
+]
+
+for (const [command, target] of COMMANDS) {
+  test(`Bash: \`${command}\` asks about ${target ?? 'nothing'}`, async ($, on) => {
+    const w = world(on)
+
+    await $.tool.call(bash(command))
+
+    const asked = w.ran.filter(args => args[0] === 'route' && args[1] !== WEB).map(args => args[1])
+    expect(asked).toEqual(target ? [target] : [])
+    expect(w.asked).toHaveLength(target ? 1 : 0)
+    expect(w.passed).toEqual(['Bash'])
+  })
+}
+
+test('a command that keeps running, sent to a pane on the right, is denied here', async ($, on) => {
+  const w = world(on, { env: IN_GHOSTTY, answers: ['Pane on the right'] })
+
+  const r = await $.tool.call(bash('npm run dev'))
+
+  expect(r.deny).toStartWith('cc-ghostty: the user started this command in a Ghostty pane on the right')
+  expect(opened(w)).toEqual([['split', 'right', WEB, '--run', 'npm run dev']])
+  expect(w.passed).toEqual([])
+})
+
+test('"Run it here" lets the command through', async ($, on) => {
+  const w = world(on, { env: IN_GHOSTTY, answers: ['Run it here'] })
+
+  expect((await $.tool.call(bash('tail -f server.log'))).result).toBe('Bash ran')
+  expect(opened(w)).toEqual([])
+})
+
+test('run_commands here asks nothing', { options: { run_commands: 'here' } }, async ($, on) => {
+  const w = world(on, { env: IN_GHOSTTY })
+
+  expect((await $.tool.call(bash('npm start'))).result).toBe('Bash ran')
+  expect(w.asked).toEqual([])
+})
+
+test('outside Ghostty, a command that keeps running asks nothing', async ($, on) => {
+  const w = world(on)
+
+  expect((await $.tool.call(bash('npm run watch'))).result).toBe('Bash ran')
+  expect(w.asked).toEqual([])
+})
+
+test('a command quoted as text asks nothing', async ($, on) => {
+  const w = world(on, { env: IN_GHOSTTY })
+
+  expect((await $.tool.call(bash("echo 'tail -f x'"))).result).toBe('Bash ran')
+  expect(w.asked).toEqual([])
+})
+
+test('a failing split lets the command through', async ($, on) => {
+  const w = world(on, { env: IN_GHOSTTY, answers: ['Pane below'], failing: ['split'] })
+
+  expect((await $.tool.call(bash('docker compose up'))).result).toBe('Bash ran')
+  expect(opened(w).map(c => c[0])).toEqual(['split'])
+})

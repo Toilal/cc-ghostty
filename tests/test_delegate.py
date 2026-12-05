@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 from pathlib import Path
 
 import pytest
@@ -181,6 +182,13 @@ def test_a_new_session_starts_without_this_account(
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/work")
 
     assert delegate.claude_command(Path("/repo/api"), "api") == "claude --name api"
+
+
+@pytest.mark.parametrize("prompt", ["- fix the build", "--name=x do it", "hi"])
+def test_the_prompt_comes_after_a_double_dash(prompt: str) -> None:
+    command = delegate.claude_command(Path("/repo/api"), "api", prompt)
+
+    assert shlex.split(command) == ["claude", "--name", "api", "--", prompt]
 
 
 def test_a_new_session_can_keep_this_account(monkeypatch: pytest.MonkeyPatch) -> None:

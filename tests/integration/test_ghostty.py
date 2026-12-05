@@ -29,10 +29,10 @@ def test_open_tab_starts_a_named_session_in_the_repository(ghostty: Ghostty) -> 
     repo = ghostty.repo("alpha")
     ghostty.paint("alpha", "#d03070")
 
-    ghostty.cli("open-tab", str(repo), "--prompt", "say hi")
+    ghostty.cli("open-tab", str(repo), "--prompt=- say hi")
 
     started = ghostty.started("alpha")
-    assert started["argv"] == ["--name", "alpha", "say hi"]
+    assert started["argv"] == ["--name", "alpha", "--", "- say hi"]
     assert os.path.realpath(started["cwd"]) == os.path.realpath(repo)
     if LINUX:
         assert started["ghostty_surface_id"]
