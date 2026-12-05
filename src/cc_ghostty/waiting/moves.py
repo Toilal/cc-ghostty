@@ -20,7 +20,7 @@ def put_back(session_id: str) -> None:
     found = attention.recorded(session_id)
     if found is None or found.state == attention.WORKING:
         return
-    attention.mark_served(session_id, served=False)
+    attention.mark_served(session_id, found, served=False)
 
 
 def walk(

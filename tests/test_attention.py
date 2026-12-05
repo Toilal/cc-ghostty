@@ -94,6 +94,18 @@ def test_a_new_state_is_not_served_yet() -> None:
     assert not attention.recorded("s1").served  # type: ignore[union-attr]
 
 
+def test_marking_served_the_state_seen_leaves_a_newer_one() -> None:
+    attention.record("s1", attention.DONE)
+    seen = attention.recorded("s1")
+    attention.record("s1", attention.WAITING)
+
+    attention.mark_served("s1", seen)
+    assert not attention.recorded("s1").served  # type: ignore[union-attr]
+
+    attention.mark_served("s1", attention.recorded("s1"))
+    assert attention.recorded("s1").served  # type: ignore[union-attr]
+
+
 def test_marking_served_racing_a_new_state_keeps_the_new_state(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

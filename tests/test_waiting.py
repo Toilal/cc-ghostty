@@ -343,6 +343,25 @@ def test_the_focused_session_counts_as_visited(desktop: Desktop) -> None:
     assert attention.recorded("id-api").served  # type: ignore[union-attr]
 
 
+def test_a_state_recorded_during_a_look_is_not_marked_visited(
+    desktop: Desktop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _record("api", attention.DONE, at=0)
+    looked_at = desktop.focused_title
+
+    def title_then_a_question() -> str | None:
+        _record("api", attention.WAITING, at=5)
+        return looked_at()
+
+    monkeypatch.setattr(desktop, "focused_title", title_then_a_question)
+
+    _watcher(desktop).tick(T0)
+
+    found = attention.recorded("id-api")
+    assert found is not None
+    assert (found.state, found.served) == (attention.WAITING, False)
+
+
 def test_it_stops_once_no_session_runs_in_ghostty(
     desktop: Desktop, live: list[sessions.Session]
 ) -> None:

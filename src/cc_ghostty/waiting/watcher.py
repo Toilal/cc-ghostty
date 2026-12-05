@@ -269,7 +269,7 @@ class Watcher:
             files.write_trail(seen.trail)
         self.follow_tabs(seen.now, seen.title, seen.live)
         if seen.current and seen.current in seen.states:
-            attention.mark_served(seen.current)
+            attention.mark_served(seen.current, seen.states[seen.current])
         listed_now = roster.roster(seen.live, seen.states, roster.order(), self.places)
         queued = {e.session.session_id for e in seen.waiting}
         listed = [
@@ -330,7 +330,7 @@ class Watcher:
             pending.to_name,
             seen.now,
         )
-        attention.mark_served(pending.to_session)
+        attention.mark_served(pending.to_session, seen.states.get(pending.to_session))
         if self.home is None:
             self.home = pending.from_session
 

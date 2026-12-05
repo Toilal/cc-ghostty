@@ -81,12 +81,18 @@ def record(
     return attention
 
 
-def mark_served(session_id: str, served: bool = True) -> None:
+def mark_served(
+    session_id: str, seen: Attention | None = None, served: bool = True
+) -> None:
+    """Mark the session visited (or not); with `seen`, only while the state recorded
+    is still that one, so that a state recorded since is left for the user."""
     path = _path(session_id)
 
     def serve(data: Any) -> Any:
         found = _parse(path, data)
         if found is None or found.served == served:
+            return None
+        if seen is not None and (found.state, found.at) != (seen.state, seen.at):
             return None
         found.served = served
         return asdict(found)
