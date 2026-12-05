@@ -80,20 +80,26 @@ push or deletion, and these checks required: `main-guard` (the pull request come
 the owner, from this repository's `develop`), `lint`, `commitizen` and the tests. Its
 only bypass is the release deploy key.
 
-The merge pushes `main`, which runs the CI, then its `release` job, with
-[python-semantic-release](https://python-semantic-release.readthedocs.io):
+The merge pushes `main`, which runs the CI, then three jobs, with
+[python-semantic-release](https://python-semantic-release.readthedocs.io) (locked in
+`uv.lock`, group `release`):
 
-1. computes the next version from the Conventional Commits since the last tag (`fix` →
-   patch, `feat` → minor, `!` or `BREAKING CHANGE` → major; still `0.x` for now), and
-   stops there when nothing is releasable;
-2. writes it to `pyproject.toml`, `src/cc_ghostty/__init__.py` and
-   `.claude-plugin/plugin.json`, updates `CHANGELOG.md` and `uv.lock`, commits
-   `chore(release): release vX.Y.Z` and tags `vX.Y.Z`, pushed over SSH with the
+1. `release` computes the next version from the Conventional Commits since the last
+   tag (`fix` → patch, `feat` → minor, `!` or `BREAKING CHANGE` → major; still `0.x`
+   for now), and stops there when nothing is releasable; it writes it to
+   `pyproject.toml`, `src/cc_ghostty/__init__.py` and `.claude-plugin/plugin.json`,
+   updates `CHANGELOG.md` and `uv.lock`, commits `chore(release): release vX.Y.Z` and
+   tags `vX.Y.Z`, then pushes commit and tag in one atomic push over SSH with the
    `RELEASE_DEPLOY_KEY` deploy key (secret of the `pypi` environment, limited to
    `main`);
-3. publishes the package to [PyPI](https://pypi.org/project/cc-ghostty/) (Trusted
-   Publishing) and creates the GitHub release;
-4. merges `main` back into `develop`.
+2. `publish` builds the package from the tag, uploads it to
+   [PyPI](https://pypi.org/project/cc-ghostty/) (Trusted Publishing, skipping the files
+   PyPI already has), and creates the GitHub release with its notes and files;
+3. `merge-back` merges `main` back into `develop`, whether `publish` succeeded or not.
+
+`publish` can run again for the same tag. When it fails, "Re-run failed jobs" on the
+run, or run the `ci` workflow by hand on `main` with the tag
+(`gh workflow run ci --ref main -f tag=vX.Y.Z`), which runs `publish` alone.
 
 The marketplace (`.claude-plugin/marketplace.json`, read from `develop`, the default
 branch) installs the plugin from `main`: users get releases, never `develop`. The

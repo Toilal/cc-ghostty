@@ -57,6 +57,9 @@ dev = [
 integration = [
     "pillow>=13.0.0; python_version >= '3.11'",  # integration tests run on the latest Python only
 ]
+release = [
+    "python-semantic-release>=10.7.0",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cc_ghostty"]
@@ -82,11 +85,6 @@ commit_author = "github-actions <actions@github.com>"
 # `uv lock` re-stamps the bumped version into uv.lock, committed with the release.
 build_command = "uv lock"
 assets = ["uv.lock"]
-
-[tool.semantic_release.remote]
-# Push over the checkout's SSH remote (the release deploy key), not with GH_TOKEN, which
-# the `main` ruleset rejects.
-ignore_token_for_push = true
 
 [tool.semantic_release.branches.main]
 match = "main"
