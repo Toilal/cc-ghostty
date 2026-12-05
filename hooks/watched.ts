@@ -2,8 +2,9 @@
  * would watch or that needs a human: such a command is offered a pane or a tab.
  * Read from its text alone, like the cross-repository question's targets. */
 
-import { lex } from './bash-targets'
-import type { Token, Word } from './bash-targets'
+import { basename } from './paths'
+import { lex } from './shell'
+import type { Token, Word } from './shell'
 
 /** The `run_commands_also` and `run_commands_never` options: each entry the first
  * words of a command (`make dev`, `ssh`). */
@@ -31,8 +32,6 @@ const RUNNERS = new Map<string, Map<string, readonly string[]>>([
   ['poetry', new Map([['run', ['-C', '--directory', '-P', '--project']]])],
   ['pnpm', new Map([['exec', ['-C', '--dir', '-F', '--filter']], ['dlx', ['--package']]])],
 ])
-
-const basename = (path: string) => path.replace(/\/+$/, '').split('/').pop() || path
 
 /** Each pipeline of the command line, as the words of its commands; a substitution's
  * commands make pipelines of their own. */

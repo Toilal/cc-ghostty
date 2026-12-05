@@ -1,6 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, SessionState, Timer } from 'claude-code'
-import { bashTargets } from './bash-targets'
+import { toolTargets } from './bash-targets'
+import { basename, dirname, joinPath } from './paths'
 import { watched as watchedCommand } from './watched'
 import type { WatchRules } from './watched'
 
@@ -52,29 +53,6 @@ const RUN_DESCRIPTION = [
   'Claude Code asks the user before it starts when it would ask before running the same command with Bash, and refuses it when it would refuse it with Bash.',
   "A command run in a pane or tab is the user's: you cannot read its output, so do not wait for it; ask the user when you need its result.",
 ].join(' ')
-
-const basename = (path: string) => path.replace(/\/+$/, '').split('/').pop() ?? path
-
-/** `path` from `base`, without `.` and `..`: `../api` from a repository is no path
- * inside it. */
-function joinPath(base: string, path: string): string {
-  const parts: string[] = []
-  for (const part of (path.startsWith('/') ? path : `${base}/${path}`).split('/')) {
-    if (part === '..') parts.pop()
-    else if (part && part !== '.') parts.push(part)
-  }
-  return `/${parts.join('/')}`
-}
-
-/** The paths a tool call writes: none for a command that only reads. */
-function toolTargets(e: { tool: string } & Record<string, unknown>): string[] {
-  if (e.tool === 'Bash') return typeof e.command === 'string' ? bashTargets(e.command) : []
-  for (const key of ['file_path', 'notebook_path']) {
-    const path = e[key]
-    if (typeof path === 'string') return [path]
-  }
-  return []
-}
 
 function tabLabels(sessions: readonly TabSession[]): string[] {
   const seen = new Map<string, number>()
@@ -723,8 +701,6 @@ async function routeOf($: EngineInterface, dir: string): Promise<Routed & { fres
   routed.set(dir, found)
   return { ...found, fresh }
 }
-
-const dirname = (path: string) => path.slice(0, path.lastIndexOf('/')) || '/'
 
 async function findRoot($: EngineInterface): Promise<string | null> {
   const root = await $.session.root()
