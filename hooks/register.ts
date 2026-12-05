@@ -575,11 +575,16 @@ function nextWorking(t: Walked): number {
   return -1
 }
 
-/** `3 sessions working` and the key that cycles through them: every busy session,
- * the one shown too; null below two, with nothing to cycle through. */
+/** `3 sessions working` and the key that goes through them: every busy session, the
+ * one shown too; a single one only when at work elsewhere (a question has its own
+ * key); null when there is nowhere to go. */
 function atWork(t: Walked): [string, string] | null {
-  const n = (t.states ?? []).filter(busy).length
-  return n >= 2 ? [`${n} sessions working`, `(${keyName('1', '↓')})`] : null
+  const states = t.states ?? []
+  const n = states.filter(busy).length
+  const from = pickedIndex(t)
+  const elsewhere = states.some((s, i) => s === 'working' && i !== from)
+  if (nextWorking(t) < 0 || (n < 2 && !elsewhere)) return null
+  return [`${n} ${n === 1 ? 'session' : 'sessions'} working`, `(${keyName('1', '↓')})`]
 }
 
 const MAX_QUESTIONS_NAMED = 3

@@ -344,8 +344,17 @@ test('the sessions at work come before the questions, a dot between', { options:
   await footer.unmount()
 })
 
-test('no count of the sessions working below two', { options: { band: 'hint' } }, async ($, on) => {
+test('one session at work elsewhere is offered too', { options: { band: 'hint' } }, async ($, on) => {
   const trail = { names: ['api', 'web'], states: ['working', 'done'], index: 1, movedAt: 1, byHand: false }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
+
+  const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
+  expect((await footer.find({ type: 'Text', text: /working$/ }))?.text).toBe('1 session working')
+  await footer.unmount()
+})
+
+test('no count when only the session shown is at work', { options: { band: 'hint' } }, async ($, on) => {
+  const trail = { names: ['api', 'web'], states: ['working', 'done'], index: 0, movedAt: 1, byHand: false }
   on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail } : {} }))
 
   const footer = await $.ui.mount({ ...MODES, surface: 'terminal' })
