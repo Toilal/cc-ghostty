@@ -202,6 +202,17 @@ def test_restore_puts_tabs_back_in_their_order(
         lambda: _claude_tabs(ghostty, ids), 15, "the tabs to follow their sessions"
     )
     ghostty.crash()
+    # Each tab records its end as it dies: a restore run before that sees the tab
+    # still open and leaves it alone.
+    wait_for(
+        lambda: all(
+            r["end_reason"] == "signal"
+            for r in _records(ghostty)
+            if r["kind"] == "claude" and r["session_id"] in ids
+        ),
+        10,
+        "the tabs to be recorded as interrupted",
+    )
 
     done = ghostty.cli("restore")
 
