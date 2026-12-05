@@ -4,6 +4,9 @@ declare module 'claude-code' {
       /** Repositories the user chose to work on from a session, with when it last
        * touched each (ms since the epoch). */
       keptHere: Record<string, number>
+      /** The sessions that handed this one a task, with when (ms since the epoch):
+       * the only ones its reports go to. */
+      handedOverBy: Record<string, number>
       /** The switch the watcher announced away from this session, for its band:
        * where to, why (`waiting`, `done`, `home`, `return`), the seconds left and
        * the spinner's frame. */

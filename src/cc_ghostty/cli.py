@@ -224,6 +224,12 @@ def build_parser() -> argparse.ArgumentParser:
     open_tab.add_argument(
         "--window", action="store_true", help="open it in a new Ghostty window"
     )
+    open_tab.add_argument(
+        "--handed-over-by",
+        metavar="SESSION_ID",
+        help="the Claude session handing the task over: the only one the new "
+        "session's report_back tool reports to",
+    )
     open_tab.set_defaults(pane_options=[])
     panes = open_tab.add_argument_group(
         "panes",

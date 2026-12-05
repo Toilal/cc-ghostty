@@ -211,6 +211,31 @@ def test_a_prompt_given_as_one_argument_is_never_an_option(
     assert record.command.endswith("--name api -- '--name=x do it'")
 
 
+def test_the_session_handing_a_task_over_reaches_the_run_record(
+    isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+
+    argv = ["open-tab", str(repo), "--prompt=do it", "--handed-over-by", "web-id"]
+    assert main(argv) == 0
+
+    (record,) = runs.all_records()
+    assert record.handed_over_by == "web-id"
+    assert runs.command_env(record)[runs.HANDED_OVER_BY_ENV] == "web-id"
+
+
+def test_a_tab_no_session_handed_over_has_no_reporting_target(
+    isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+
+    assert main(["open-tab", str(repo), "--prompt=do it"]) == 0
+
+    (record,) = runs.all_records()
+    assert record.handed_over_by is None
+    assert runs.HANDED_OVER_BY_ENV not in runs.command_env(record)
+
+
 @pytest.mark.parametrize(
     ("flags", "target"), [([], "current-window"), (["--window"], "new-window")]
 )

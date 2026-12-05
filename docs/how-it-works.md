@@ -104,7 +104,8 @@ session's, named or not: the mod leaves alone a session that starts with a
 conversation (`claude --resume`, `--continue`, `restore`). Sessions in the tabs
 cc-ghostty opens are named when it opens them (`claude --name`), or resumed: the
 launcher sets `CC_GHOSTTY_RUN_ID` for their command, and the mod leaves them alone too.
-`CC_GHOSTTY_AUTO_NAME=0` in the environment turns it off.
+The `auto_name` plugin option turns it off (no `auto-name` process, no `/rename`), and
+so does `CC_GHOSTTY_AUTO_NAME=0` in the environment.
 
 ## Sessions waiting for you
 
@@ -278,13 +279,26 @@ A mod (Claude Code function hooks, `hooks/register.ts`) adds:
   for work in another repository. What Claude needs to know lives in the tools'
   descriptions rather than in the system prompt, which an organization's plugin may
   keep a person's plugins out of (`prompt.compose`);
-- a guard on `Edit`, `Write`, `NotebookEdit` and `Bash` (`cd`, `git -C`, `pushd`): when
-  one is about to change another repository, it asks first. Reading one is no work to
-  hand over: a `Bash` command is asked about only when it changes files (`git commit`,
-  `checkout`, `add`…, `rm`, `mv`, `cp`, `sed -i`, a redirection to a file, installing
-  dependencies, a formatter or `--fix`), text in quotes aside. A repository in a
-  temporary directory (`/tmp`, `$TMPDIR`: a session's scratchpad, a clone made there
-  to read or try something) is left alone.
+- a guard on `Edit`, `Write`, `NotebookEdit` and `Bash`: when one is about to change
+  another repository, it asks first. Paths are taken with their `.` and `..` resolved.
+  Reading a repository is no work to hand over: a `Bash` command line is read for the
+  places it writes, following its `cd`, `pushd` and `popd` (a subshell's own going
+  away with it): where a writing git command works (`commit`, `checkout`, `add`…,
+  `stash` but `stash list`, `tag`, `branch` and `worktree` in their writing forms;
+  `git -C`), where a package manager installs (`npm`, `pnpm`, `yarn`, `bun`, `uv`,
+  `pip`, `poetry`, `cargo`, `go`; their `--prefix`, `-C`, `--cwd` or `--directory`),
+  what a formatter rewrites (`ruff format`, `black`, `prettier --write`, `eslint
+  --fix`, `--fix` or `--write` anywhere), the paths `rm`, `mv`, `cp`, `mkdir`, `touch`,
+  `chmod`, `ln`, `tee`, `truncate`, `patch`, `sed -i` and `perl -i` are given, and the
+  file of an output redirection (not `/dev/null`); text in quotes is no command. A
+  repository in a temporary directory (`/tmp`, `$TMPDIR`: a session's scratchpad, a
+  clone made there to read or try something) is left alone.
+
+  The guard is a courtesy, not a boundary (Claude Code's permissions decide what may
+  run): it does not see what the text does not say. A word holding a variable or a
+  command's output (`rm "$dir"/x`, `` cd `pwd`/x ``) is skipped, and so is the work of
+  `eval`, `bash -c`, `make`, scripts, aliases and functions, a `cd` made by an earlier
+  call, or a command substitution inside double quotes.
 
 Answer "Keep working here" and neither asks again for that repository in this session,
 until an hour goes by without the session touching it; another repository gets its own
@@ -315,8 +329,19 @@ that session tells you about it, brings a decision to you, and once the task is 
 goes on with what depended on it. A session without the plugin is told to use
 SendMessage instead.
 
+`report_back` delivers only to a session that handed this one a task, whatever id the
+model gives: one named by a task message from another session (its `session.receive`;
+a relay's event does not count), or the one a new tab was opened for
+(`open-tab --handed-over-by`, which the launcher exports as `CC_GHOSTTY_HANDED_OVER_BY`).
+They are kept with the conversation (`$.state`), so a resumed session keeps them.
+
 Worktrees count as their main repository. If anything fails, the mod lets the tool call
 through: it never blocks your work.
+
+The `hand_over` plugin option turns the question off: `here` never asks (no `hand_over`
+tool, no guard: the work stays in the session, as without the plugin), `ghostty` asks
+only in sessions running in Ghostty; `ask`, the default, asks in every session.
+`report_back` stays either way: a session takes tasks whatever its own option.
 
 ### Commands to watch or answer
 

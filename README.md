@@ -126,10 +126,11 @@ Send the task to the Claude tab already open on that repository and it comes to 
 front, or start a fresh session in a new tab: it keeps the session that sent it posted,
 at each important step and once done. Keep working here and it stops asking about
 that repository for the hour. Your sessions stay focused, and so do their contexts.
+The `hand_over` plugin option asks only in Ghostty (`ghostty`) or never (`here`).
 
 Every new session is named after its repository as it starts (`api`, then `api2`…),
 so the band, tabs, `/resume` and `cc-ghostty ps` tell them apart at a glance. Resumed
-and restored sessions keep their own name.
+and restored sessions keep their own name; the `auto_name` option turns it off.
 
 ### ⏭️ Walk your sessions
 

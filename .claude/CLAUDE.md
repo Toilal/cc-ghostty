@@ -25,18 +25,24 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
 - `hooks/register.ts` — the mod (Claude Code function hooks, TypeScript): names each
   new session after its repository (`/rename` through `$.command.run`, from a
   `$.clock.after` timer since the start hook may not run commands), unless it starts
-  with a conversation (resumed) or in a tab cc-ghostty opened (`CC_GHOSTTY_RUN_ID`); the `hand_over`
+  with a conversation (resumed) or in a tab cc-ghostty opened (`CC_GHOSTTY_RUN_ID`),
+  or `auto_name` is off; the `hand_over`
   tool, plus a `tool.call` guard asking before
   Edit/Write/NotebookEdit/Bash touch another repository ("Keep working here" is kept
   per repository in `$.state`, whose contract is `types/ghostty.d.ts`, until an hour
-  without touching it), and the `report_back` tool a session that got a task calls to
-  keep the one that handed it over posted (progress, decision needed, done); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
+  without touching it), both left out as the `hand_over` option says (`here`, or
+  `ghostty` outside Ghostty), and the `report_back` tool a session that got a task calls to
+  keep the one that handed it over posted (progress, decision needed, done), delivering
+  only to a session remembered as having handed it one (`session.receive`,
+  `CC_GHOSTTY_HANDED_OVER_BY`); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
   keep running or need a human; it records (`signal`) the session's `session.state`
   (working, waiting, done), which rings the tab and feeds the queue of sessions waiting, and
   draws the band of the sessions (`AbovePrompt`, or `SessionMode` with `band` `hint`) from `waiting/sessions.json`, `trail.json` and `pending.json`. What Claude must know to use the tools lives in their
   descriptions: an organization's plugin may keep a person's plugins out of the system
   prompt (`prompt.compose`). It delegates all machine work to `bin/cc-ghostty`
   (`route`, `open-tab`, `split`, `focus`, `signal`) through `$.process.run`.
+- `hooks/bash-targets.ts` — the places a `Bash` command line writes, read from its
+  text (a small lexer, the `cd`s followed), for the mod's cross-repository guard.
 - `skills/` — the skills Claude picks from plain requests (`restore`, `tab`
   (and windows), `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
   `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty …`, unquoted so their `allowed-tools`

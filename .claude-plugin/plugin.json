@@ -92,6 +92,23 @@
       "description": "How long you must have touched neither keyboard nor mouse before auto_switch starts its 5-second countdown (1 at least).",
       "default": 3
     },
+    "hand_over": {
+      "type": "string",
+      "title": "Work on another repository",
+      "description": "When Claude is about to change another repository than its session's (an edit, a commit, an install), or you ask for work there: ask whether to send it to the Claude tab open on that repository, a new tab, or keep working here (ask); ask only in sessions running in Ghostty (ghostty); never ask, the work stays in the session, as without the plugin (here). Keep working here silences the question for one repository until an hour passes without touching it.",
+      "options": [
+        "ask",
+        "ghostty",
+        "here"
+      ],
+      "default": "ask"
+    },
+    "auto_name": {
+      "type": "boolean",
+      "title": "Name each new session after its repository",
+      "description": "On: a new interactive session you start is renamed after its repository (else its directory), numbered when the name is taken (api, api2…). Resumed sessions, and those cc-ghostty opens, keep their own name. Off: sessions keep Claude Code's default name. CC_GHOSTTY_AUTO_NAME=0 in the environment turns it off too.",
+      "default": true
+    },
     "run_commands": {
       "type": "string",
       "title": "Where commands you watch or answer run",
