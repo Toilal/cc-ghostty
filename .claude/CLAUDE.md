@@ -151,7 +151,10 @@ it needs and never import `cc_ghostty.commands` from library modules.
   `HOME` and `XDG_STATE_HOME` at `tmp_path` and clears the Claude/Ghostty env vars. Never
   spawn Ghostty in tests; test `ghostty.bootstrap_script()` output instead. It also
   stubs `procs.environ_var` (the test process runs in a real tab) and
-  `claude.executable`; never send real signals (patch `os.kill`).
+  `claude.executable`; never send real signals (patch `os.kill`). The autouse
+  `no_stray_process` fixture fails a unit test that runs `ghostty`, `gdbus` or
+  `osascript`, starts a detached process, signals a process it did not start, or
+  starts any program (`ps` aside) without `@pytest.mark.spawns`.
 - Integration tests (`tests/integration/`, opt-in with `CC_GHOSTTY_INTEGRATION=1`, see
   `docs/development.md`) drive a real Ghostty, latest release only. Locally, only under
   `dbus-run-session` on Linux; never point them at the user's desktop Ghostty.

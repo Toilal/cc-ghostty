@@ -4,6 +4,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -13,12 +14,27 @@ from cc_ghostty import procs, restore, runs, selfcmd
 from cc_ghostty.cli import main
 
 
-def _launch(record: runs.RunRecord) -> subprocess.Popen[bytes]:
+def _exec_run(run_id: str) -> list[str]:
+    """`exec-run` in a child Python, without the detached `settle` a signal starts:
+    the test's own stub does not reach the child."""
+    code = (
+        f"import sys; sys.path.insert(0, {str(selfcmd.SRC)!r}); "
+        "from cc_ghostty import runs; runs.settle_later = lambda: None; "
+        f"from cc_ghostty.cli import main; sys.exit(main(['exec-run', {run_id!r}]))"
+    )
+    return [sys.executable, "-c", code]
+
+
+def _launch(
+    record: runs.RunRecord,
+    stdin: int = subprocess.DEVNULL,
+    stdout: int = subprocess.DEVNULL,
+) -> subprocess.Popen[bytes]:
     return subprocess.Popen(
-        selfcmd.argv("exec-run", record.run_id),
+        _exec_run(record.run_id),
         env={**os.environ, "SHELL": "/bin/sh"},
-        stdout=subprocess.DEVNULL,
-        stdin=subprocess.DEVNULL,
+        stdout=stdout,
+        stdin=stdin,
     )
 
 
@@ -29,6 +45,7 @@ def _wait(predicate, timeout: float = 10) -> None:  # type: ignore[no-untyped-de
         time.sleep(0.05)
 
 
+@pytest.mark.spawns
 def test_a_command_that_exits_ends_deliberately(isolated_home: Path) -> None:
     record = runs.create("command", isolated_home, "true", "quick")
 
@@ -41,6 +58,7 @@ def test_a_command_that_exits_ends_deliberately(isolated_home: Path) -> None:
     assert not ended.interrupted
 
 
+@pytest.mark.spawns
 def test_the_command_knows_it_runs_in_a_tab_cc_ghostty_opened(
     isolated_home: Path,
 ) -> None:
@@ -53,6 +71,7 @@ def test_the_command_knows_it_runs_in_a_tab_cc_ghostty_opened(
     assert (isolated_home / "run-id").read_text().strip() == record.run_id
 
 
+@pytest.mark.spawns
 def test_ctrl_c_reaches_the_command(isolated_home: Path) -> None:
     probe = (
         "import signal; open('sigint', 'w')"
@@ -65,6 +84,7 @@ def test_ctrl_c_reaches_the_command(isolated_home: Path) -> None:
     assert (isolated_home / "sigint").read_text() == "False"
 
 
+@pytest.mark.spawns
 def test_a_signal_leaves_the_tab_restorable(isolated_home: Path) -> None:
     record = runs.create("command", isolated_home, "sleep 30", "server")
     process = _launch(record)
@@ -136,28 +156,20 @@ def test_a_claude_tab_restores_its_session(isolated_home: Path) -> None:
     assert (candidate.session_id, candidate.run_id) == ("s-1", record.run_id)
 
 
+@pytest.mark.spawns
 def test_quitting_claude_closes_its_tab(isolated_home: Path) -> None:
     record = runs.create("claude", isolated_home, "true", "api")
-    process = subprocess.Popen(
-        selfcmd.argv("exec-run", record.run_id),
-        env={**os.environ, "SHELL": "/bin/sh"},
-        stdout=subprocess.DEVNULL,
-        # A shell left behind would wait on this open stdin: the tab must not.
-        stdin=subprocess.PIPE,
-    )
+    # A shell left behind would wait on this open stdin: the tab must not.
+    process = _launch(record, stdin=subprocess.PIPE)
 
     assert process.wait(10) == 0
     assert runs.get(record.run_id).end_reason == runs.EXITED  # type: ignore[union-attr]
 
 
+@pytest.mark.spawns
 def test_a_failed_claude_leaves_a_shell(isolated_home: Path) -> None:
     record = runs.create("claude", isolated_home, "exit 3", "api")
-    process = subprocess.Popen(
-        selfcmd.argv("exec-run", record.run_id),
-        env={**os.environ, "SHELL": "/bin/sh"},
-        stdout=subprocess.PIPE,
-        stdin=subprocess.PIPE,
-    )
+    process = _launch(record, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
     out, _ = process.communicate(b"echo still-here\nexit\n", timeout=10)
 
@@ -203,6 +215,7 @@ def test_find_prefers_the_tab_still_running_its_command(isolated_home: Path) -> 
     assert [r.run_id for r in runs.find("web")] == [running.run_id]
 
 
+@pytest.mark.spawns
 @pytest.mark.skipif(shutil.which("bash") is None, reason="no bash")
 def test_a_command_tab_s_bash_has_the_command_in_its_history(
     isolated_home: Path,
