@@ -48,6 +48,26 @@ def _registry_pick(record: registry.SessionRecord, closed: bool) -> bool:
     return not record.deliberately_ended
 
 
+def _modified(path: Path) -> float | None:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
+def _transcript_of(
+    record: registry.SessionRecord,
+) -> tuple[Path | None, float | None]:
+    """The session's transcript and when it was last written, without reading it."""
+    if record.transcript_path:
+        path = Path(record.transcript_path)
+        if (written_at := _modified(path)) is not None:
+            return path, written_at
+    found = claude.find_transcript(record.config_dir, record.session_id)
+    written_at = _modified(found) if found else None
+    return (found, written_at) if written_at is not None else (None, None)
+
+
 def from_registry(since: float, closed: bool = False) -> list[Candidate]:
     """Sessions the hooks recorded as interrupted, or as closed with `closed`."""
     records = registry.all_records()
@@ -60,11 +80,11 @@ def from_registry(since: float, closed: bool = False) -> list[Candidate]:
             or not _registry_pick(record, closed)
         ):
             continue
-        transcript = Path(record.transcript_path) if record.transcript_path else None
-        if transcript is None or not transcript.exists():
-            transcript = claude.find_transcript(record.config_dir, record.session_id)
-        info = claude.read_transcript(transcript) if transcript else None
-        interrupted_at = record.ended_at or (info.mtime if info else record.started_at)
+        if record.ended_at is not None and record.ended_at < since:
+            continue
+        transcript, written_at = _transcript_of(record)
+        # A crash runs no end hook: the transcript's last write dates it.
+        interrupted_at = record.ended_at or written_at or record.started_at
         if interrupted_at < since:
             continue
         candidates.append(
@@ -73,7 +93,7 @@ def from_registry(since: float, closed: bool = False) -> list[Candidate]:
                 cwd=record.cwd,
                 config_dir=record.config_dir,
                 interrupted_at=interrupted_at,
-                title=info.title if info else None,
+                title=claude.transcript_title(transcript) if transcript else None,
                 surface=record.ghostty_surface_id
                 if record.terminal == "ghostty"
                 else None,
