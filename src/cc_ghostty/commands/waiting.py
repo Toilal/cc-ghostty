@@ -6,6 +6,7 @@ import sys
 from datetime import datetime
 
 from cc_ghostty import attention, ghostty, redact, sessions, waiting
+from cc_ghostty.waiting import files
 
 _DURATION = re.compile(r"^(\d+)\s*([smhd]?)$")
 _UNIT_SECONDS = {"": 60, "s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -18,10 +19,10 @@ def duration_seconds(text: str) -> float | None:
 
 
 def _status() -> None:
-    until = waiting.paused_until()
+    until = files.paused_until()
     if until is not None:
         print(f"Paused until {datetime.fromtimestamp(until):%H:%M}.")
-    if waiting.by_hand():
+    if files.by_hand():
         print("Paused: you walk the round yourself (`waiting resume` to switch again).")
     print("Watching." if waiting.is_watching() else "Not watching (queue empty).")
     queued = waiting.queue(sessions.live(), attention.all_recorded())
@@ -36,9 +37,9 @@ def _status() -> None:
 
 def run(args: argparse.Namespace) -> int:
     if args.action == "cancel":
-        waiting.cancel(args.value or "")
+        files.cancel(args.value or "")
     elif args.action == "log":
-        lines = waiting.events(40)
+        lines = files.events(40)
         if not args.full:
             lines = [redact.text(line) for line in lines]
         print("\n".join(lines) or "Nothing logged yet.")
@@ -47,11 +48,11 @@ def run(args: argparse.Namespace) -> int:
         if seconds is None:
             print(f"cc-ghostty: not a duration: {args.value}", file=sys.stderr)
             return 2
-        waiting.pause(seconds)
-        until = datetime.fromtimestamp(waiting.paused_until() or 0)
+        files.pause(seconds)
+        until = datetime.fromtimestamp(files.paused_until() or 0)
         print(f"Auto switch paused until {until:%H:%M}.")
     elif args.action == "resume":
-        waiting.resume()
+        files.resume()
         waiting.ensure_watching()
         print("Auto switch resumed.")
     elif args.action in ("back", "forward"):
@@ -59,7 +60,7 @@ def run(args: argparse.Namespace) -> int:
         start = sessions.canonical_id(args.value) if args.value else None
         name = waiting.walk(ghostty.backend(), step, start, pause=args.pause)
         where = f" from {args.value[:8]}" if args.value else ""
-        waiting.log_event(f"walk {args.action}{where}: {name or 'nowhere to go'}")
+        files.log_event(f"walk {args.action}{where}: {name or 'nowhere to go'}")
         if name is None:
             print(f"cc-ghostty: nothing to go {args.action} to", file=sys.stderr)
             return 1
@@ -72,7 +73,7 @@ def run(args: argparse.Namespace) -> int:
         name = waiting.go(
             ghostty.backend(), args.value, start, pause=args.pause, answer=args.answer
         )
-        waiting.log_event(f"go from {start[:8]} to: {name or 'gone'}")
+        files.log_event(f"go from {start[:8]} to: {name or 'gone'}")
         if name is None:
             print(
                 f"cc-ghostty: cannot bring {args.value} to the front", file=sys.stderr
@@ -80,7 +81,7 @@ def run(args: argparse.Namespace) -> int:
             return 1
         print(f"Now on {name}.")
     elif args.action == "reload":
-        waiting.ask_reload()
+        files.ask_reload()
         print("Every session with the band reloads its plugins within a second.")
     elif args.action == "id":
         print(sessions.canonical_id(args.value or ""))
@@ -89,7 +90,7 @@ def run(args: argparse.Namespace) -> int:
             waiting.set_order(args.order)
         waiting.ensure_watching()
     elif args.action == "where":
-        print(waiting.state_dir())
+        print(files.state_dir())
     else:
         _status()
     return 0

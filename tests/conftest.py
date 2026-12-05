@@ -110,6 +110,7 @@ class FakeClock:
 
 WAITING_MODULES = (
     "cc_ghostty.waiting",
+    "cc_ghostty.waiting.files",
     "cc_ghostty.commands.open_tab",
     "cc_ghostty.commands.settle",
     "cc_ghostty.ghostty.linux",

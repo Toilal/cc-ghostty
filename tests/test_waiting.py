@@ -13,6 +13,7 @@ from cc_ghostty import cli as cli_module
 from cc_ghostty.cli import main
 from cc_ghostty.commands.waiting import duration_seconds
 from cc_ghostty.ghostty import linux
+from cc_ghostty.waiting import files
 
 T0 = 1_000_000.0
 
@@ -123,7 +124,7 @@ def test_the_watcher_switches_only_where_auto_switch_lets_it(
 
     _run(watcher, desktop, [(0, 5), (3, 8)])
 
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
     listed = json.loads(waiting._roster_path().read_text())
     assert [(e["name"], e["queued"]) for e in listed] == [
         ("web", True),
@@ -145,10 +146,10 @@ def test_idle_announces_then_switches_to_the_next_session(desktop: Desktop) -> N
     watcher = _watcher(desktop)
 
     _run(watcher, desktop, [(0, 5), (1, 6)])
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
 
     _run(watcher, desktop, [(3, 8)])
-    pending = waiting.read_pending()
+    pending = files.read_pending()
     assert pending is not None
     assert (pending.from_session, pending.to_name, pending.kind) == (
         "id-api",
@@ -162,7 +163,7 @@ def test_idle_announces_then_switches_to_the_next_session(desktop: Desktop) -> N
 
     _run(watcher, desktop, [(8, 13)])
     assert desktop.focused_sessions == ["web"]
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
     assert attention.recorded("id-web").served  # type: ignore[union-attr]
     assert watcher.home == "id-api"
 
@@ -173,10 +174,10 @@ def test_input_calls_the_switch_off(desktop: Desktop) -> None:
     watcher = _watcher(desktop)
 
     _run(watcher, desktop, [(0, 8)])
-    assert waiting.read_pending() is not None
+    assert files.read_pending() is not None
     _run(watcher, desktop, [(1, 0.4), (3, 2), (4, 3)])
 
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
     assert desktop.focused_sessions == []
 
 
@@ -187,7 +188,7 @@ def test_a_nudged_mouse_does_not_end_the_idle_spell(desktop: Desktop) -> None:
 
     _run(watcher, desktop, [(0, 5), (1, 0.2), (2, 1.2), (3, 2.2)])
 
-    pending = waiting.read_pending()
+    pending = files.read_pending()
     assert pending is not None
     assert pending.announced_at == T0 + 3
 
@@ -198,14 +199,14 @@ def test_a_single_key_ends_the_idle_spell(desktop: Desktop) -> None:
     watcher = _watcher(desktop)
     _run(watcher, desktop, [(0, 5)])
 
-    keyboard = waiting.state_dir() / "keyboard"
+    keyboard = files.state_dir() / "keyboard"
     keyboard.parent.mkdir(parents=True, exist_ok=True)
     keyboard.write_text(str(T0 + 0.8))
     _run(watcher, desktop, [(1, 0.2), (3, 2.2)])
 
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
     _run(watcher, desktop, [(8.8, 8)])
-    assert waiting.read_pending() is not None
+    assert files.read_pending() is not None
 
 
 def test_input_seen_twice_within_a_second_ends_the_idle_spell(
@@ -217,9 +218,9 @@ def test_input_seen_twice_within_a_second_ends_the_idle_spell(
 
     _run(watcher, desktop, [(0, 5), (1, 0.2), (1.25, 0.05), (3, 1.8)])
 
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
     _run(watcher, desktop, [(9.25, 8)])
-    assert waiting.read_pending() is not None
+    assert files.read_pending() is not None
 
 
 def test_a_lone_input_during_the_countdown_stays(desktop: Desktop) -> None:
@@ -227,11 +228,11 @@ def test_a_lone_input_during_the_countdown_stays(desktop: Desktop) -> None:
     _record("web", attention.DONE, at=1)
     watcher = _watcher(desktop)
     _run(watcher, desktop, [(0, 8)])
-    assert waiting.read_pending() is not None
+    assert files.read_pending() is not None
 
     _run(watcher, desktop, [(2, 0.3), (5, 3.3), (20, 18.3)])
 
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
     assert desktop.focused_sessions == []
 
 
@@ -244,7 +245,7 @@ def test_stay_calls_the_switch_off_for_this_idle_period(desktop: Desktop) -> Non
     assert main(["waiting", "cancel"]) == 0
     _run(watcher, desktop, [(1, 9), (5, 13), (30, 38)])
 
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
     assert desktop.focused_sessions == []
 
 
@@ -271,9 +272,9 @@ def test_back_where_the_round_started_once_the_queue_is_empty(
     assert desktop.focused_sessions == ["web"]
 
     _run(watcher, desktop, [(10, 0.5), (10.25, 0.05), (19, 8.8)])
-    pending = waiting.read_pending()
+    pending = files.read_pending()
     assert pending is not None
-    assert (pending.to_name, pending.kind) == ("api", waiting.HOME)
+    assert (pending.to_name, pending.kind) == ("api", files.HOME)
     _run(watcher, desktop, [(24, 13.8)])
 
     assert desktop.focused_sessions == ["web", "api"]
@@ -305,7 +306,7 @@ def test_never_switches_away(
 
     _run(watcher, desktop, [(0, 8), (3, 11), (10, 18)])
 
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
     assert desktop.focused_sessions == []
 
 
@@ -315,9 +316,9 @@ def test_the_delay_is_the_session_option(desktop: Desktop) -> None:
     watcher = _watcher(desktop)
 
     _run(watcher, desktop, [(0, 8), (5, 13)])
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
     _run(watcher, desktop, [(12, 20)])
-    assert waiting.read_pending() is not None
+    assert files.read_pending() is not None
 
 
 def test_paused_it_announces_nothing(desktop: Desktop) -> None:
@@ -327,11 +328,11 @@ def test_paused_it_announces_nothing(desktop: Desktop) -> None:
     watcher = _watcher(desktop)
 
     _run(watcher, desktop, [(0, 8), (3, 11)])
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
 
     assert main(["waiting", "resume"]) == 0
     _run(watcher, desktop, [(4, 12)])
-    assert waiting.read_pending() is not None
+    assert files.read_pending() is not None
 
 
 def test_the_focused_session_counts_as_visited(desktop: Desktop) -> None:
@@ -372,7 +373,7 @@ def test_it_never_switches_where_idle_time_cannot_be_told(
     assert watcher.tick(T0)
     assert watcher.tick(T0 + 20)
 
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
     assert waiting._roster_path().exists()
 
 
@@ -406,7 +407,7 @@ def test_pause_durations(text: str, seconds: int) -> None:
 
 def test_a_bad_pause_duration_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["waiting", "pause", "soon"]) == 2
-    assert waiting.paused_until() is None
+    assert files.paused_until() is None
 
 
 def test_linux_focused_title_is_the_active_window(
@@ -429,7 +430,7 @@ def test_the_band_reads_where_the_watcher_writes(
 ) -> None:
     assert main(["waiting", "where"]) == 0
 
-    assert capsys.readouterr().out.strip() == str(waiting.state_dir())
+    assert capsys.readouterr().out.strip() == str(files.state_dir())
 
 
 def test_each_switch_extends_the_trail(desktop: Desktop) -> None:
@@ -441,7 +442,7 @@ def test_each_switch_extends_the_trail(desktop: Desktop) -> None:
     _run(watcher, desktop, [(0, 8), (5, 13), (6, 0.5), (6.25, 0.05), (15, 8.8)])
     _run(watcher, desktop, [(20, 13.8)])
 
-    trail = waiting.read_trail()
+    trail = files.read_trail()
     assert trail is not None
     assert trail.names == ["api", "web", "docs"]
     assert (trail.index, trail.auto) == (2, True)
@@ -457,7 +458,7 @@ def test_walking_puts_the_session_left_back_in_the_queue(desktop: Desktop) -> No
 
     assert desktop.focused_sessions == ["web"]
     assert not attention.recorded("id-api").served  # type: ignore[union-attr]
-    trail = waiting.read_trail()
+    trail = files.read_trail()
     assert trail is not None
     assert (trail.names, trail.auto) == (["api", "web"], False)
     assert waiting.walk(desktop, -1) == "api"  # type: ignore[arg-type]
@@ -501,11 +502,11 @@ def test_a_switch_left_alone_is_undone(
     assert desktop.focused_sessions == ["web"]
 
     _run(watcher, desktop, [(20, 28), (29, 37)])
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
     _run(watcher, desktop, [(30, 38)])
-    pending = waiting.read_pending()
+    pending = files.read_pending()
     assert pending is not None
-    assert (pending.kind, pending.to_name) == (waiting.RETURN, "api")
+    assert (pending.kind, pending.to_name) == (files.RETURN, "api")
     assert pending.deadline == T0 + 5 + waiting.RETURN_SECONDS
 
     _run(watcher, desktop, [(35, 43)])
@@ -513,7 +514,7 @@ def test_a_switch_left_alone_is_undone(
     assert desktop.focused_sessions == ["web", "api"]
     assert not attention.recorded("id-web").served  # type: ignore[union-attr]
     assert rung == [1]
-    trail = waiting.read_trail()
+    trail = files.read_trail()
     assert trail is not None
     assert (trail.index, trail.auto) == (0, False)
 
@@ -565,7 +566,7 @@ def test_a_countdown_ends_once_its_switch_makes_no_sense(
     _record("web", attention.DONE, at=1)
     watcher = _watcher(desktop)
     _run(watcher, desktop, [(0, 8)])
-    assert waiting.read_pending() is not None
+    assert files.read_pending() is not None
 
     if change == "stops waiting":
         _record("web", attention.WORKING, at=2)
@@ -575,7 +576,7 @@ def test_a_countdown_ends_once_its_switch_makes_no_sense(
         desktop.focused = "docs"
     _run(watcher, desktop, [(1, 9)])
 
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
     assert desktop.focused_sessions == []
     assert main(["waiting", "log"]) == 0
     assert f"call off the switch to web: {why}" in capsys.readouterr().out
@@ -585,8 +586,8 @@ def test_the_log_masks_home_paths_and_terminal_titles(
     capsys: pytest.CaptureFixture[str], isolated_home: Path
 ) -> None:
     title = f"{isolated_home.name}@laptop: {isolated_home}/api"
-    waiting.log_event(f"call off the switch to web: focused {title}")
-    waiting.log_event(f"cannot read {isolated_home}/.config/ghostty/config")
+    files.log_event(f"call off the switch to web: focused {title}")
+    files.log_event(f"cannot read {isolated_home}/.config/ghostty/config")
 
     assert main(["waiting", "log"]) == 0
     masked = capsys.readouterr().out
@@ -608,9 +609,7 @@ def test_the_band_walks_from_the_session_it_shows_in(
     monkeypatch.setattr(ghostty, "backend", lambda: desktop)
     _record("api", attention.DONE, at=0)
     _record("web", attention.DONE, at=1)
-    waiting.write_trail(
-        waiting.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, True)
-    )
+    files.write_trail(files.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, True))
 
     assert main(["waiting", "forward", "id-api"]) == 0
 
@@ -675,8 +674,8 @@ def test_a_session_gone_leaves_the_trail(
 
     monkeypatch.setattr(ghostty, "backend", lambda: desktop)
     _record("web", attention.DONE, at=1)
-    waiting.write_trail(
-        waiting.Trail(
+    files.write_trail(
+        files.Trail(
             ["id-api", "id-closed", "id-docs"], ["api", "rebulk", "docs"], 0, T0, True
         )
     )
@@ -684,7 +683,7 @@ def test_a_session_gone_leaves_the_trail(
     assert main(["waiting", "forward", "id-api"]) == 0
 
     assert desktop.focused_sessions == ["docs"]
-    trail = waiting.read_trail()
+    trail = files.read_trail()
     assert trail is not None
     assert (trail.names, trail.index) == (["api", "docs"], 1)
 
@@ -692,13 +691,13 @@ def test_a_session_gone_leaves_the_trail(
 def test_the_watcher_drops_the_sessions_gone_from_the_trail(desktop: Desktop) -> None:
     _record("api", attention.WORKING, at=0)
     _record("web", attention.DONE, at=1)
-    waiting.write_trail(
-        waiting.Trail(["id-closed", "id-api"], ["rebulk", "api"], 1, T0, True)
+    files.write_trail(
+        files.Trail(["id-closed", "id-api"], ["rebulk", "api"], 1, T0, True)
     )
 
     _run(_watcher(desktop), desktop, [(0, 0.5)])
 
-    assert waiting.read_trail() is None
+    assert files.read_trail() is None
 
 
 def test_walking_the_round_pauses_the_switches_until_resumed(
@@ -710,19 +709,17 @@ def test_walking_the_round_pauses_the_switches_until_resumed(
     _record("api", attention.DONE, at=0)
     _record("web", attention.DONE, at=1)
     _record("docs", attention.DONE, at=2)
-    waiting.write_trail(
-        waiting.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False)
-    )
+    files.write_trail(files.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False))
     assert main(["waiting", "back", "id-web", "--pause"]) == 0
     desktop.focused = "api"
     watcher = _watcher(desktop)
 
     _run(watcher, desktop, [(0, 8), (5, 13)])
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
 
     assert main(["waiting", "resume"]) == 0
     _run(watcher, desktop, [(6, 0.5), (6.25, 0.05), (15, 8.8)])
-    assert waiting.read_pending() is not None
+    assert files.read_pending() is not None
 
 
 def test_new_code_on_disk_restarts_the_watcher(
@@ -739,7 +736,7 @@ def test_new_code_on_disk_restarts_the_watcher(
 
     assert len(started) == 1
     assert "'watch'" in started[0][-1]
-    assert "watcher restarted on new code" in waiting.events(1)[0]
+    assert "watcher restarted on new code" in files.events(1)[0]
 
 
 def test_the_code_stamp_follows_every_module_of_the_package(
@@ -772,41 +769,35 @@ def test_walking_without_pause_keeps_the_switches(
     from cc_ghostty import ghostty
 
     monkeypatch.setattr(ghostty, "backend", lambda: desktop)
-    waiting.write_trail(
-        waiting.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False)
-    )
+    files.write_trail(files.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False))
 
     assert main(["waiting", "back", "id-web"]) == 0
 
-    assert not waiting.by_hand()
+    assert not files.by_hand()
 
 
 def test_the_round_is_over_once_nothing_waits(desktop: Desktop) -> None:
     _record("api", attention.WORKING, at=0)
     _record("web", attention.DONE, at=1)
-    waiting.write_trail(
-        waiting.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False)
-    )
+    files.write_trail(files.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False))
     desktop.focused = "web"
     watcher = _watcher(desktop)
 
     _run(watcher, desktop, [(0, 0.5)])
 
-    assert waiting.read_trail() is None
+    assert files.read_trail() is None
 
 
 def test_the_round_goes_on_while_a_session_waits(desktop: Desktop) -> None:
     _record("api", attention.WORKING, at=0)
     _record("web", attention.DONE, at=1)
     _record("docs", attention.DONE, at=2)
-    waiting.write_trail(
-        waiting.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False)
-    )
+    files.write_trail(files.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False))
     desktop.focused = "web"
 
     _run(_watcher(desktop), desktop, [(0, 0.5)])
 
-    assert waiting.read_trail() is not None
+    assert files.read_trail() is not None
 
 
 def test_walking_reaches_the_sessions_at_work_too(
@@ -843,7 +834,7 @@ def test_to_brings_the_session_picked_to_the_front(
 def test_reload_is_asked_of_every_session() -> None:
     assert main(["waiting", "reload"]) == 0
 
-    assert float((waiting.state_dir() / "reload").read_text()) > 0
+    assert float((files.state_dir() / "reload").read_text()) > 0
 
 
 def _listed() -> list[str]:
@@ -926,7 +917,7 @@ def test_a_question_answered_takes_the_user_back(desktop: Desktop) -> None:
     watcher.tick(T0 + 1)
 
     assert desktop.focused_sessions == ["web", "api"]
-    assert waiting.read_answering() is None
+    assert files.read_answering() is None
 
 
 def test_no_way_back_once_the_user_went_elsewhere(desktop: Desktop) -> None:
@@ -1001,7 +992,7 @@ def test_a_question_dismissed_in_the_chain_ends_it_there(desktop: Desktop) -> No
     watcher.tick(T0 + 3)
 
     assert desktop.focused_sessions == ["web", "docs"]
-    assert waiting.read_answering() is None
+    assert files.read_answering() is None
 
 
 def test_going_back_by_hand_ends_the_chain(desktop: Desktop) -> None:
@@ -1010,7 +1001,7 @@ def test_going_back_by_hand_ends_the_chain(desktop: Desktop) -> None:
 
     waiting.go(desktop, "id-api", "id-web")
 
-    assert waiting.read_answering() is None
+    assert files.read_answering() is None
 
 
 def test_without_automatic_switches_the_desktop_is_not_asked_for_input(
@@ -1116,13 +1107,13 @@ def test_a_failing_tick_does_not_end_the_watcher(
     waiting.watch(desktop)  # type: ignore[arg-type]
 
     assert len(calls) == 3
-    failed = [e for e in waiting.events(10) if "tick failed" in e]
+    failed = [e for e in files.events(10) if "tick failed" in e]
     assert len(failed) == 1
     assert re.search(
         r"tick failed: RuntimeError: boom \(test_waiting\.py:\d+\)$", failed[0]
     )
-    assert "RuntimeError: boom" in waiting.error_log_path().read_text()
-    assert waiting.events(1)[0].endswith("watcher stopped")
+    assert "RuntimeError: boom" in files.error_log_path().read_text()
+    assert files.events(1)[0].endswith("watcher stopped")
 
 
 def test_the_watcher_gives_up_after_ten_failures_in_a_row(
@@ -1135,7 +1126,7 @@ def test_the_watcher_gives_up_after_ten_failures_in_a_row(
 
     assert len(calls) == waiting.FAILURES_BEFORE_GIVING_UP
     assert sleeps == [1, 2, 4, 8, 16, 30, 30, 30, 30]
-    logged = waiting.events(10)
+    logged = files.events(10)
     assert sum("tick failed: OSError: disk full" in e for e in logged) == 1
     assert [e.split(" ", 1)[1] for e in logged[-2:]] == [
         "watcher gave up",
@@ -1154,7 +1145,7 @@ def test_a_tick_that_succeeds_resets_the_failures(
 
     backoffs = [s for s in sleeps if s != waiting.TICK_SECONDS / 4]
     assert backoffs == [1, 2, 1]
-    assert sum("tick failed" in e for e in waiting.events(20)) == 2
+    assert sum("tick failed" in e for e in files.events(20)) == 2
 
 
 def test_a_failing_tick_calls_the_announced_switch_off(
@@ -1163,7 +1154,7 @@ def test_a_failing_tick_calls_the_announced_switch_off(
     def announce_then_fail(self: waiting.Watcher, now: float) -> bool:
         if self.pending is None:
             self._set_pending(
-                waiting.Pending("id-api", "id-web", "web", attention.DONE, now, now)
+                files.Pending("id-api", "id-web", "web", attention.DONE, now, now)
             )
             raise RuntimeError("boom")
         return False
@@ -1173,10 +1164,9 @@ def test_a_failing_tick_calls_the_announced_switch_off(
     waiting.watch(desktop)  # type: ignore[arg-type]
 
     assert any(
-        e.endswith("call off the switch to web: tick failed")
-        for e in waiting.events(10)
+        e.endswith("call off the switch to web: tick failed") for e in files.events(10)
     )
-    assert waiting.read_pending() is None
+    assert files.read_pending() is None
 
 
 def test_keyboard_interrupt_still_ends_the_watcher(
@@ -1188,7 +1178,7 @@ def test_keyboard_interrupt_still_ends_the_watcher(
         waiting.watch(desktop)  # type: ignore[arg-type]
 
     assert len(calls) == 1
-    assert waiting.events(1)[0].endswith("watcher stopped")
+    assert files.events(1)[0].endswith("watcher stopped")
 
 
 def test_what_escapes_the_watcher_goes_to_its_error_log(
@@ -1200,7 +1190,7 @@ def test_what_escapes_the_watcher_goes_to_its_error_log(
     monkeypatch.setattr(waiting, "watch", broken)
 
     assert main(["watch"]) == 1
-    assert "ValueError: unexpected reply" in waiting.error_log_path().read_text()
+    assert "ValueError: unexpected reply" in files.error_log_path().read_text()
 
 
 def test_idle_time_unknown_is_asked_again_a_minute_later(
@@ -1218,7 +1208,7 @@ def test_idle_time_unknown_is_asked_again_a_minute_later(
 
     watcher.tick(T0 + waiting.IDLE_RETRY_SECONDS)
     assert len(asked) == 2
-    unknown = [e for e in waiting.events(20) if "idle time unknown:" in e]
+    unknown = [e for e in files.events(20) if "idle time unknown:" in e]
     assert len(unknown) == 1
 
     monkeypatch.setattr(idle, "seconds", lambda: 0.0)
@@ -1226,7 +1216,7 @@ def test_idle_time_unknown_is_asked_again_a_minute_later(
     assert watcher.idle_known
     monkeypatch.setattr(idle, "seconds", lambda: None)
     watcher.tick(T0 + 2 * waiting.IDLE_RETRY_SECONDS + 1)
-    unknown = [e for e in waiting.events(20) if "idle time unknown:" in e]
+    unknown = [e for e in files.events(20) if "idle time unknown:" in e]
     assert len(unknown) == 2
 
 

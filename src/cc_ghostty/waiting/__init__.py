@@ -34,18 +34,17 @@ import traceback
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass
-from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from cc_ghostty import attention, idle, layout, registry, selfcmd, sessions, state
+from cc_ghostty import attention, idle, layout, selfcmd, sessions, state
+from cc_ghostty.waiting import files
 
 if TYPE_CHECKING:
     from cc_ghostty.ghostty import Backend
 
 COUNTDOWN_SECONDS = 5.0
 RETURN_SECONDS = 30.0
-EVENTS_KEPT = 200
 CODE_CHECK_SECONDS = 5.0
 TICK_SECONDS = 1.0
 SAMPLES_PER_TICK = 4
@@ -60,38 +59,6 @@ IDLE_RETRY_SECONDS = 60.0
 FAILURES_BEFORE_GIVING_UP = 10
 LONGEST_BACKOFF_SECONDS = 30.0
 ANSWER_REACH_SECONDS = 10.0
-HOME = "home"
-RETURN = "return"
-
-
-@dataclass
-class Pending:
-    """A switch announced from one session to another at `announced_at`, done at
-    `deadline`."""
-
-    from_session: str
-    to_session: str
-    to_name: str
-    kind: str
-    announced_at: float
-    deadline: float
-
-
-@dataclass
-class Trail:
-    """The sessions a round of switches went through, in order, and where the user
-    stands in it: `index`, reached at `moved_at`, by the watcher itself (`auto`) or
-    by the user walking the trail."""
-
-    sessions: list[str]
-    names: list[str]
-    index: int
-    moved_at: float
-    auto: bool
-
-    @property
-    def current(self) -> str:
-        return self.sessions[self.index]
 
 
 @dataclass
@@ -107,61 +74,6 @@ class Entry:
     @property
     def started(self) -> float:
         return self.session.started_at
-
-
-def state_dir() -> Path:
-    return registry.state_dir() / "waiting"
-
-
-def _pending_path() -> Path:
-    return state_dir() / "pending.json"
-
-
-def _cancel_path() -> Path:
-    return state_dir() / "cancel"
-
-
-def _paused_path() -> Path:
-    return state_dir() / "paused-until"
-
-
-def _trail_path() -> Path:
-    return state_dir() / "trail.json"
-
-
-def write_trail(trail: Trail | None) -> None:
-    path = _trail_path()
-    if trail is None:
-        path.unlink(missing_ok=True)
-        return
-    state.write_json(path, asdict(trail))
-
-
-def read_trail() -> Trail | None:
-    path = _trail_path()
-    data = state.read_json(path)
-    if data is None:
-        return None
-    try:
-        trail = Trail(**data)
-    except TypeError as error:
-        state.rejected(path, str(error))
-        return None
-    valid = 0 <= trail.index < len(trail.sessions) == len(trail.names)
-    return trail if valid else None
-
-
-def extend_trail(
-    from_session: str, from_name: str, to: str, to_name: str, now: float
-) -> None:
-    """A switch from one session to another: the trail goes on from where the user
-    stands in it (what lay ahead is dropped), or starts anew."""
-    trail = read_trail()
-    if trail is None or trail.current != from_session:
-        trail = Trail([from_session], [from_name], 0, now, True)
-    sessions = [*trail.sessions[: trail.index + 1], to]
-    names = [*trail.names[: trail.index + 1], to_name]
-    write_trail(Trail(sessions, names, len(sessions) - 1, now, True))
 
 
 def _put_back(session_id: str) -> None:
@@ -195,43 +107,6 @@ def walk(
     return go(backend, ids[index], start, pause)
 
 
-@dataclass
-class Answering:
-    """A question the user went to answer (the band's 0), and where the chain of
-    questions started: once it is answered (the session goes to work), the watcher
-    takes the user to the oldest question left, else back there; a question
-    dismissed (the turn ends), or the user gone elsewhere, ends the chain there."""
-
-    target: str
-    origin: str
-    at: float
-    reached: bool = False
-
-
-def _answering_path() -> Path:
-    return state_dir() / "answering.json"
-
-
-def read_answering() -> Answering | None:
-    path = _answering_path()
-    data = state.read_json(path)
-    if data is None:
-        return None
-    try:
-        return Answering(**data)
-    except TypeError as error:
-        state.rejected(path, str(error))
-        return None
-
-
-def write_answering(answering: Answering | None) -> None:
-    path = _answering_path()
-    if answering is None:
-        path.unlink(missing_ok=True)
-        return
-    state.write_json(path, asdict(answering))
-
-
 def go(
     backend: Backend,
     to_session: str,
@@ -250,34 +125,17 @@ def go(
     _put_back(from_session)
     name = target.name or to_session[:8]
     left_name = (left.name if left else None) or from_session[:8]
-    write_trail(
-        Trail([from_session, to_session], [left_name, name], 1, time.time(), False)
+    files.write_trail(
+        files.Trail(
+            [from_session, to_session], [left_name, name], 1, time.time(), False
+        )
     )
     if pause:
-        take_over()
-    write_answering(
-        Answering(to_session, from_session, time.time()) if answer else None
+        files.take_over()
+    files.write_answering(
+        files.Answering(to_session, from_session, time.time()) if answer else None
     )
     return name
-
-
-def without_gone(trail: Trail, live: list[sessions.Session]) -> Trail | None:
-    """The trail without the sessions that ended (a tab closed, a session reopened
-    under a new id), None once fewer than two are left."""
-    alive = {s.session_id for s in live}
-    kept = [i for i, sid in enumerate(trail.sessions) if sid in alive]
-    if len(kept) == len(trail.sessions):
-        return trail
-    if len(kept) < 2:
-        return None
-    index = max((n for n, i in enumerate(kept) if i <= trail.index), default=0)
-    return Trail(
-        [trail.sessions[i] for i in kept],
-        [trail.names[i] for i in kept],
-        index,
-        trail.moved_at,
-        trail.auto,
-    )
 
 
 _RANKS = {attention.WAITING: 0, attention.DONE: 1, "": 2, attention.WORKING: 3}
@@ -289,7 +147,7 @@ ORDERS = (TABS, "waiting", "oldest", "newest")
 def order() -> str:
     """How the band lists the sessions (the `order` option, the mod's last word)."""
     try:
-        found = (state_dir() / "order").read_text().strip()
+        found = (files.state_dir() / "order").read_text().strip()
     except OSError:
         return TABS
     return found if found in ORDERS else TABS
@@ -298,7 +156,7 @@ def order() -> str:
 def set_order(value: str) -> None:
     if value not in ORDERS or value == order():
         return
-    state.write_text(state_dir() / "order", value)
+    state.write_text(files.state_dir() / "order", value)
 
 
 def roster(
@@ -344,7 +202,7 @@ class Tabs:
 
     @classmethod
     def load(cls) -> Tabs:
-        path = state_dir() / "tabs.json"
+        path = files.state_dir() / "tabs.json"
         data = state.read_json(path)
         if data is None:
             return cls({}, [])
@@ -355,7 +213,7 @@ class Tabs:
             return cls({}, [])
 
     def save(self) -> None:
-        state.write_json(state_dir() / "tabs.json", asdict(self))
+        state.write_json(files.state_dir() / "tabs.json", asdict(self))
 
     def _join(self, a: str, b: str) -> None:
         group, other = self.mates.get(a, a), self.mates.get(b, b)
@@ -395,7 +253,7 @@ class Tabs:
 
 
 def _roster_path() -> Path:
-    return state_dir() / "sessions.json"
+    return files.state_dir() / "sessions.json"
 
 
 def write_roster(entries: list[Entry] | None, queued: set[str] | None = None) -> None:
@@ -451,131 +309,8 @@ def listed_ids() -> list[str]:
         return []
 
 
-def ask_reload() -> None:
-    """Every session's mod reloads the plugins once it sees this, newer than its own
-    start (it polls `waiting/` with the band)."""
-    state.write_text(state_dir() / "reload", str(time.time()))
-
-
-def _keyboard_path() -> Path:
-    return state_dir() / "keyboard"
-
-
-def last_keystroke() -> float | None:
-    """When a key was last pressed in a Claude session, as its mod notes it."""
-    try:
-        return float(_keyboard_path().read_text())
-    except (OSError, ValueError):
-        return None
-
-
 def _lock_path() -> Path:
-    return state_dir() / "watch.lock"
-
-
-def write_pending(pending: Pending | None) -> None:
-    path = _pending_path()
-    if pending is None:
-        path.unlink(missing_ok=True)
-        return
-    state.write_json(path, asdict(pending))
-
-
-def read_pending() -> Pending | None:
-    path = _pending_path()
-    data = state.read_json(path)
-    if data is None:
-        return None
-    try:
-        return Pending(**data)
-    except TypeError as error:
-        state.rejected(path, str(error))
-        return None
-
-
-def cancel(reason: str = "") -> None:
-    """Called off by the user (a key typed in the session left, a draft there)."""
-    state.write_text(_cancel_path(), reason)
-
-
-def _take_cancel() -> str | None:
-    path = _cancel_path()
-    try:
-        reason = path.read_text().strip()
-        path.unlink()
-    except FileNotFoundError:
-        return None
-    return reason or "called off"
-
-
-def _events_path() -> Path:
-    return state_dir() / "events.log"
-
-
-def error_log_path() -> Path:
-    return state_dir() / "watch-error.log"
-
-
-def write_error_log(error: BaseException) -> None:
-    """The full traceback of the watcher's last failure, in place of the one
-    before."""
-    lines = traceback.format_exception(type(error), error, error.__traceback__)
-    state.write_text(
-        error_log_path(), f"{datetime.now():%Y-%m-%d %H:%M:%S}\n{''.join(lines)}"
-    )
-
-
-def log_event(text: str) -> None:
-    """What the watcher decided and why, for `cc-ghostty waiting log`."""
-    path = _events_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as log:
-        log.write(f"{datetime.now():%H:%M:%S} {text}\n")
-
-
-def events(count: int) -> list[str]:
-    try:
-        return _events_path().read_text().splitlines()[-count:]
-    except OSError:
-        return []
-
-
-def _trim_events() -> None:
-    kept = events(EVENTS_KEPT)
-    if kept:
-        state.write_text(_events_path(), "\n".join(kept) + "\n")
-
-
-def pause(seconds: float) -> None:
-    state.write_text(_paused_path(), str(time.time() + seconds))
-
-
-def resume() -> None:
-    _paused_path().unlink(missing_ok=True)
-    _by_hand_path().unlink(missing_ok=True)
-
-
-def _by_hand_path() -> Path:
-    return state_dir() / "by-hand"
-
-
-def take_over() -> None:
-    """The user walks the round themselves: no switch until they resume."""
-    path = _by_hand_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch()
-
-
-def by_hand() -> bool:
-    return _by_hand_path().exists()
-
-
-def paused_until() -> float | None:
-    try:
-        until = float(_paused_path().read_text())
-    except (OSError, ValueError):
-        return None
-    return until if until > time.time() else None
+    return files.state_dir() / "watch.lock"
 
 
 def queue(
@@ -615,7 +350,7 @@ class Watcher:
     def __init__(self, backend: Backend) -> None:
         self.backend = backend
         self.home: str | None = None
-        self.pending: Pending | None = None
+        self.pending: files.Pending | None = None
         self.activity = idle.Activity()
         self.idle_spell: float | None = None
         self.switched_while_idle = False
@@ -657,17 +392,17 @@ class Watcher:
         try:
             layout.record(titles, live)
         except OSError as error:
-            log_event(f"no layout snapshot: {error}")
+            files.log_event(f"no layout snapshot: {error}")
 
-    def _set_pending(self, pending: Pending | None, why: str = "") -> None:
+    def _set_pending(self, pending: files.Pending | None, why: str = "") -> None:
         if pending == self.pending:
             return
         if pending is not None:
-            log_event(f"announce {pending.kind} switch to {pending.to_name}")
+            files.log_event(f"announce {pending.kind} switch to {pending.to_name}")
         elif why:
-            log_event(f"call off the switch to {self.pending.to_name}: {why}")  # type: ignore[union-attr]
+            files.log_event(f"call off the switch to {self.pending.to_name}: {why}")  # type: ignore[union-attr]
         self.pending = pending
-        write_pending(pending)
+        files.write_pending(pending)
 
     def _back_from_answer(
         self,
@@ -676,32 +411,32 @@ class Watcher:
         by_id: dict[str, sessions.Session],
         now: float,
     ) -> None:
-        answering = read_answering()
+        answering = files.read_answering()
         if answering is None:
             return
         if answering.target not in by_id or answering.origin not in by_id:
-            write_answering(None)
+            files.write_answering(None)
             return
         if current == answering.target and not answering.reached:
             answering.reached = True
-            write_answering(answering)
+            files.write_answering(answering)
         if not answering.reached:
             if now - answering.at > ANSWER_REACH_SECONDS:
-                write_answering(None)
+                files.write_answering(None)
             return
         if current not in (None, answering.target):
-            write_answering(None)
-            log_event("left the question for another session: no way back")
+            files.write_answering(None)
+            files.log_event("left the question for another session: no way back")
             return
         state = states.get(answering.target)
         if state is not None and state.state == attention.WAITING:
             return
-        write_answering(None)
+        files.write_answering(None)
         asked = by_id[answering.target]
         if state is None or state.state != attention.WORKING:
             # Dismissed (Esc, "Chat about this"): the chain stops here, the user
             # stays to talk it over.
-            log_event(f"{asked.name}'s question dismissed: no way back")
+            files.log_event(f"{asked.name}'s question dismissed: no way back")
             return
         others = [
             (s.at, sid)
@@ -714,12 +449,16 @@ class Watcher:
         if others:
             following = by_id[min(others)[1]]
             if self.backend.focus(following):
-                write_answering(Answering(following.session_id, answering.origin, now))
-                log_event(f"answered {asked.name}: on to {following.name}'s question")
+                files.write_answering(
+                    files.Answering(following.session_id, answering.origin, now)
+                )
+                files.log_event(
+                    f"answered {asked.name}: on to {following.name}'s question"
+                )
             return
         origin = by_id[answering.origin]
         if self.backend.focus(origin):
-            log_event(f"answered {asked.name}: back to {origin.name}")
+            files.log_event(f"answered {asked.name}: back to {origin.name}")
 
     def sample(self, now: float) -> bool:
         """Note the user's input since the last sample; False when the desktop
@@ -729,16 +468,16 @@ class Watcher:
         raw = idle.seconds()
         if raw is None:
             if self._idle_retry_at is None:
-                log_event("idle time unknown: no automatic switch")
+                files.log_event("idle time unknown: no automatic switch")
             self._idle_retry_at = now + IDLE_RETRY_SECONDS
             return False
         self._idle_retry_at = None
-        self.activity.observe(now, raw, last_keystroke())
+        self.activity.observe(now, raw, files.last_keystroke())
         return True
 
     def tick(self, now: float) -> bool:
         """One look at the desktop; False once there is nothing left to watch."""
-        if reason := _take_cancel():
+        if reason := files.take_cancel():
             self._set_pending(None, reason)
             self.switched_while_idle = True
         live = self.live(now)
@@ -788,16 +527,16 @@ class Watcher:
             write_roster(listed_now, queued)
 
         settled = not waiting and self.home is None and self.pending is None
-        if settled and read_trail() is not None:
-            write_trail(None)
-            log_event("nothing waits any more: the round is over")
+        if settled and files.read_trail() is not None:
+            files.write_trail(None)
+            files.log_event("nothing waits any more: the round is over")
         if not listed_now and settled:
             self.empty_ticks += 1
             return self.empty_ticks < EMPTY_TICKS_BEFORE_EXIT
         self.empty_ticks = 0
         if not idle_known or settled:
             return True
-        if paused_until() is not None or by_hand():
+        if files.paused_until() is not None or files.by_hand():
             self._set_pending(None, "paused")
             return True
         if self.pending is not None:
@@ -824,7 +563,7 @@ class Watcher:
         if switchable:
             target = switchable[0]
             self._set_pending(
-                Pending(
+                files.Pending(
                     current,
                     target.session.session_id,
                     target.name,
@@ -837,7 +576,9 @@ class Watcher:
             home = by_id[self.home]
             name = home.name or home.session_id[:8]
             self._set_pending(
-                Pending(current, self.home, name, HOME, now, now + COUNTDOWN_SECONDS)
+                files.Pending(
+                    current, self.home, name, files.HOME, now, now + COUNTDOWN_SECONDS
+                )
             )
         return True
 
@@ -851,7 +592,7 @@ class Watcher:
         pending = self.pending
         assert pending is not None
         target = by_id.get(pending.to_session)
-        still_waits = pending.kind in (HOME, RETURN) or any(
+        still_waits = pending.kind in (files.HOME, files.RETURN) or any(
             e.session.session_id == pending.to_session for e in waiting
         )
         if current != pending.from_session or target is None or not still_waits:
@@ -869,15 +610,15 @@ class Watcher:
         self._set_pending(None)
         self.switched_while_idle = True
         if not self.backend.focus(target):
-            log_event(f"could not focus {pending.to_name}")
+            files.log_event(f"could not focus {pending.to_name}")
             return
-        log_event(f"switched to {pending.to_name}")
-        if pending.kind in (HOME, RETURN):
+        files.log_event(f"switched to {pending.to_name}")
+        if pending.kind in (files.HOME, files.RETURN):
             self._went_back(pending, now)
             return
         left = by_id.get(pending.from_session)
         left_name = (left.name if left else None) or pending.from_session[:8]
-        extend_trail(
+        files.extend_trail(
             pending.from_session, left_name, pending.to_session, pending.to_name, now
         )
         attention.mark_served(pending.to_session)
@@ -885,20 +626,22 @@ class Watcher:
             self.home = pending.from_session
 
     def _drop_gone_from_trail(self, live: list[sessions.Session]) -> None:
-        trail = read_trail()
-        if trail is not None and (kept := without_gone(trail, live)) is not trail:
-            write_trail(kept)
+        trail = files.read_trail()
+        if trail is not None and (kept := files.without_gone(trail, live)) is not trail:
+            files.write_trail(kept)
 
-    def _went_back(self, pending: Pending, now: float) -> None:
+    def _went_back(self, pending: files.Pending, now: float) -> None:
         """Back where the round started, or the last switch undone: the session
         left goes back in the queue, ringing again when nobody visited it."""
-        if pending.kind == HOME:
+        if pending.kind == files.HOME:
             self.home = None
-        trail = read_trail()
+        trail = files.read_trail()
         if trail is not None and pending.to_session in trail.sessions:
             index = trail.sessions.index(pending.to_session)
-            write_trail(Trail(trail.sessions, trail.names, index, now, False))
-        if pending.kind == RETURN:
+            files.write_trail(
+                files.Trail(trail.sessions, trail.names, index, now, False)
+            )
+        if pending.kind == files.RETURN:
             _put_back(pending.from_session)
             left = next(
                 (s for s in self._live if s.session_id == pending.from_session), None
@@ -906,10 +649,10 @@ class Watcher:
             if left is not None:
                 attention.ring(left.pid)
 
-    def _return_due(self, now: float, current: str | None) -> Pending | None:
+    def _return_due(self, now: float, current: str | None) -> files.Pending | None:
         """The last switch, with nothing done since: undone, announced in time for
         its countdown to end RETURN_SECONDS after it."""
-        trail = read_trail()
+        trail = files.read_trail()
         if (
             trail is None
             or not trail.auto
@@ -920,11 +663,11 @@ class Watcher:
         ):
             return None
         back_to = trail.sessions[trail.index - 1]
-        return Pending(
+        return files.Pending(
             current,
             back_to,
             trail.names[trail.index - 1],
-            RETURN,
+            files.RETURN,
             now,
             now + COUNTDOWN_SECONDS,
         )
@@ -977,8 +720,8 @@ class _Failures:
         line = f"tick failed: {type(error).__name__}: {error} ({where})"
         with suppress(OSError):
             if line != self.last:
-                log_event(line)
-            write_error_log(error)
+                files.log_event(line)
+            files.write_error_log(error)
         self.last = line
         return float(min(2 ** (self.count - 1), LONGEST_BACKOFF_SECONDS))
 
@@ -1014,8 +757,8 @@ def watch(backend: Backend) -> None:
     with _watch_lock() as mine:
         if not mine:
             return
-        _trim_events()
-        log_event("watcher started")
+        files.trim_events()
+        files.log_event("watcher started")
         watcher = Watcher(backend)
         failures = _Failures()
         checked = time.time()
@@ -1033,15 +776,17 @@ def watch(backend: Backend) -> None:
                         watcher._set_pending(None, "tick failed")
                     backoff = failures.note(error)
                     if failures.too_many:
-                        log_event("watcher gave up")
+                        files.log_event("watcher gave up")
                         break
                     time.sleep(backoff)
                     continue
                 failures.clear()
         finally:
-            write_pending(None)
+            files.write_pending(None)
             write_roster(None)
-            log_event("watcher restarted on new code" if renewed else "watcher stopped")
+            files.log_event(
+                "watcher restarted on new code" if renewed else "watcher stopped"
+            )
     if renewed:
         command = selfcmd.argv("watch")
         os.execv(command[0], command)
