@@ -1,21 +1,15 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, SessionState, Timer } from 'claude-code'
 import { toolTargets } from './bash-targets'
+import { cli, currentRoot, resolvePath, route, routeOf } from './cli'
+import type { Route, TabSession } from './cli'
 import { basename, dirname, joinPath } from './paths'
 import { BANDS, DEFAULT_AUTO_SWITCH_DELAY, HAND_OVER_MODES, KEYBOARDS, ORDERS, RUN_TARGETS, SETTINGS } from './options'
 import type { Keyboard, Options, RunTarget, Setting } from './options'
+import { newSession } from './session'
+import type { Session } from './session'
+import { attentionOf, signal } from './signal'
 import { watched as watchedCommand } from './watched'
-
-type TabSession = {
-  session_id: string
-  cwd: string
-  name: string | null
-  account: string | null
-  ghostty_surface_id: string | null
-}
-
-/** `temporary`: the repository lies in a temporary directory (a scratchpad). */
-type Route = { root: string | null; sessions: TabSession[]; temporary: boolean }
 
 const TOOL_NAME = 'hand_over'
 const TOOL = 'mcp__ghostty__hand_over'
@@ -139,77 +133,6 @@ function handOverOnce(
   return answer
 }
 
-/** How long a cc-ghostty command may take: a hook waits on it, and the tool call
- * the guard holds with it. Those that drive Ghostty get above the CLI's own worst
- * case (a split waits up to 10 s for its pane and reads the accessibility tree, 15 s
- * at most, twice; `osascript` gets 30 s on macOS); those that read files and
- * processes, far less. */
-const DRIVING_GHOSTTY_MS = 60_000
-const READING_MS = 10_000
-const DRIVING_COMMANDS = new Set(['open-tab', 'split', 'focus'])
-const DRIVING_WAITING_MOVES = new Set(['to', 'back', 'forward'])
-
-function cliTimeout(args: readonly string[]): number {
-  const [command = '', sub = ''] = args
-  const driving = DRIVING_COMMANDS.has(command) || (command === 'waiting' && DRIVING_WAITING_MOVES.has(sub))
-  return driving ? DRIVING_GHOSTTY_MS : READING_MS
-}
-
-async function cli($: EngineInterface, args: string[]): Promise<string> {
-  const ran = await $.process.run(['python3', `${$.plugin.root}/bin/cc-ghostty`, ...args], {
-    timeoutMs: cliTimeout(args),
-  })
-  if (ran.exitCode !== 0) throw new Error(ran.stderr.trim() || `cc-ghostty ${args[0]} failed`)
-  return ran.stdout
-}
-
-type Attention = 'working' | 'waiting' | 'done'
-
-/** Whether a `notify` or `auto_switch` setting covers a session in `state`. */
-const covers = (setting: Setting, state: Attention) =>
-  state === 'waiting' ? setting !== 'off' : state === 'done' && setting === 'all'
-
-
-/** Records whether the session works or waits for its user (`cc-ghostty ps`,
- * `next`, the band's queue), ringing its tab when it starts waiting as `notify`
- * says. Never awaited: the conversation goes on whatever becomes of it. One
- * `signal` process at a time, each writing the session's record: run together, the
- * last to write would win, not the latest state. A state replaced before its turn
- * is never sent. */
-function signal($: EngineInterface, s: Session, o: Options, state: Attention): void {
-  s.unsignalled = state
-  if (s.signalling) return
-  s.signalling = true
-  void drainSignals($, s, o)
-}
-
-async function drainSignals($: EngineInterface, s: Session, o: Options): Promise<void> {
-  try {
-    while (s.unsignalled !== undefined) {
-      const state = s.unsignalled
-      s.unsignalled = undefined
-      await sendSignal($, o, state).catch(() => undefined)
-    }
-  } finally {
-    s.signalling = false
-  }
-}
-
-async function sendSignal($: EngineInterface, o: Options, state: Attention): Promise<void> {
-  const id = await $.session.id()
-  const bell = covers(o.notify, state) ? ['--bell'] : []
-  const focus = ['--auto-switch', o.autoSwitch, '--delay', String(o.autoSwitchDelay), '--order', o.order]
-  await cli($, ['signal', state, '--session', id, ...bell, ...focus])
-}
-
-/** What Claude Code's state means for the user: `idle` is a finished turn only
- * after work or a question, not a session that just started. */
-function attentionOf(state: SessionState, last: Attention | undefined): Attention | undefined {
-  if (state.status === 'busy') return 'working'
-  if (state.status === 'waiting') return 'waiting'
-  return last === undefined ? undefined : 'done'
-}
-
 /** A switch the watcher announced away from this session, as the band shows it:
  * where to, why, the whole seconds left and the spinner's frame. */
 type Announced = { toName: string; kind: string; seconds: number; frame: number }
@@ -245,7 +168,7 @@ const ANNOUNCED = atom({ plugin: 'ghostty', key: 'announced' } as const, null as
 /** The band's list, as this session shows it: every session in Ghostty, its state
  * (`waiting`, `done`, `working`, or empty when unknown), this session's place, when
  * the user last walked it, and whether walking it paused the switches. */
-type Walked = { sessions: string[]; names: string[]; states: string[]; since?: number[]; index: number; movedAt: number; byHand: boolean }
+export type Walked = { sessions: string[]; names: string[]; states: string[]; since?: number[]; index: number; movedAt: number; byHand: boolean }
 
 /** Where Back (-1) or Next (1) goes: the session before or after in the list. */
 function neighbour(t: Walked, step: -1 | 1): number | undefined {
@@ -633,52 +556,6 @@ function reason(a: Announced): string {
   }
 }
 
-async function route($: EngineInterface, path: string): Promise<Route> {
-  return JSON.parse(await cli($, ['route', path])) as Route
-}
-
-/** The repository a directory the guard met lies in, without the sessions a
- * question asks for afresh. One in no repository is looked at again after
- * UNROUTED_MS: a clone or a `git init` since. */
-type Routed = { root: string | null; temporary: boolean; at: number }
-const UNROUTED_MS = 60_000
-const MAX_ROUTED = 200
-
-/** The repository `dir` lies in, from what the guard met or a `route` process;
- * `fresh`: the route, when one ran. */
-async function routeOf($: EngineInterface, s: Session, dir: string): Promise<Routed & { fresh?: Route }> {
-  const now = await $.clock.now()
-  const known = s.routed.get(dir)
-  if (known && (known.root !== null || now - known.at < UNROUTED_MS)) return known
-  const fresh = await route($, dir)
-  s.routed.delete(dir)
-  const oldest = s.routed.keys().next()
-  if (s.routed.size >= MAX_ROUTED && !oldest.done) s.routed.delete(oldest.value)
-  const found = { root: fresh.root, temporary: fresh.temporary, at: now }
-  s.routed.set(dir, found)
-  return { ...found, fresh }
-}
-
-async function findRoot($: EngineInterface): Promise<string | null> {
-  const root = await $.session.root()
-  return (await route($, root)).root ?? root
-}
-
-/** The session's repository, found once; a failure is tried again on the next call. */
-function currentRoot($: EngineInterface, s: Session): Promise<string | null> {
-  s.root ??= findRoot($).catch((error: unknown) => {
-    s.root = undefined
-    throw error
-  })
-  return s.root
-}
-
-async function resolvePath($: EngineInterface, raw: string): Promise<string> {
-  const path =
-    raw === '~' || raw.startsWith('~/') ? `${(await $.env.get('HOME')) ?? ''}${raw.slice(1)}` : raw
-  return joinPath(await $.session.cwd(), path)
-}
-
 const RENAME_RETRY_MS = 250
 const RENAME_ATTEMPTS = 40
 
@@ -708,7 +585,7 @@ async function rename($: EngineInterface, s: Session, naming: Promise<string>, a
   }
 }
 
-type Choice = { label: string; description: string }
+export type Choice = { label: string; description: string }
 
 
 /** Asks in Claude Code's own question dialog, each option saying what it leads to;
@@ -757,7 +634,7 @@ const HAND_OVER_WHERE: readonly HandOverWhere[] = ['new-tab', 'open-tab']
 
 /** Where a hand-over went (nowhere: the work stays here), and the open tabs the task
  * could not be delivered to on the way, each with why. */
-type HandedOver = { went?: string; unreachable: string[] }
+export type HandedOver = { went?: string; unreachable: string[] }
 
 type OpenTab = { session: TabSession; label: string }
 
@@ -1007,90 +884,6 @@ async function registerRunTool($: EngineInterface): Promise<void> {
     },
     isDeferred: false,
   })
-}
-
-/** What one session's mod keeps between its hooks: created by `register`, passed
- * along next to `$`, never at module level. */
-type Session = {
-  /** The user's last prompt, the task a hand-over started by the guard carries. */
-  lastPrompt: string | undefined
-  /** Commands the user chose to run here: not offered a pane again. */
-  runHere: Set<string>
-  /** The session's repository, found once; a failure is tried again on the next call. */
-  root: Promise<string | null> | undefined
-  /** Questions on their way, by repository: tool calls made together ask once. */
-  asking: Map<string, Promise<HandedOver>>
-  routed: Map<string, Routed>
-  lastAttention: Attention | undefined
-  /** The state to record next, once the `signal` process running ends. */
-  unsignalled: Attention | undefined
-  signalling: boolean
-  /** Turns the spinner while a switch is announced. */
-  spinning: Timer | undefined
-  waitingDir: string | undefined
-  keystrokeNotedAt: number
-  /** The watcher's files as last read, by name, with the size and time they had. */
-  watched: Map<string, { mtimeMs: number; size: number; value: unknown }>
-  /** The trail band this session showed when the user typed here: put away for good. */
-  dismissedTrail: number | undefined
-  /** The trail band shown, as the `ui.key` hook reads it: a key cannot wait on state. */
-  shownTrail: Walked | null
-  /** When the trail band went away by itself: a walking key typed as it did is dropped. */
-  trailGoneAt: number
-  /** A key's hooks must answer within 50 ms, or the key goes on into the prompt box:
-   * held down, a walking key repeats faster than awaiting anything allows. What the
-   * decision needs is kept here instead: when the band was last followed, whether the
-   * prompt box is empty (each edit, each poll), whether a walk is under way. */
-  polledAt: number
-  draftEmpty: boolean
-  walking: boolean
-  /** The session the walking keys picked, not gone to yet: held down, they move the
-   * band's pick in place (the tab switch would stop the key's repeat), and the switch
-   * happens once they rest for SETTLE_MS, longer than a key takes to start repeating. */
-  picked: string | null
-  /** Whether the pick is the question 0 went to: answered, the watcher brings the
-   * user back. */
-  pickedToAnswer: boolean
-  settling: Timer | undefined
-  /** When this session's mod started, and whether it asked for its reload: a reload
-   * asked for after (`cc-ghostty waiting reload`) reloads it. */
-  startedAt: number
-  reloading: boolean
-  /** The names `/rename` was run with by this mod, whose answer it hides. */
-  autoRenames: Set<string>
-  /** `$.ui.ask` takes labels only: its AskUserQuestion call gets their descriptions
-   * here. */
-  described: Map<string, Choice[]>
-}
-
-function newSession(): Session {
-  return {
-    lastPrompt: undefined,
-    runHere: new Set(),
-    root: undefined,
-    asking: new Map(),
-    routed: new Map(),
-    lastAttention: undefined,
-    unsignalled: undefined,
-    signalling: false,
-    spinning: undefined,
-    waitingDir: undefined,
-    keystrokeNotedAt: 0,
-    watched: new Map(),
-    dismissedTrail: undefined,
-    shownTrail: null,
-    trailGoneAt: -Infinity,
-    polledAt: 0,
-    draftEmpty: true,
-    walking: false,
-    picked: null,
-    pickedToAnswer: false,
-    settling: undefined,
-    startedAt: Infinity,
-    reloading: false,
-    autoRenames: new Set(),
-    described: new Map(),
-  }
 }
 
 const entries = (value: unknown): string[] =>
