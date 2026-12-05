@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, cast, get_args
 
@@ -25,6 +26,7 @@ from cc_ghostty.commands.open_tab import (
     PaneSpec,
     PlanError,
     TabPlan,
+    drivable,
     open_planned,
     opening_lock,
     plan_panes,
@@ -122,6 +124,9 @@ def build_plans(tabs: list[Any], save: bool) -> list[TabPlan]:
 
 
 def run(args: argparse.Namespace) -> int:
+    terminal = ghostty.backend()
+    if not args.dry_run and not drivable(terminal):
+        return 1
     try:
         text = sys.stdin.read() if args.plan == "-" else Path(args.plan).read_text()
         window, tabs = read_plan(text)
@@ -129,21 +134,32 @@ def run(args: argparse.Namespace) -> int:
     except (OSError, PlanError) as error:
         print(f"cc-ghostty: {args.plan}: {error}", file=sys.stderr)
         return 1
-    terminal = ghostty.backend()
-    if args.dry_run or not terminal.available():
+    if args.dry_run:
         print_plans(plans)
         return 0
-    with opening_lock():
-        try:
-            for i, plan in enumerate(plans):
-                target: ghostty.Target = (
-                    "new-window" if window and i == 0 else "current-window"
-                )
-                if not open_planned(terminal, plan, target):
-                    for left_out in plans[i + 1 :]:
-                        for record in left_out.records:
-                            runs.mark_closed(record)
-                    return 1
-        finally:
-            terminal.focus_caller()
+    unopened = 0
+    try:
+        with opening_lock():
+            try:
+                # Once: each tab opens after the focused one, the last pane opened.
+                if not window:
+                    terminal.focus_caller()
+                for unopened, plan in enumerate(plans):
+                    target: ghostty.Target = (
+                        "new-window" if window and unopened == 0 else "current-window"
+                    )
+                    if not open_planned(terminal, plan, target):
+                        for left_out in plans[unopened + 1 :]:
+                            for record in left_out.records:
+                                runs.mark_closed(record)
+                        return 1
+            finally:
+                with suppress(ghostty.Error):
+                    terminal.focus_caller()
+    except ghostty.Error as error:
+        for left_out in plans[unopened:]:
+            for record in left_out.records:
+                runs.mark_closed(record)
+        print(f"cc-ghostty: {error}.", file=sys.stderr)
+        return 1
     return 0

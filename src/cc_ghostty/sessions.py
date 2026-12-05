@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from dataclasses import dataclass
 
 from cc_ghostty import claude, procs, registry, repos
@@ -23,14 +24,16 @@ class Session:
 
 def known_config_dirs() -> list[str | None]:
     dirs: list[str | None] = [None, *claude.extra_config_dirs()]
-    dirs += [r.config_dir for r in registry.all_records() if r.config_dir]
+    dirs += registry.config_dirs()
     return list(dict.fromkeys(dirs))
 
 
 def live() -> list[Session]:
     """Interactive sessions held by a running Claude process."""
+    with procs.snapshot():
+        entries = claude.live_sessions(known_config_dirs())
     found: dict[str, Session] = {}
-    for entry in claude.live_sessions(known_config_dirs()):
+    for entry in entries:
         if entry.kind not in (None, "interactive") or entry.session_id in found:
             continue
         root = repos.repo_root(entry.cwd) if entry.cwd else None
@@ -54,8 +57,10 @@ def live() -> list[Session]:
 def canonical_id(session_id: str) -> str:
     """The session of the tab, for a conversation Claude moved to the background: it
     then runs in a `bg` job under its own id, and the tab keeps its entry, whose
-    `parkedJobId` names the job."""
-    entries = claude.live_sessions(known_config_dirs())
+    `parkedJobId` names the job. The link is recorded for `restore`, which finds no
+    entry left after a crash."""
+    with procs.snapshot():
+        entries = claude.live_sessions(known_config_dirs())
     job = next(
         (e.job_id for e in entries if e.session_id == session_id and e.kind == "bg"),
         None,
@@ -63,7 +68,11 @@ def canonical_id(session_id: str) -> str:
     if job is None:
         return session_id
     tab = next((e for e in entries if e.parked_job_id == job), None)
-    return tab.session_id if tab else session_id
+    if tab is None:
+        return session_id
+    with contextlib.suppress(OSError):
+        registry.note_parked(tab.session_id, session_id)
+    return tab.session_id
 
 
 MIN_ID_PREFIX = 4

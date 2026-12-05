@@ -16,7 +16,7 @@ from cc_ghostty import __version__
 Handler = Callable[[argparse.Namespace], int]
 
 
-# waiting.ORDERS: kept here, as cli.py imports nothing of the package.
+# waiting.roster.ORDERS: kept here, as cli.py imports nothing of the package.
 ORDERS = ("tabs", "waiting", "oldest", "newest")
 
 
@@ -37,7 +37,19 @@ def _add_session_argument(parser: argparse.ArgumentParser) -> None:
 
 def _add_selection_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
+        "sessions",
+        nargs="*",
+        metavar="SESSION",
+        help="only these sessions: name, id or id prefix, looked for in the whole "
+        "--since window (written together, before or after the options)",
+    )
+    parser.add_argument(
         "--account", help="only sessions whose account email contains this text"
+    )
+    parser.add_argument(
+        "--repo",
+        metavar="PATH",
+        help="only sessions in this repository (its worktrees included)",
     )
     parser.add_argument(
         "--all",
@@ -174,6 +186,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="to: the session whose band picked it",
     )
     waiting.add_argument(
+        "--full",
+        action="store_true",
+        help="log: home paths, emails and terminal titles as they are (masked by "
+        "default)",
+    )
+    waiting.add_argument(
         "--pause",
         action="store_true",
         help="back, forward: also pause the switches until `resume` (the band shown "
@@ -205,6 +223,12 @@ def build_parser() -> argparse.ArgumentParser:
     _add_tab_content_arguments(open_tab)
     open_tab.add_argument(
         "--window", action="store_true", help="open it in a new Ghostty window"
+    )
+    open_tab.add_argument(
+        "--handed-over-by",
+        metavar="SESSION_ID",
+        help="the Claude session handing the task over: the only one the new "
+        "session's report_back tool reports to",
     )
     open_tab.set_defaults(pane_options=[])
     panes = open_tab.add_argument_group(
@@ -280,7 +304,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="print the commands without opening anything",
     )
 
-    _add_command(sub, "doctor", "check the setup cc-ghostty relies on")
+    doctor = _add_command(sub, "doctor", "check the setup cc-ghostty relies on")
+    doctor.add_argument(
+        "--full",
+        action="store_true",
+        help="home paths, emails and terminal titles as they are (masked by default, "
+        "for the output to be pasted into an issue)",
+    )
     _add_command(sub, "setup", "one-time Ghostty setup (Linux: lets split open panes)")
 
     route = _add_command(sub, "route", "JSON: a path's repository and its sessions")

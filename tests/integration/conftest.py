@@ -95,12 +95,13 @@ class Ghostty:
 
     def windows(self) -> list[dict[str, Any]]:
         """Each window's title and tab titles, through AT-SPI (Linux)."""
+        code = (
+            f"import json, sys; sys.path.insert(0, {str(ROOT / 'src')!r}); "
+            "from cc_ghostty.ghostty import a11y; "
+            f"print(json.dumps(a11y.windows({self.pid})))"
+        )
         done = subprocess.run(
-            [
-                "/usr/bin/python3",
-                str(ROOT / "src/cc_ghostty/ghostty/atspi.py"),
-                str(self.pid),
-            ],
+            [sys.executable, "-c", code],
             env=self.env,
             capture_output=True,
             text=True,
@@ -171,7 +172,9 @@ def _fake_bin(tmp: Path) -> Path:
     return fake_bin
 
 
-def _ghostty_on_bus() -> bool:
+def _ghostty_on_bus(env: dict[str, str] | None = None) -> bool:
+    """Whether a Ghostty owns its name on the bus of `env`: the tests' own, which a
+    test's isolated environment leaves out of the process's."""
     reply = subprocess.run(
         [
             "gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
@@ -180,6 +183,7 @@ def _ghostty_on_bus() -> bool:
         ],
         capture_output=True,
         text=True,
+        env=env,
         check=False,
     )  # fmt: skip
     return reply.stdout.strip() == "(true,)"
@@ -193,7 +197,7 @@ def _start_linux_ghostty(env: dict[str, str], log: IO[str]) -> subprocess.Popen[
         stderr=subprocess.STDOUT,
     )
     try:
-        wait_for(_ghostty_on_bus, 30, "Ghostty on D-Bus")
+        wait_for(lambda: _ghostty_on_bus(env), 30, "Ghostty on D-Bus")
     except AssertionError as error:
         ghostty.kill()
         ghostty.wait(10)
@@ -240,7 +244,7 @@ def _linux_ghostty(tmp: Path) -> Iterator[Ghostty]:
         running[-1].kill()
         running[-1].wait(10)
         log.write("\n[ghostty killed]\n")
-        wait_for(lambda: not _ghostty_on_bus(), 15, "Ghostty to leave D-Bus")
+        wait_for(lambda: not _ghostty_on_bus(env), 15, "Ghostty to leave D-Bus")
         running.append(_start_linux_ghostty(env, log))
         return running[-1].pid
 
@@ -259,24 +263,49 @@ def _linux_ghostty(tmp: Path) -> Iterator[Ghostty]:
         shutil.copy(out / "ghostty.log", ARTIFACTS / "ghostty.log")
 
 
-def _open_macos_ghostty() -> None:
+def macos_ghostty_answers() -> bool:
+    """Whether Ghostty runs and answers AppleScript (asking launches it)."""
+    return (
+        subprocess.run(
+            ["osascript", "-e", 'tell application "Ghostty" to get version'],
+            capture_output=True,
+            check=False,
+            timeout=30,
+        ).returncode
+        == 0
+    )
+
+
+def macos_ghostty_process() -> bool:
+    return subprocess.run(["pgrep", "-x", "ghostty"], check=False).returncode == 0
+
+
+def macos_ghostty_running() -> bool:
+    """Whether Ghostty runs as AppleScript sees it (asking whether an application
+    runs does not launch it)."""
+    reply = subprocess.run(
+        ["osascript", "-e", 'application "Ghostty" is running'],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    return reply.stdout.strip() == "true"
+
+
+def open_macos_ghostty() -> None:
     opened = subprocess.run(
         ["open", "/Applications/Ghostty.app"], capture_output=True, text=True
     )
     if opened.returncode != 0:
         pytest.fail(f"cannot open Ghostty: {opened.stderr.strip()}")
-    wait_for(
-        lambda: (
-            subprocess.run(
-                ["osascript", "-e", 'tell application "Ghostty" to get version'],
-                capture_output=True,
-                check=False,
-            ).returncode
-            == 0
-        ),
-        60,
-        "Ghostty to answer AppleScript",
-    )
+    wait_for(macos_ghostty_answers, 60, "Ghostty to answer AppleScript")
+
+
+def kill_macos_ghostty() -> None:
+    """Kill Ghostty as a crash would, its tabs going down with it."""
+    subprocess.run(["pkill", "-9", "-x", "ghostty"], check=False)
+    wait_for(lambda: not macos_ghostty_process(), 15, "Ghostty to exit")
 
 
 def _macos_ghostty(tmp: Path) -> Iterator[Ghostty]:
@@ -289,16 +318,11 @@ def _macos_ghostty(tmp: Path) -> Iterator[Ghostty]:
     (out / "colors.json").write_text("{}")
     # The app reads the runner user's config, not the tests' HOME.
     _write_ghostty_config(Path.home() / ".config")
-    _open_macos_ghostty()
+    open_macos_ghostty()
 
     def restart() -> None:
-        subprocess.run(["pkill", "-9", "-x", "ghostty"], check=False)
-        wait_for(
-            lambda: subprocess.run(["pgrep", "-x", "ghostty"], check=False).returncode,
-            15,
-            "Ghostty to exit",
-        )
-        _open_macos_ghostty()
+        kill_macos_ghostty()
+        open_macos_ghostty()
 
     yield Ghostty(home=home, out=out, env=env, restart=restart)
 

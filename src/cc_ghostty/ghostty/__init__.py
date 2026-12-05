@@ -26,8 +26,16 @@ class Beside:
     title: str
 
 
-class Unsupported(Exception):
+class Error(Exception):
+    """Ghostty could not do what it was asked."""
+
+
+class Unsupported(Error):
     """The operation is not available with this platform's Ghostty."""
+
+
+class Unresponsive(Error):
+    """Ghostty, or the bus to it, did not answer in time."""
 
 
 class Backend(Protocol):
@@ -36,8 +44,13 @@ class Backend(Protocol):
     def available(self) -> bool:
         """Whether Ghostty can be driven from here."""
 
+    def missing(self) -> str | None:
+        """What keeps Ghostty from being driven from here (`gdbus not found`), None
+        when nothing does."""
+
     def open_tabs(self, commands: Sequence[str], target: Target) -> None:
-        """Open one tab per shell command, in a new window or the focused one."""
+        """Open one tab per shell command, in a new window or the focused one, each
+        after the focused tab."""
 
     def split(
         self, command: str, direction: SplitDirection, beside: Beside | None = None

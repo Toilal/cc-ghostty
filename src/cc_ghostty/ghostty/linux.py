@@ -12,42 +12,97 @@ So filling a new window takes a bootstrap script run as the window's first tab: 
 focuses its own surface once, then opens each sibling tab and lets it keep focus long
 enough to start. And a pane running a command takes a config file Ghostty includes
 (`config-file = ?<state dir>/ghostty-pane.conf`, added once by `cc-ghostty setup`):
-for the split's instant it sets `command` to a one-shot script.
+for the split's instant it sets `command` to a dispatcher script that runs the
+pending pane once. A split killed midway leaves that `command` in place: the
+dispatcher then gives every new terminal a login shell, until the session-start
+hook (or `setup`) puts the idle config back.
 """
 
 from __future__ import annotations
 
-import fcntl
-import json
 import os
 import re
-import select
 import shlex
 import shutil
 import signal
 import subprocess
 import time
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from cc_ghostty import layout, procs, registry, runs, sessions
-from cc_ghostty.ghostty import Beside, SplitDirection, Target, Unsupported
+from cc_ghostty import dbus, layout, locks, procs, registry, runs, sessions
+from cc_ghostty.ghostty import (
+    Beside,
+    Error,
+    SplitDirection,
+    Target,
+    Unresponsive,
+    Unsupported,
+    a11y,
+)
 from cc_ghostty.sessions import Session
 
 DBUS_NAME = "com.mitchellh.ghostty"
 DBUS_PATH = "/com/mitchellh/ghostty"
 TAB_START_DELAY = 0.7
 PANE_START_TIMEOUT = 10.0
-ATSPI_SCRIPT = Path(__file__).with_name("atspi.py")
+# An `Activate` returns once Ghostty's main loop takes it; `ghostty +new-tab` first
+# starts the binary, then makes the same call.
+GDBUS_TIMEOUT = 5.0
+GHOSTTY_TIMEOUT = 10.0
+# Under the mod's 60 s limit on a cc-ghostty command.
+PANE_LOCK_TIMEOUT = 30.0
 # What the included config holds between splits: splits reload the config, and
 # Ghostty would otherwise toast each reload.
 PANE_CONFIG_IDLE = "app-notifications = no-config-reload\n"
-SYSTEM_PYTHON = "/usr/bin/python3"
 
 
 def pane_config() -> Path:
     return registry.state_dir() / "ghostty-pane.conf"
+
+
+def pane_dispatcher() -> Path:
+    return registry.state_dir() / "ghostty-pane.sh"
+
+
+def pending_pane() -> Path:
+    return registry.state_dir() / "pane-pending.sh"
+
+
+def dispatcher_script() -> str:
+    """What a terminal runs while the pane config holds a `command`: the pending
+    pane, taken by renaming it (one terminal only) and run unless its deadline is
+    past; else a login shell."""
+    pending = shlex.quote(str(pending_pane()))
+    return f"""#!/bin/sh
+pending={pending}
+taken="$pending.$$"
+if mv -f -- "$pending" "$taken" 2>/dev/null; then
+    read -r _ _ until < "$taken"
+    if [ "$(date +%s)" -le "${{until:-0}}" ] 2>/dev/null; then
+        exec "${{SHELL:-/bin/sh}}" -l "$taken"
+    fi
+    rm -f -- "$taken"
+fi
+exec "${{SHELL:-/bin/sh}}" -l
+"""
+
+
+def _write_pane_dispatcher() -> None:
+    path = pane_dispatcher()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(dispatcher_script())
+    path.chmod(0o700)
+
+
+def pane_config_left_set() -> bool:
+    """Whether the pane config holds a split's `command`: one under way, or one a
+    killed split never put back."""
+    try:
+        return pane_config().read_text() != PANE_CONFIG_IDLE
+    except OSError:
+        return False
 
 
 def include_line() -> str:
@@ -78,6 +133,7 @@ def include_pane_config() -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     pane_config().parent.mkdir(parents=True, exist_ok=True)
     pane_config().write_text(PANE_CONFIG_IDLE)
+    _write_pane_dispatcher()
     if not pane_config_included():
         text = path.read_text() if path.exists() else ""
         separator = "" if not text or text.endswith("\n") else "\n"
@@ -88,126 +144,103 @@ def include_pane_config() -> Path:
     return path
 
 
+def _run(
+    argv: list[str], timeout: float, doing: str, check: bool = True
+) -> subprocess.CompletedProcess[str]:
+    """Run a `gdbus` or `ghostty` call, its failure told in one line."""
+    try:
+        return subprocess.run(
+            argv, capture_output=True, text=True, timeout=timeout, check=check
+        )
+    except subprocess.TimeoutExpired as error:
+        raise Unresponsive(
+            f"Ghostty did not answer {doing} within {timeout:g} s"
+        ) from error
+    except subprocess.CalledProcessError as error:
+        lines = (error.stderr or "").strip().splitlines()
+        why = lines[-1] if lines else f"exit status {error.returncode}"
+        raise Error(f"{doing} failed: {why}") from error
+    except OSError as error:
+        raise Error(f"{doing}: cannot run {argv[0]}: {error.strerror}") from error
+
+
 def _gdbus_activate(object_path: str, action: str, parameter: str = "[]") -> None:
-    subprocess.run(
+    _run(
         [
             "gdbus", "call", "--session", "--dest", DBUS_NAME,
             "--object-path", object_path, "--method", "org.gtk.Actions.Activate",
             action, parameter, "{}",
         ],
-        check=True,
-        stdout=subprocess.DEVNULL,
+        GDBUS_TIMEOUT,
+        f"Ghostty's {action}",
     )  # fmt: skip
+
+
+_ghostty: tuple[int, str | None] | None = None
 
 
 def ghostty_pid() -> int | None:
-    done = subprocess.run(
-        [
-            "gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
-            "--object-path", "/org/freedesktop/DBus",
-            "--method", "org.freedesktop.DBus.GetConnectionUnixProcessID", DBUS_NAME,
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )  # fmt: skip
+    """The pid of the Ghostty owning its D-Bus name, asked once, then kept while
+    that process lives."""
+    global _ghostty
+    if _ghostty is not None and procs.is_alive(*_ghostty):
+        return _ghostty[0]
+    pid = _owner_pid()
+    _ghostty = (pid, procs.proc_start(pid)) if pid is not None else None
+    return pid
+
+
+def _owner_pid() -> int | None:
+    try:
+        return dbus.call_uint(
+            "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+            "GetConnectionUnixProcessID", DBUS_NAME,
+        )  # fmt: skip
+    except dbus.Refused:
+        return None
+    except dbus.Error:
+        pass
+    try:
+        done = _run(
+            [
+                "gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
+                "--object-path", "/org/freedesktop/DBus",
+                "--method", "org.freedesktop.DBus.GetConnectionUnixProcessID",
+                DBUS_NAME,
+            ],
+            GDBUS_TIMEOUT,
+            "the bus's GetConnectionUnixProcessID",
+            check=False,
+        )  # fmt: skip
+    except Error:
+        return None
     match = re.search(r"\d+", done.stdout.split()[-1]) if done.stdout else None
     return int(match.group()) if done.returncode == 0 and match else None
 
 
 def window_paths() -> list[str]:
     """Ghostty's window objects, in creation order."""
-    done = subprocess.run(
-        [
-            "gdbus", "introspect", "--session", "--dest", DBUS_NAME,
-            "--object-path", f"{DBUS_PATH}/window",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )  # fmt: skip
+    try:
+        done = _run(
+            [
+                "gdbus", "introspect", "--session", "--dest", DBUS_NAME,
+                "--object-path", f"{DBUS_PATH}/window",
+            ],
+            GDBUS_TIMEOUT,
+            "the introspection of Ghostty's windows",
+            check=False,
+        )  # fmt: skip
+    except Error:
+        return []
     numbers = sorted(int(n) for n in re.findall(r"node (\d+)", done.stdout))
     return [f"{DBUS_PATH}/window/{n}" for n in numbers]
 
 
-def accessible_windows() -> list[dict[str, object]] | None:
-    """Ghostty's windows from the accessibility tree, or None where it cannot be read
-    (no PyGObject for the system Python, no AT-SPI bus)."""
+def accessible_windows(with_tabs: bool = True) -> list[dict[str, object]] | None:
+    """Ghostty's windows from the accessibility tree, with their tabs, or None where
+    it cannot be read (no accessibility bus)."""
     pid = ghostty_pid()
-    if pid is None or not Path(SYSTEM_PYTHON).exists():
-        return None
-    try:
-        done = subprocess.run(
-            [SYSTEM_PYTHON, str(ATSPI_SCRIPT), str(pid)],
-            capture_output=True,
-            text=True,
-            timeout=15,
-            check=True,
-        )
-        found = json.loads(done.stdout)
-    except (OSError, subprocess.SubprocessError, ValueError):
-        return None
-    return found if isinstance(found, list) else None
-
-
-class _WindowsProbe:
-    """The accessibility tree's windows, asked of one long-running system Python."""
-
-    TIMEOUT = 5.0
-
-    def __init__(self) -> None:
-        self._process: subprocess.Popen[str] | None = None
-        self._pid: int | None = None
-
-    def _start(self, pid: int) -> subprocess.Popen[str] | None:
-        if not Path(SYSTEM_PYTHON).exists():
-            return None
-        try:
-            return subprocess.Popen(
-                [SYSTEM_PYTHON, str(ATSPI_SCRIPT), "--serve", str(pid)],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                text=True,
-            )
-        except OSError:
-            return None
-
-    def stop(self) -> None:
-        if self._process is not None:
-            self._process.kill()
-            self._process.wait()
-        self._process = None
-
-    def windows(self) -> list[dict[str, object]] | None:
-        pid = ghostty_pid()
-        if pid is None:
-            self.stop()
-            return None
-        if (
-            self._process is None
-            or self._process.poll() is not None
-            or pid != self._pid
-        ):
-            self.stop()
-            self._process, self._pid = self._start(pid), pid
-        process = self._process
-        if process is None or process.stdin is None or process.stdout is None:
-            return None
-        try:
-            process.stdin.write("\n")
-            process.stdin.flush()
-            ready, _, _ = select.select([process.stdout], [], [], self.TIMEOUT)
-            found = json.loads(process.stdout.readline()) if ready else None
-        except (OSError, ValueError):
-            found = None
-        if not isinstance(found, list):
-            self.stop()
-            return None
-        return found
-
-
-_probe = _WindowsProbe()
+    return None if pid is None else a11y.windows(pid, with_tabs)
 
 
 def active_window_path() -> str:
@@ -217,8 +250,8 @@ def active_window_path() -> str:
     windows = accessible_windows()
     if windows is None or len(windows) != len(paths):
         raise Unsupported(
-            "cannot tell which Ghostty window is active: install PyGObject for the "
-            "system Python (python3-gi, gir1.2-atspi-2.0)"
+            "cannot tell which Ghostty window is active: the accessibility bus "
+            "does not answer"
         )
     for path, window in zip(paths, windows):
         if window.get("active"):
@@ -227,12 +260,32 @@ def active_window_path() -> str:
 
 
 @contextmanager
-def _pane_lock() -> Iterator[None]:
-    lock = registry.state_dir() / "ghostty-pane.lock"
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    with lock.open("w") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
-        yield
+def _pane_lock(timeout: float = PANE_LOCK_TIMEOUT) -> Iterator[None]:
+    try:
+        with locks.exclusive(registry.state_dir() / "ghostty-pane.lock", timeout):
+            yield
+    except locks.Held:
+        raise Error(f"another split is still under way after {timeout:g} s") from None
+
+
+def repair_pane_config() -> bool:
+    """Put the idle pane config back when a split killed midway left its `command`
+    there, which Ghostty would run in every new terminal; False when there is
+    nothing to repair or a split runs."""
+    if not pane_config_left_set():
+        return False
+    try:
+        with _pane_lock(timeout=0):
+            if not pane_config_left_set():
+                return False
+            pane_config().write_text(PANE_CONFIG_IDLE)
+            pending_pane().unlink(missing_ok=True)
+    except Error:
+        return False
+    if ghostty_pid() is not None:
+        with suppress(Error):
+            _gdbus_activate(DBUS_PATH, "reload-config")
+    return True
 
 
 CALLER_FOCUS_DELAY = 0.3
@@ -314,17 +367,21 @@ class LinuxBackend:
     name = "Ghostty (GTK, D-Bus)"
 
     def available(self) -> bool:
-        return shutil.which("ghostty") is not None and shutil.which("gdbus") is not None
+        return self.missing() is None
+
+    def missing(self) -> str | None:
+        absent = [c for c in ("ghostty", "gdbus") if shutil.which(c) is None]
+        return f"{' and '.join(absent)} not found" if absent else None
 
     def _new_tab(self, command: str) -> None:
-        subprocess.run(["ghostty", "+new-tab", "-e", *_shell_argv(command)], check=True)
+        _run(
+            ["ghostty", "+new-tab", "-e", *_shell_argv(command)],
+            GHOSTTY_TIMEOUT,
+            "ghostty +new-tab",
+        )
 
     def open_tabs(self, commands: Sequence[str], target: Target) -> None:
         if target == "current-window":
-            # `+new-tab` opens in the focused window: the caller's, brought back once
-            # (presenting it between the tabs would hide each before it starts).
-            if self.focus_caller():
-                time.sleep(CALLER_FOCUS_DELAY)
             for command in commands:
                 self._new_tab(command)
                 time.sleep(TAB_START_DELAY)
@@ -335,8 +392,10 @@ class LinuxBackend:
         script, done = stem.with_suffix(".sh"), stem.with_suffix(".done")
         script.write_text(bootstrap_script(commands, done))
         script.chmod(0o700)
-        subprocess.run(
-            ["ghostty", "+new-window", "-e", "bash", str(script)], check=True
+        _run(
+            ["ghostty", "+new-window", "-e", "bash", str(script)],
+            GHOSTTY_TIMEOUT,
+            "ghostty +new-window",
         )
         # `+new-tab` follows the focus: let this window fill up before another opens.
         deadline = time.monotonic() + 5 + TAB_START_DELAY * len(commands)
@@ -359,11 +418,12 @@ class LinuxBackend:
                 self.present_surface(surface)
                 time.sleep(0.3)
             window = active_window_path()
-            script = registry.state_dir() / f"pane-{time.time_ns()}.sh"
-            script.write_text(f'rm -f -- "$0"\n{command}\n')
-            script.chmod(0o700)
-            shell = shlex.join([os.environ.get("SHELL") or "bash", "-l", str(script)])
-            pane_config().write_text(f"{PANE_CONFIG_IDLE}command = {shell}\n")
+            _write_pane_dispatcher()
+            pending = pending_pane()
+            until = int(time.time() + PANE_START_TIMEOUT)
+            pending.write_text(f'# until {until}\nrm -f -- "$0"\n{command}\n')
+            dispatch = shlex.join(["/bin/sh", str(pane_dispatcher())])
+            pane_config().write_text(f"{PANE_CONFIG_IDLE}command = {dispatch}\n")
             try:
                 _gdbus_activate(DBUS_PATH, "reload-config")
                 # A split goes to the window's focused tab: bring this session's back,
@@ -372,14 +432,16 @@ class LinuxBackend:
                     self.present_surface(surface)
                 _gdbus_activate(window, f"split-{direction}")
                 deadline = time.monotonic() + PANE_START_TIMEOUT
-                while script.exists() and time.monotonic() < deadline:
+                while pending.exists() and time.monotonic() < deadline:
                     time.sleep(0.1)
                 if previous and previous != surface:
                     self.present_surface(previous)
             finally:
+                pending.unlink(missing_ok=True)
                 pane_config().write_text(PANE_CONFIG_IDLE)
-                _gdbus_activate(DBUS_PATH, "reload-config")
-                script.unlink(missing_ok=True)
+                # The split's own error, if any, is the one to tell.
+                with suppress(Error):
+                    _gdbus_activate(DBUS_PATH, "reload-config")
 
     def equalize_splits(self, beside: Beside) -> bool:
         # Ghostty's D-Bus window actions have no `equalize_splits`.
@@ -395,7 +457,7 @@ class LinuxBackend:
         return layout
 
     def focused_title(self) -> str | None:
-        windows = _probe.windows()
+        windows = accessible_windows(with_tabs=False)
         active = [w for w in windows or [] if w.get("active")]
         if len(active) != 1:
             return None
@@ -424,12 +486,18 @@ class LinuxBackend:
         surface = _caller_surface()
         if surface:
             self.present_surface(surface)
+            # Presenting is asynchronous: a `+new-tab` right after it would go to the
+            # window focused before.
+            time.sleep(CALLER_FOCUS_DELAY)
         return bool(surface)
 
     def focus(self, session: Session) -> bool:
         if not session.ghostty_surface_id:
             return False
-        self.present_surface(session.ghostty_surface_id)
+        try:
+            self.present_surface(session.ghostty_surface_id)
+        except Error:
+            return False
         return True
 
     def close(self, session: Session) -> bool:

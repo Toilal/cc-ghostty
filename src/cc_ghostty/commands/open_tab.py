@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import fcntl
 import shlex
 import sys
 import time
@@ -10,9 +9,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from cc_ghostty import delegate, ghostty, registry, runs
+from cc_ghostty import delegate, ghostty, locks, registry, runs
 
 TAB_START_TIMEOUT = 15.0
+# Under the mod's 60 s limit on a cc-ghostty command, above a split's own lock.
+OPENING_LOCK_TIMEOUT = 45.0
 
 
 def new_tab_record(args: argparse.Namespace) -> runs.RunRecord | None:
@@ -27,7 +28,10 @@ def new_tab_record(args: argparse.Namespace) -> runs.RunRecord | None:
         return runs.create("command", directory, args.run, args.name, save=save)
     name = args.name or delegate.session_name_for(directory)
     command = delegate.claude_command(directory, name, args.prompt)
-    return runs.create("claude", directory, command, name, save=save)
+    handed_over_by = getattr(args, "handed_over_by", None)
+    return runs.create(
+        "claude", directory, command, name, save=save, handed_over_by=handed_over_by
+    )
 
 
 def describe(record: runs.RunRecord) -> str:
@@ -39,11 +43,15 @@ def describe(record: runs.RunRecord) -> str:
 def opening_lock() -> Iterator[None]:
     """One tab, and its pane, at a time: a tab opened meanwhile would take the
     focus the pane's split relies on."""
-    lock = registry.state_dir() / "open-tab.lock"
-    lock.parent.mkdir(parents=True, exist_ok=True)
-    with lock.open("w") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
-        yield
+    try:
+        with locks.exclusive(
+            registry.state_dir() / "open-tab.lock", OPENING_LOCK_TIMEOUT
+        ):
+            yield
+    except locks.Held:
+        raise ghostty.Error(
+            f"another tab is still opening after {OPENING_LOCK_TIMEOUT:g} s"
+        ) from None
 
 
 def _started(record: runs.RunRecord) -> runs.RunRecord | None:
@@ -162,7 +170,7 @@ def _open_pane(
     target = ghostty.Beside(started.ghostty_surface_id, started.name)
     try:
         terminal.split(runs.tab_command(pane), direction, target)
-    except ghostty.Unsupported as error:
+    except ghostty.Error as error:
         print(f"cc-ghostty: {error}.", file=sys.stderr)
         return False
     return True
@@ -172,7 +180,8 @@ def open_planned(
     terminal: ghostty.Backend, plan: TabPlan, target: ghostty.Target
 ) -> bool:
     """Opens the tab, then each pane once the terminal it goes beside has started;
-    on failure, the panes left unopened are marked closed."""
+    on failure, the panes left unopened are marked closed. Raises `ghostty.Error`
+    when the tab itself does not open."""
     terminal.open_tabs([runs.tab_command(plan.tab)], target)
     where = "window" if target == "new-window" else "tab"
     print(f"Opened a Ghostty {where} running {describe(plan.tab)}.")
@@ -201,7 +210,18 @@ def print_plans(plans: list[TabPlan]) -> None:
             print(f"cd {shlex.quote(record.cwd)} && {record.command}")
 
 
+def drivable(terminal: ghostty.Backend) -> bool:
+    """Whether Ghostty can be driven from here; says why not on stderr."""
+    missing = terminal.missing()
+    if missing is not None:
+        print(f"cc-ghostty: Ghostty cannot be driven here: {missing}", file=sys.stderr)
+    return missing is None
+
+
 def run(args: argparse.Namespace) -> int:
+    terminal = ghostty.backend()
+    if not args.dry_run and not drivable(terminal):
+        return 1
     try:
         specs = pane_specs(args)
         plan_panes(specs, ".", save=False)
@@ -212,12 +232,19 @@ def run(args: argparse.Namespace) -> int:
     if record is None:
         return 1
     plan = TabPlan(record, plan_panes(specs, record.cwd, save=not args.dry_run))
-    terminal = ghostty.backend()
-    if args.dry_run or not terminal.available():
+    if args.dry_run:
         print_plans([plan])
         return 0
-    with opening_lock():
-        opened = open_planned(
-            terminal, plan, "new-window" if args.window else "current-window"
-        )
+    try:
+        with opening_lock():
+            if not args.window:
+                terminal.focus_caller()
+            opened = open_planned(
+                terminal, plan, "new-window" if args.window else "current-window"
+            )
+    except ghostty.Error as error:
+        for left_out in plan.records:
+            runs.mark_closed(left_out)
+        print(f"cc-ghostty: {error}.", file=sys.stderr)
+        return 1
     return 0 if opened else 1

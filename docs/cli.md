@@ -13,16 +13,26 @@ cc-ghostty ps --account work.com      # only one Claude account's (email match)
 cc-ghostty focus api2                 # bring a session's tab to the front (name or id)
 cc-ghostty next                       # ... the next one waiting for you: a question first
 cc-ghostty waiting                    # the sessions waiting for you, the band's queue
+cc-ghostty waiting status             # ... the same: paused or not, the watcher, the queue
 cc-ghostty waiting pause 2h           # no automatic switch for two hours (1h by default)
 cc-ghostty waiting resume             # switch again
 cc-ghostty waiting back               # back along the band's round (forward: ahead)
+cc-ghostty waiting forward --pause    # ... and pause the switches until `waiting resume`
 cc-ghostty waiting log                # what the watcher decided lately, and why
+cc-ghostty waiting log --full         # ... home paths and terminal titles unmasked
 cc-ghostty waiting reload             # every session with the band reloads its plugins
 cc-ghostty close api2                 # close its tab; not offered by restore afterwards
 cc-ghostty close api2 --keep-shell    # stop Claude only, keep the tab and its shell
 cc-ghostty open-tab ~/src/api --prompt "fix the login test"   # new tab, session "api"
+cc-ghostty open-tab ~/src/api --name api-review      # ... named api-review
+cc-ghostty open-tab ~/src/api --dry-run               # print the tab's command only
+cc-ghostty open-tab ~/src/api --prompt "…" --handed-over-by <session id>
+                                     # the session handing the task over: the one the
+                                     # new session's report_back delivers to (the mod's)
 cc-ghostty split right ~/src/api      # a new session in a pane right of this one
 cc-ghostty split down                 # ... below it, in the current directory
+cc-ghostty split left ~/src/web --prompt "review the diff"   # left, with a first prompt
+cc-ghostty split up --dry-run         # ... above it; print the command only
 cc-ghostty open-tab ~/src/api --run "npm run dev"     # a tab running a command
 cc-ghostty open-tab ~/src/api --window                # ... in a new window
 cc-ghostty open-tab ~/src/api --pane-run "npm run dev" --pane-name api-server
@@ -38,6 +48,7 @@ cc-ghostty open-tab ~/src/api --pane-run "npm run dev" --pane-direction left \
                                      # both split the tab's Claude: one each side
 cc-ghostty open-tabs plan.json       # several tabs from a JSON plan (- for stdin),
                                      # each complete with its panes before the next
+cc-ghostty open-tabs plan.json --dry-run   # print the commands only
 cc-ghostty split down --run "docker compose logs -f" --name logs
 ```
 
@@ -46,9 +57,14 @@ which `ps`, `focus` and `close` then know it by. Every tab cc-ghostty opens, Cla
 command, is remembered and restored after a crash; a command that ended by itself
 (or with Ctrl-C) is not restarted.
 
+Where Ghostty cannot be driven (Linux: no `ghostty` or `gdbus`; macOS: no `osascript`
+or Ghostty.app), `open-tab`, `open-tabs` and `split` open nothing and record nothing:
+they exit 1 with one line on stderr naming what is missing. `--dry-run` prints the
+commands they would run, Ghostty or not.
+
 `ps` shows each session's STATE: `working`, `waiting` (a question or a permission to
-answer) or `done` (its turn is over), `-` for a session started before the plugin
-was loaded. `next` brings to the front the tab of the session that has waited longest
+answer) or `done` (its turn is over), `-` for a session that has reported none since
+the plugin loaded in it. `next` brings to the front the tab of the session that has waited longest
 for an answer, else the one whose turn ended first. With the CLI installed (`uv tool
 install cc-ghostty`), bind it to a desktop keyboard shortcut (GNOME: Settings,
 Keyboard, Custom Shortcuts): Ghostty's own keybindings cannot run a command.
@@ -85,8 +101,7 @@ command (`/ghostty:<skill> [arguments]`).
 | Skill | Asked as | Runs |
 | --- | --- | --- |
 | `restore` | "my PC crashed, bring back everything I had open" | `list`, then `restore` |
-| `tab` | "open project `<project>` in a new tab", "run npm run dev in a tab" | `open-tab` (finds the project's directory) |
-| `window` | "open project `<project>` in a new window" | `open-tab --window` |
+| `tab` | "open project `<project>` in a new tab", "new window for web", "run npm run dev in a tab" | `open-tab`, `--window` for a window (finds the project's directory) |
 | `split` | "run the app in a pane on the right", "run the tests below" | `split --run` (works out the project's run command) |
 | `sessions` | "what's running in my tabs", "go to the api tab", "which session waits for me?", "close the dev server" | `ps`, `focus`, `next`, `close` |
 | `doctor` | "cc-ghostty doesn't work", "set up panes" | `doctor`, `setup` |
@@ -97,6 +112,10 @@ command (`/ghostty:<skill> [arguments]`).
 cc-ghostty list                       # interrupted sessions of the last batch
 cc-ghostty restore                    # reopen them as tabs, in their windows
 cc-ghostty restore --account work.com # only sessions of a Claude account (email match)
+cc-ghostty restore api web           # only the sessions named api and web (name, id or
+                                     # id prefix), even before the last batch
+cc-ghostty restore --repo ~/src/api   # only that repository's (worktrees included): its last batch
+cc-ghostty list --repo . --all        # every interrupted session of this repository
 cc-ghostty restore --all              # every interrupted session of the last 24 hours
 cc-ghostty restore --since 72 --all   # ... of the last 72 hours
 cc-ghostty restore --target current-window  # all in the current window
@@ -107,11 +126,31 @@ cc-ghostty restore --closed           # reopen the last tab or window closed on 
 cc-ghostty list --since 168           # the next morning or after a weekend: the last batch of the week
 cc-ghostty list --summary             # where each stopped: last activity, prompt, reply
 cc-ghostty list --closed --all        # every tab closed on purpose in the last 24 hours
+cc-ghostty list --account work.com    # only sessions of a Claude account (email match)
+cc-ghostty list --json                # as JSON
+cc-ghostty list --no-summary          # never where each stopped
+cc-ghostty restore --target print     # print the commands to run them in tabs yourself
+cc-ghostty restore --scan --summary   # from transcripts, telling where each stopped
+cc-ghostty restore --no-summary       # never where each stopped
+cc-ghostty list --scan --config-dir ~/.claude-work   # also scan this config dir
+cc-ghostty restore --scan --config-dir ~/.claude-work
 ```
+
+Sessions named on the command line (the name `list` shows, a command tab's with
+or without its `▶ `, else an id, or an id prefix of 4 characters or more) are looked
+for in the whole `--since` window, not only in the last batch, and come back in their
+windows and tab order. Write the names together, before or after the options. A name
+that matches nothing reopens nothing: `list` and `restore` exit 1. Two sessions with
+the same title both match; an id tells them apart.
 
 `list` and `restore` tell where each session stopped (last activity, last prompt,
 Claude's last text) when even the latest one stopped working over an hour ago: back the
 next day rather than after a crash. `--summary` and `--no-summary` force it.
+
+`--config-dir` (repeatable) adds a Claude config dir to scan with `--scan`, besides
+`~/.claude`, the current `CLAUDE_CONFIG_DIR`, claude-switch's accounts and
+`CC_GHOSTTY_CONFIG_DIRS` ([configuration](configuration.md#environment-variables)).
+Outside Ghostty, `restore` prints the commands as `--target print` does.
 
 See [how restoring works](how-it-works.md#remembering-sessions) for what counts as
 interrupted and for `--scan`.
@@ -119,13 +158,38 @@ interrupted and for `--scan`.
 ## Checking the setup
 
 ```sh
-cc-ghostty doctor    # Ghostty, D-Bus, which claude new tabs run, accounts, hook records
-cc-ghostty setup     # Linux: let split open panes (one include line in Ghostty's config)
+cc-ghostty doctor         # Ghostty, Claude Code, accounts, the watcher and the mod
+cc-ghostty doctor --full  # ... home paths and emails unmasked
+cc-ghostty setup          # Linux: let split open panes (one include line in Ghostty's config)
 ```
+
+`doctor` checks, read-only: Ghostty (its version, D-Bus and the accessibility bus on
+Linux, Ghostty.app and AppleScript on macOS), the pane include, which `claude` new
+tabs run and its version, the Claude accounts, the hook records, the idle time
+`auto_switch` needs, whether the watcher runs and the mod reports the sessions'
+states, and whether the running sessions' plugin is this cc-ghostty's version. It
+exits 1 on a `FAIL` only.
+
+`doctor` and `waiting log` print what an issue needs: by default, the home directory
+shows as `~`, an email as `j…@e….com`, a `login@host` terminal title as `…@…`, so
+their output can be pasted as is. `--full` prints them raw; the log file itself is
+kept raw.
 
 ## Internal
 
-`hook` (the plugin's hooks), `route` (used by the mod to find a repository's
-sessions), `signal` (the mod recording whether a session works or waits), `watch`
-(the watcher behind the band, started by `signal`) and `waiting cancel`, `id`, `to`,
-`start` and `where` (the mod's band) are not meant to be run by hand.
+Not meant to be run by hand:
+
+- `hook`: the plugin's hooks (`hook session-start`, `hook stop`, `hook session-end`);
+- `route`: the mod finding a repository's sessions;
+- `signal`: the mod recording whether a session works or waits
+  (`signal working`, `signal waiting`, `signal done`, with `--session`, `--bell`,
+  `--auto-switch`, `--delay`, `--order`);
+- `watch`: the watcher behind the band, started by the mod;
+- `auto-name`: the name the mod gives a new session (`auto-name --directory DIR`);
+- `exec-run`: the launcher of a tab cc-ghostty opened (`exec-run RUN_ID`);
+- `settle`: recording the tabs closed in a running Ghostty, run as a tab ends;
+- `snapshot`: the hooks recording where each session's tab is (`snapshot --show`
+  prints the last one);
+- the mod's band: `waiting cancel WHY`, `waiting id SESSION`,
+  `waiting to SESSION --from SESSION --answer`, `waiting start --order ORDER`,
+  `waiting where`.

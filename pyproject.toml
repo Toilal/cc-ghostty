@@ -5,13 +5,13 @@ build-backend = "hatchling.build"
 [project]
 name = "cc-ghostty"
 version = "0.7.0"
-description = "Claude Code in Ghostty: restore crashed sessions as tabs, one repository per session"
+description = "Claude Code in Ghostty: every session one key away, one repository per session, restored after a crash"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"
 authors = [{ name = "Toilal" }]
-keywords = ["claude", "claude-code", "ghostty", "terminal", "session-restore"]
+keywords = ["claude", "claude-code", "ghostty", "terminal", "agents", "session-switcher", "session-restore"]
 classifiers = [
     "Environment :: Console",
     "Operating System :: MacOS",
@@ -57,12 +57,12 @@ dev = [
 integration = [
     "pillow>=13.0.0; python_version >= '3.11'",  # integration tests run on the latest Python only
 ]
+release = [
+    "python-semantic-release>=10.7.0",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cc_ghostty"]
-
-[tool.hatch.build.targets.sdist]
-exclude = ["/demo"]
 
 # Ahead of any index from a contributor's own uv config: the lock file resolves
 # against PyPI only.
@@ -85,11 +85,6 @@ commit_author = "github-actions <actions@github.com>"
 # `uv lock` re-stamps the bumped version into uv.lock, committed with the release.
 build_command = "uv lock"
 assets = ["uv.lock"]
-
-[tool.semantic_release.remote]
-# Push over the checkout's SSH remote (the release deploy key), not with GH_TOKEN, which
-# the `main` ruleset rejects.
-ignore_token_for_push = true
 
 [tool.semantic_release.branches.main]
 match = "main"
@@ -138,23 +133,23 @@ ignore = [
 # `X | None` annotations on Python 3.9, the `python3` macOS ships.
 required-imports = ["from __future__ import annotations"]
 
-[tool.ruff.lint.per-file-ignores]
-"demo/**" = ["PT", "I002"]  # the demo's projects are standalone: unittest, no pytest
-"demo/video/**" = ["RUF001", "RUF002"]  # on-screen text uses typographic signs (×)
-
 [tool.mypy]
 # The oldest mypy checks for; the CI runs the tests on 3.9 too.
 python_version = "3.10"
 files = ["src"]
 strict = true
 
-[[tool.mypy.overrides]]
-# PyGObject, run by the system Python only (src/cc_ghostty/ghostty/atspi.py).
-module = ["gi", "gi.*"]
-ignore_missing_imports = true
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "spawns: the test starts programs (tests/conftest.py refuses them otherwise)",
+]
+
+[tool.coverage.run]
+source_pkgs = ["cc_ghostty"]
+branch = true
+# Measure the children too: `exec-run` runs in one, and ends in `os.execvpe`.
+patch = ["subprocess", "execv"]
 
 [tool.coverage.report]
 exclude_lines = ["pragma: no cover"]

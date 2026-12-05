@@ -11,6 +11,8 @@ from cc_ghostty import restore, runs
 
 
 def candidates(args: argparse.Namespace) -> list[restore.Candidate]:
+    """The sessions named (`restore.NoMatch` for a name that matches none), else
+    the last batch, else with `--all` every one of the `--since` window."""
     since = restore.default_since(args.since)
     # No shutdown race left to wait out: Ghostty outlived whatever ended before now.
     runs.settle_closed_tabs(min_age=0)
@@ -26,10 +28,21 @@ def candidates(args: argparse.Namespace) -> list[restore.Candidate]:
         )
     else:
         found = restore.merge(restore.from_runs(since), restore.from_registry(since))
-    found = restore.filter_account(found, args.account)
-    if not args.all:
+    found = restore.filter_account(restore.follow_parked(found), args.account)
+    found = restore.filter_repo(found, args.repo)
+    if args.sessions:
+        found = restore.select(found, args.sessions)
+    elif not args.all:
         found = restore.last_batch(found)
     return sorted(found, key=lambda c: c.interrupted_at)
+
+
+def no_match(args: argparse.Namespace, missing: restore.NoMatch) -> str:
+    kind = "closed" if args.closed else "interrupted"
+    return (
+        f"cc-ghostty: no {kind} session named or with id {missing.query!r} in the "
+        f"last {args.since:g} hours (try --since, --closed or --scan)"
+    )
 
 
 def summaries(

@@ -12,13 +12,13 @@ the user visited is `served` and leaves it until its state changes.
 
 from __future__ import annotations
 
-import json
 import os
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from typing import Any
 
-from cc_ghostty import procs, registry
+from cc_ghostty import procs, registry, state
 
 WORKING = "working"
 WAITING = "waiting"
@@ -51,11 +51,23 @@ def _path(session_id: str) -> Path:
 
 
 def _save(session_id: str, attention: Attention) -> None:
-    path = _path(session_id)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(asdict(attention)))
-    tmp.replace(path)
+    state.write_json(_path(session_id), asdict(attention))
+
+
+def _parse(path: Path, data: Any) -> Attention | None:
+    if data is None:
+        return None
+    try:
+        return Attention(
+            state=str(data["state"]),
+            at=float(data["at"]),
+            auto_switch=setting(str(data.get("auto_switch", ""))),
+            delay=float(data.get("delay", DEFAULT_DELAY_SECONDS)),
+            served=bool(data.get("served", False)),
+        )
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        state.rejected(path, f"not a state: {error!r}")
+        return None
 
 
 def record(
@@ -69,11 +81,23 @@ def record(
     return attention
 
 
-def mark_served(session_id: str, served: bool = True) -> None:
-    found = recorded(session_id)
-    if found and found.served != served:
+def mark_served(
+    session_id: str, seen: Attention | None = None, served: bool = True
+) -> None:
+    """Mark the session visited (or not); with `seen`, only while the state recorded
+    is still that one, so that a state recorded since is left for the user."""
+    path = _path(session_id)
+
+    def serve(data: Any) -> Any:
+        found = _parse(path, data)
+        if found is None or found.served == served:
+            return None
+        if seen is not None and (found.state, found.at) != (seen.state, seen.at):
+            return None
         found.served = served
-        _save(session_id, found)
+        return asdict(found)
+
+    state.update(path, serve)
 
 
 def forget(session_id: str) -> None:
@@ -83,17 +107,8 @@ def forget(session_id: str) -> None:
 def recorded(session_id: str) -> Attention | None:
     """The session's last state, None when it never recorded one (it started before
     the plugin was loaded)."""
-    try:
-        data = json.loads(_path(session_id).read_text())
-        return Attention(
-            state=str(data["state"]),
-            at=float(data["at"]),
-            auto_switch=setting(str(data.get("auto_switch", ""))),
-            delay=float(data.get("delay", DEFAULT_DELAY_SECONDS)),
-            served=bool(data.get("served", False)),
-        )
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
+    path = _path(session_id)
+    return _parse(path, state.read_json(path))
 
 
 def all_recorded() -> dict[str, Attention]:

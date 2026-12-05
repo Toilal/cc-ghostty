@@ -6,6 +6,7 @@ import os
 import signal
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -56,6 +57,20 @@ def test_ps_json_filters_by_repo(
     assert [s["name"] for s in found] == ["repo"]
 
 
+def test_signal_reads_no_record(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_live_session(isolated_home / ".claude", "s1", isolated_home, name="api")
+    registry.config_dirs()
+    monkeypatch.setattr(registry, "all_records", lambda: pytest.fail("records read"))
+    monkeypatch.setattr(
+        registry.SessionRecord, "load", lambda path: pytest.fail("record read")
+    )
+
+    assert main(["signal", "working", "--session", "s1"]) == 0
+    assert attention.recorded("s1") is not None
+
+
 def test_ps_table(capsys: pytest.CaptureFixture[str], isolated_home: Path) -> None:
     repo = _make_repo(isolated_home / "repo")
     (repo / "src").mkdir()
@@ -77,10 +92,14 @@ class FakeBackend:
 
     def __init__(self, found: bool = True) -> None:
         self.found = found
+        self.absent: str | None = None
         self.calls: list[tuple[str, object]] = []
 
     def available(self) -> bool:
-        return True
+        return self.absent is None
+
+    def missing(self) -> str | None:
+        return self.absent
 
     def open_tabs(self, commands: list[str], target: str) -> None:
         self.calls.append(("open_tabs", (commands, target)))
@@ -177,7 +196,44 @@ def test_split_runs_a_named_session(
     assert "exec-run" in command
     assert record.run_id in command
     assert (record.kind, record.name) == ("claude", "api")
-    assert record.command.endswith("--name api hi")
+    assert record.command.endswith("--name api -- hi")
+
+
+def test_a_prompt_given_as_one_argument_is_never_an_option(
+    isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+
+    assert main(["open-tab", str(repo), "--prompt=--name=x do it"]) == 0
+
+    (record,) = runs.all_records()
+    assert (record.kind, record.name) == ("claude", "api")
+    assert record.command.endswith("--name api -- '--name=x do it'")
+
+
+def test_the_session_handing_a_task_over_reaches_the_run_record(
+    isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+
+    argv = ["open-tab", str(repo), "--prompt=do it", "--handed-over-by", "web-id"]
+    assert main(argv) == 0
+
+    (record,) = runs.all_records()
+    assert record.handed_over_by == "web-id"
+    assert runs.command_env(record)[runs.HANDED_OVER_BY_ENV] == "web-id"
+
+
+def test_a_tab_no_session_handed_over_has_no_reporting_target(
+    isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+
+    assert main(["open-tab", str(repo), "--prompt=do it"]) == 0
+
+    (record,) = runs.all_records()
+    assert record.handed_over_by is None
+    assert runs.HANDED_OVER_BY_ENV not in runs.command_env(record)
 
 
 @pytest.mark.parametrize(
@@ -190,8 +246,143 @@ def test_open_tab_target(
 
     assert main(["open-tab", str(repo), *flags]) == 0
 
-    ((call, (_, opened_in)),) = fake_backend.calls  # type: ignore[misc]
+    ((call, (_, opened_in)),) = [
+        c for c in fake_backend.calls if c[0] != "focus_caller"
+    ]  # type: ignore[misc]
     assert (call, opened_in) == ("open_tabs", target)
+    focused = [c for c in fake_backend.calls if c[0] == "focus_caller"]
+    assert bool(focused) == (target == "current-window")
+
+
+def _unresponsive(*args: object) -> None:
+    raise ghostty.Unresponsive(
+        "Ghostty did not answer Ghostty's split-right within 5 s"
+    )
+
+
+@pytest.mark.parametrize("command", ["split", "open-tab"])
+def test_an_unresponsive_ghostty_is_one_line_and_closes_the_record(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    isolated_home: Path,
+    fake_backend: FakeBackend,
+    command: str,
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+    monkeypatch.setattr(fake_backend, "split", _unresponsive)
+    monkeypatch.setattr(fake_backend, "open_tabs", _unresponsive)
+    where = ["right", str(repo)] if command == "split" else [str(repo)]
+
+    assert main([command, *where]) == 1
+
+    err = capsys.readouterr().err
+    assert (
+        err == "cc-ghostty: Ghostty did not answer Ghostty's split-right within 5 s.\n"
+    )
+    (record,) = runs.all_records()
+    assert record.end_reason == registry.CLOSED
+
+
+def test_open_tab_gives_up_on_a_lock_held_too_long(
+    capsys: pytest.CaptureFixture[str],
+    isolated_home: Path,
+    fake_backend: FakeBackend,
+    fake_clock: Any,
+) -> None:
+    from cc_ghostty import locks
+    from cc_ghostty.commands import open_tab
+
+    repo = _make_repo(isolated_home / "api")
+
+    with locks.exclusive(registry.state_dir() / "open-tab.lock", 0):
+        assert main(["open-tab", str(repo)]) == 1
+
+    assert fake_backend.calls == []
+    assert "another tab is still opening" in capsys.readouterr().err
+    assert fake_clock.slept == pytest.approx(open_tab.OPENING_LOCK_TIMEOUT, abs=0.2)
+    (record,) = runs.all_records()
+    assert record.end_reason == registry.CLOSED
+
+
+def _hook_input(monkeypatch: pytest.MonkeyPatch, cwd: Path) -> None:
+    hook_input = {"session_id": "s1", "cwd": str(cwd)}
+    monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(hook_input)))
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="Linux's pane config")
+def test_the_session_start_hook_repairs_the_pane_config(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    linux.include_pane_config()
+    linux.pane_config().write_text(f"{linux.PANE_CONFIG_IDLE}command = /bin/sh x\n")
+    monkeypatch.setattr(linux, "ghostty_pid", lambda: None)
+    _hook_input(monkeypatch, isolated_home)
+
+    assert main(["hook", "session-start"]) == 0
+
+    assert linux.pane_config().read_text() == linux.PANE_CONFIG_IDLE
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="Linux's pane config")
+def test_the_session_start_hook_survives_a_failed_repair(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    def broken() -> bool:
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr(linux, "repair_pane_config", broken)
+    _hook_input(monkeypatch, isolated_home)
+
+    assert main(["hook", "session-start"]) == 0
+    assert registry.get("s1") is not None
+
+
+def _open_commands(repo: Path, plan: Path) -> list[list[str]]:
+    plan.write_text(json.dumps([{"dir": str(repo)}]))
+    return [
+        ["open-tab", str(repo)],
+        ["open-tab", str(repo), "--run", "npm run dev"],
+        ["open-tabs", str(plan)],
+        ["split", "right", str(repo), "--run", "npm run dev"],
+    ]
+
+
+def test_without_ghostty_opening_fails_in_one_line(
+    capsys: pytest.CaptureFixture[str], isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+    fake_backend.absent = "gdbus not found"
+
+    for argv in _open_commands(repo, isolated_home / "plan.json"):
+        assert main(argv) == 1, argv
+
+        assert capsys.readouterr() == (
+            "",
+            "cc-ghostty: Ghostty cannot be driven here: gdbus not found\n",
+        )
+    assert fake_backend.calls == []
+    assert runs.all_records() == []
+    assert not (registry.state_dir() / "runs").exists()
+
+
+@pytest.mark.parametrize("absent", [None, "ghostty not found"])
+def test_dry_run_prints_the_plan_whether_ghostty_can_be_driven_or_not(
+    capsys: pytest.CaptureFixture[str],
+    isolated_home: Path,
+    fake_backend: FakeBackend,
+    absent: str | None,
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+    fake_backend.absent = absent
+
+    for argv in _open_commands(repo, isolated_home / "plan.json"):
+        assert main([*argv, "--dry-run"]) == 0, argv
+
+        captured = capsys.readouterr()
+        assert captured.out.startswith(f"cd {repo} && ")
+        assert captured.err == ""
+    assert fake_backend.calls == []
+    assert runs.all_records() == []
 
 
 def test_close_unknown_session(isolated_home: Path) -> None:
@@ -235,8 +426,8 @@ def test_open_tab_opens_its_pane_once_the_tab_started(
         == 0
     )
 
-    assert [c[0] for c in fake_backend.calls] == ["open_tabs", "split"]
-    command, direction, beside = fake_backend.calls[1][1]  # type: ignore[misc]
+    assert [c[0] for c in fake_backend.calls] == ["focus_caller", "open_tabs", "split"]
+    command, direction, beside = fake_backend.calls[2][1]  # type: ignore[misc]
     assert direction == "right"
     assert beside == ghostty.Beside("0x2a", "api")
     (pane,) = [r for r in runs.all_records() if r.kind == "command"]
@@ -253,7 +444,7 @@ def test_open_tab_gives_up_on_the_pane_when_the_tab_never_starts(
 
     assert main(["open-tab", str(repo), "--pane-run", "npm run dev"]) == 1
 
-    assert [c[0] for c in fake_backend.calls] == ["open_tabs"]
+    assert [c[0] for c in fake_backend.calls] == ["focus_caller", "open_tabs"]
     (pane,) = [r for r in runs.all_records() if r.kind == "command"]
     assert pane.end_reason == registry.CLOSED
 
@@ -379,6 +570,24 @@ def test_open_tabs_opens_each_tab_complete_in_turn(
     ]
     claude_names = [r.name for r in runs.all_records() if r.kind == "claude"]
     assert sorted(claude_names) == ["api", "web", "web2"]
+
+
+def test_open_tabs_brings_the_caller_back_before_the_first_tab_only(
+    isolated_home: Path, starting_backend: FakeBackend
+) -> None:
+    api, web = _make_repo(isolated_home / "api"), _make_repo(isolated_home / "web")
+    plan = isolated_home / "plan.json"
+    plan.write_text(json.dumps([{"dir": str(api)}, {"dir": str(web)}]))
+
+    assert main(["open-tabs", str(plan)]) == 0
+
+    # Each tab opens after the focused one: the previous tab, in order.
+    assert [c[0] for c in starting_backend.calls] == [
+        "focus_caller",
+        "open_tabs",
+        "open_tabs",
+        "focus_caller",
+    ]
 
 
 @pytest.mark.parametrize(

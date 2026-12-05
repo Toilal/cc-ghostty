@@ -1,8 +1,7 @@
 ---
 name: split
-description: "Open a Ghostty pane beside the current session (right, below, left, above) running the project's application, a command, or a new Claude session. Use when the user asks to run something in a pane, a split or on a side: 'run the app in a pane on the right', 'start the server below', 'run that command on the right', 'open the logs in a pane below', 'split right', 'run the tests in a pane at the bottom', 'open a Claude session beside this one'. For a separate tab, use the tab skill."
+description: "Open a Ghostty pane beside this session, running a command or a new Claude session: 'run the app in a pane on the right', 'start the server below', 'split right'. For a tab or a window, the tab skill."
 argument-hint: "right|down|left|up [DIRECTORY] [--run COMMAND | --prompt TEXT] [--name NAME]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty:*)"]
 ---
 
 # Open a pane beside this session
@@ -37,6 +36,9 @@ so panes of several projects tell apart: `--name api-server`, `--name web-tests`
 `--name design-logs`.
 
 ## Errors
+
+- "Ghostty cannot be driven here: …": nothing opened. Tell the user what is missing,
+  and offer the command to run by hand (the same call with `--dry-run` prints it).
 
 - On Linux, "cannot open a pane … run `cc-ghostty setup`": offer to run
   `cc-ghostty setup` (it adds one include line to Ghostty's config), then to restart

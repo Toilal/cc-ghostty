@@ -3,13 +3,13 @@ interrupted sessions in their windows, in their order.
 
 A snapshot lists, per window, the session ids of its tabs in order (panes of one tab
 in a row). Tabs are matched to sessions by title: Claude Code shows the session's
-name, else its conversation title, behind a status glyph. Snapshots are taken in the
-background by the hooks; a crash leaves the last ones on disk.
+name, else its conversation title, behind a status glyph. The watcher takes them as
+it reads Ghostty's tabs, when they may have changed; without it, the hooks do, in the
+background. A crash leaves the last ones on disk.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import subprocess
@@ -20,7 +20,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
-from cc_ghostty import claude, registry, runs, sessions
+from cc_ghostty import claude, registry, runs, sessions, state
 
 if TYPE_CHECKING:
     from cc_ghostty.ghostty import Backend
@@ -54,17 +54,19 @@ def snapshots() -> list[Snapshot]:
     """Saved snapshots, newest first."""
     found = []
     for path in snapshots_dir().glob("*.json"):
-        try:
-            data = json.loads(path.read_text())
-            found.append(Snapshot(float(data["taken_at"]), list(data["windows"])))
-        except (OSError, ValueError, KeyError, TypeError):
+        data = state.read_json(path)
+        if data is None:
             continue
+        try:
+            found.append(Snapshot(float(data["taken_at"]), list(data["windows"])))
+        except (ValueError, KeyError, TypeError) as error:
+            state.rejected(path, repr(error))
     return sorted(found, key=lambda s: s.taken_at, reverse=True)
 
 
 def _transcript_title(session: sessions.Session) -> str | None:
     path = claude.find_transcript(session.config_dir, session.session_id)
-    return claude.read_transcript(path).title if path else None
+    return claude.transcript_title(path) if path else None
 
 
 def tab_title(session: sessions.Session) -> str | None:
@@ -94,7 +96,11 @@ def match(
         if ids is None:
             if by_title is None:
                 by_title = {}
+                # A named session's tab shows its name: only the others may show
+                # their conversation's title.
                 for session in live:
+                    if session.name:
+                        continue
                     if title := _transcript_title(session):
                         by_title.setdefault(title, []).append(session.session_id)
             ids = by_title.get(key)
@@ -110,7 +116,13 @@ def match(
 
 def take(backend: Backend) -> Snapshot | None:
     """Snapshot the current layout; saved when it differs from the last one."""
-    windows = match(backend.layout(), sessions.live(), runs.live("command"))
+    return record(backend.layout(), sessions.live())
+
+
+def record(titles: list[list[str]], live: list[sessions.Session]) -> Snapshot | None:
+    """Snapshot the layout read as `titles` (`Backend.layout`); saved when it
+    differs from the last one."""
+    windows = match(titles, live, runs.live("command"))
     if not windows:
         return None
     snapshot = Snapshot(time.time(), windows)
@@ -118,11 +130,7 @@ def take(backend: Backend) -> Snapshot | None:
     if saved and saved[0].windows == windows:
         return saved[0]
     directory = snapshots_dir()
-    directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{time.time_ns()}.json"
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(asdict(snapshot)))
-    tmp.replace(path)
+    state.write_json(directory / f"{time.time_ns()}.json", asdict(snapshot))
     for old in sorted(directory.glob("*.json"))[:-KEEP_SNAPSHOTS]:
         old.unlink(missing_ok=True)
     return snapshot

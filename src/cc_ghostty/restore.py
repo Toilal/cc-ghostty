@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from cc_ghostty import claude, registry, runs
+from cc_ghostty import claude, registry, repos, runs, sessions
 
 BATCH_WINDOW_SECONDS = 120
 IDLE_FOR_SUMMARY_SECONDS = 3600
@@ -22,10 +22,18 @@ class Candidate:
     interrupted_at: float
     title: str | None = None
     run_id: str | None = None
+    # The tab the session ran in, when known: one tab is restored once.
+    surface: str | None = None
+    # The conversation the tab resumes, when Claude moved its own to a background job.
+    resume_id: str | None = None
 
     @property
     def account(self) -> str | None:
         return claude.account_email(self.config_dir)
+
+    @property
+    def resumes(self) -> str:
+        return self.resume_id or self.session_id
 
 
 def _known_config_dirs(records: Iterable[registry.SessionRecord]) -> list[str | None]:
@@ -40,6 +48,26 @@ def _registry_pick(record: registry.SessionRecord, closed: bool) -> bool:
     return not record.deliberately_ended
 
 
+def _modified(path: Path) -> float | None:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return None
+
+
+def _transcript_of(
+    record: registry.SessionRecord,
+) -> tuple[Path | None, float | None]:
+    """The session's transcript and when it was last written, without reading it."""
+    if record.transcript_path:
+        path = Path(record.transcript_path)
+        if (written_at := _modified(path)) is not None:
+            return path, written_at
+    found = claude.find_transcript(record.config_dir, record.session_id)
+    written_at = _modified(found) if found else None
+    return (found, written_at) if written_at is not None else (None, None)
+
+
 def from_registry(since: float, closed: bool = False) -> list[Candidate]:
     """Sessions the hooks recorded as interrupted, or as closed with `closed`."""
     records = registry.all_records()
@@ -52,11 +80,11 @@ def from_registry(since: float, closed: bool = False) -> list[Candidate]:
             or not _registry_pick(record, closed)
         ):
             continue
-        transcript = Path(record.transcript_path) if record.transcript_path else None
-        if transcript is None or not transcript.exists():
-            transcript = claude.find_transcript(record.config_dir, record.session_id)
-        info = claude.read_transcript(transcript) if transcript else None
-        interrupted_at = record.ended_at or (info.mtime if info else record.started_at)
+        if record.ended_at is not None and record.ended_at < since:
+            continue
+        transcript, written_at = _transcript_of(record)
+        # A crash runs no end hook: the transcript's last write dates it.
+        interrupted_at = record.ended_at or written_at or record.started_at
         if interrupted_at < since:
             continue
         candidates.append(
@@ -65,7 +93,10 @@ def from_registry(since: float, closed: bool = False) -> list[Candidate]:
                 cwd=record.cwd,
                 config_dir=record.config_dir,
                 interrupted_at=interrupted_at,
-                title=info.title if info else None,
+                title=claude.transcript_title(transcript) if transcript else None,
+                surface=record.ghostty_surface_id
+                if record.terminal == "ghostty"
+                else None,
             )
         )
     return candidates
@@ -120,6 +151,62 @@ def filter_account(candidates: list[Candidate], pattern: str | None) -> list[Can
     return [c for c in candidates if needle in (c.account or "").lower()]
 
 
+def filter_repo(candidates: list[Candidate], path: str | None) -> list[Candidate]:
+    """The sessions of the repository holding `path`, its worktrees' included; none
+    for a path outside any repository."""
+    if not path:
+        return candidates
+    root = repos.repo_root(path)
+    if root is None:
+        return []
+    roots: dict[str, Path | None] = {}
+    for c in candidates:
+        if c.cwd not in roots:
+            roots[c.cwd] = repos.repo_root(c.cwd)
+    return [c for c in candidates if roots[c.cwd] == root]
+
+
+class NoMatch(LookupError):
+    """No candidate goes by this name or id."""
+
+    def __init__(self, query: str) -> None:
+        super().__init__(query)
+        self.query = query
+
+
+def _ids(candidate: Candidate) -> list[str]:
+    found = [candidate.session_id, candidate.resumes, candidate.run_id]
+    return [i for i in found if i]
+
+
+def _matching(candidates: list[Candidate], query: str) -> list[Candidate]:
+    name = query.removeprefix(runs.TITLE_PREFIX.strip()).strip()
+    named = [
+        c
+        for c in candidates
+        if c.title is not None and (c.title == query or (c.run_id and c.title == name))
+    ]
+    if named:
+        return named
+    exact = [c for c in candidates if query in _ids(c)]
+    if exact or len(query) < sessions.MIN_ID_PREFIX:
+        return exact
+    return [c for c in candidates if any(i.startswith(query) for i in _ids(c))]
+
+
+def select(candidates: list[Candidate], queries: list[str]) -> list[Candidate]:
+    """The candidates each query names: by title (a command tab's with or without
+    its `▶ `), else by id, else by id prefix. Raises NoMatch for a query that
+    names none."""
+    chosen: dict[int, Candidate] = {}
+    for query in queries:
+        found = _matching(candidates, query)
+        if not found:
+            raise NoMatch(query)
+        chosen.update((id(c), c) for c in found)
+    return [c for c in candidates if id(c) in chosen]
+
+
 def _run_pick(record: runs.RunRecord, closed: bool) -> bool:
     if closed:
         return record.end_reason in registry.CLOSED_END_REASONS
@@ -137,6 +224,7 @@ def from_runs(since: float, closed: bool = False) -> list[Candidate]:
             interrupted_at=record.interrupted_at(),
             title=record.name,
             run_id=record.run_id,
+            surface=record.ghostty_surface_id,
         )
         for record in runs.all_records()
         if not record.running
@@ -146,18 +234,47 @@ def from_runs(since: float, closed: bool = False) -> list[Candidate]:
 
 
 def merge(*groups: Iterable[Candidate]) -> list[Candidate]:
-    """One candidate per session, the tab cc-ghostty opened for it first."""
+    """One candidate per session, and per tab: the tab cc-ghostty opened first, which
+    restarts what it ran (a command may resume a Claude session itself)."""
     merged: dict[str, Candidate] = {}
     for group in groups:
         for candidate in group:
             if candidate.run_id or candidate.session_id not in merged:
                 merged[candidate.session_id] = candidate
-    return list(merged.values())
+    opened = {c.surface for c in merged.values() if c.run_id and c.surface}
+    return [c for c in merged.values() if c.run_id or c.surface not in opened]
+
+
+def follow_parked(candidates: list[Candidate]) -> list[Candidate]:
+    """A tab whose conversation Claude moved to a background job resumes that job's
+    conversation, in the tab's place, rather than its own, left behind; the job is
+    no tab of its own. A conversation that went on elsewhere, still running or
+    ended, leaves its tab nothing to reopen."""
+    by_id = {c.session_id: c for c in candidates}
+    moved: dict[str, str] = {}
+    for candidate in candidates:
+        record = registry.get(candidate.session_id)
+        if record is not None and record.parked_into:
+            moved[candidate.session_id] = record.parked_into
+    resumed_by_tab = {job for job in moved.values() if job in by_id}
+    followed = []
+    for candidate in candidates:
+        if candidate.session_id in resumed_by_tab:
+            continue
+        job = moved.get(candidate.session_id)
+        if job is not None:
+            if job not in by_id:
+                continue
+            candidate.resume_id = job
+            candidate.config_dir = by_id[job].config_dir
+            candidate.title = by_id[job].title or candidate.title
+        followed.append(candidate)
+    return followed
 
 
 def resume_claude_command(candidate: Candidate) -> str:
     """The shell command resuming the session, run in its directory."""
-    resume = shlex.join([claude.executable(), "--resume", candidate.session_id])
+    resume = shlex.join([claude.executable(), "--resume", candidate.resumes])
     return f"{claude.account_env(candidate.config_dir)} && {resume}"
 
 
@@ -176,7 +293,7 @@ class Summary:
 def summary(candidate: Candidate) -> Summary:
     """Where the session stopped; a command tab, which has no transcript, last
     worked when it was interrupted."""
-    transcript = claude.find_transcript(candidate.config_dir, candidate.session_id)
+    transcript = claude.find_transcript(candidate.config_dir, candidate.resumes)
     if transcript is None:
         return Summary(candidate.interrupted_at)
     activity = claude.read_activity(transcript)

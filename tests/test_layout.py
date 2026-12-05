@@ -11,6 +11,7 @@ import pytest
 from cc_ghostty import layout, registry, restore, runs
 from cc_ghostty.cli import main
 from cc_ghostty.sessions import Session
+from tests.conftest import real_snapshot_soon
 
 
 def _session(session_id: str, name: str | None) -> Session:
@@ -144,6 +145,18 @@ def test_restore_reopens_each_window_in_order(
     assert all("--resume" in r.command for r in runs.all_records())
 
 
+def test_sessions_chosen_by_name_keep_their_windows_and_order(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    _interrupted_in_two_windows(monkeypatch, isolated_home)
+    backend = LayoutBackend([])
+    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
+
+    assert main(["restore", "s2", "s3"]) == 0
+
+    assert _opened_sessions(backend) == [(["s3"], "new-window"), (["s2"], "new-window")]
+
+
 def test_restore_fills_a_window_holding_only_the_caller(
     monkeypatch: pytest.MonkeyPatch,
     isolated_home: Path,
@@ -186,7 +199,7 @@ def test_restore_explicit_target_wins(
     assert main(["restore", "--target", target]) == 0
 
     assert _opened_sessions(backend) == expected
-    assert not backend.focused_caller
+    assert backend.focused_caller == (target == "current-window")
 
 
 def test_restore_keeps_new_windows_when_the_caller_window_cannot_be_read(
@@ -218,10 +231,24 @@ def test_stop_hook_snapshots_in_the_background(
     assert calls == [1]
 
 
+def test_hooks_leave_the_snapshots_to_a_running_watcher(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[float] = []
+    monkeypatch.setattr(layout, "snapshot_soon", lambda *a: calls.append(1) or True)
+    monkeypatch.setattr("cc_ghostty.waiting.watcher.is_watching", lambda: True)
+    monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
+
+    assert main(["hook", "stop"]) == 0
+
+    assert calls == []
+
+
 def test_snapshot_soon_is_rate_limited(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
     spawned: list[list[str]] = []
+    monkeypatch.setattr(layout, "snapshot_soon", real_snapshot_soon)
     monkeypatch.setattr(
         layout.subprocess, "Popen", lambda argv, **kw: spawned.append(argv)
     )

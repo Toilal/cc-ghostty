@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from cc_ghostty.ghostty import linux as ghostty
@@ -34,6 +41,64 @@ def test_bootstrap_signals_once_siblings_are_open(monkeypatch, tmp_path):
         i for i, line in enumerate(script) if line.startswith("ghostty +new-tab")
     )
     assert script[-1] == "exec /bin/bash -lc first"
+
+
+RECORDER = """#!{python}
+import json, os, sys
+with open(os.environ["STUB_LOG"], "a") as log:
+    log.write(json.dumps([os.path.basename(sys.argv[0]), *sys.argv[1:]]) + "\\n")
+"""
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash")
+def test_a_new_window_opens_each_command_intact(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    for name in ("ghostty", "gdbus", "shell"):
+        (stubs / name).write_text(RECORDER.format(python=sys.executable))
+        (stubs / name).chmod(0o755)
+    (stubs / "sleep").write_text("#!/bin/sh\n")
+    (stubs / "sleep").chmod(0o755)
+    log = tmp_path / "log"
+    monkeypatch.setenv("SHELL", str(stubs / "shell"))
+    monkeypatch.setenv("GHOSTTY_SURFACE_ID", "0x1a")
+    commands = [
+        "claude --resume s1",
+        """echo "it's $HOME" > 'a file'""",
+        "npm run dev -- --port=3000 \\$PORT",
+    ]
+    real_run = subprocess.run
+    windows: list[list[str]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        windows.append(argv[:4])
+        return real_run(
+            ["bash", argv[4]],
+            env={**os.environ, "PATH": f"{stubs}:/usr/bin:/bin", "STUB_LOG": str(log)},
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+
+    monkeypatch.setattr(ghostty.subprocess, "run", run)
+
+    ghostty.LinuxBackend().open_tabs(commands, "new-window")
+
+    assert windows == [["ghostty", "+new-window", "-e", "bash"]]
+    calls = [json.loads(line) for line in log.read_text().splitlines()]
+    shell = str(stubs / "shell")
+    present = [c for c in calls if c[0] == "gdbus"]
+    assert len(present) == 2
+    assert present[0][-2] == "[<uint64 26>]"
+    assert [c for c in calls if c[0] != "gdbus"] == [
+        ["ghostty", "+new-tab", "-e", shell, "-lc", commands[1]],
+        ["ghostty", "+new-tab", "-e", shell, "-lc", commands[2]],
+        ["shell", "-lc", commands[0]],
+    ]
+    assert not list((tmp_path / "state").rglob("restore-*"))
 
 
 def _windows(*tabs: list[str]) -> list[dict[str, object]]:
@@ -71,17 +136,44 @@ def test_caller_window_tabs_outside_ghostty(monkeypatch):
     assert ghostty.LinuxBackend().caller_window_tabs() is None
 
 
-def test_a_tab_opens_in_the_caller_s_window(monkeypatch):
-    _caller(monkeypatch, "api")
-    calls: list[str] = []
-    monkeypatch.setattr(
-        ghostty, "_gdbus_activate", lambda path, action, *args: calls.append(action)
-    )
-    monkeypatch.setattr(
-        ghostty.subprocess, "run", lambda argv, **kwargs: calls.append(argv[1])
-    )
-    monkeypatch.setattr(ghostty.time, "sleep", lambda seconds: None)
+def _failing_run(argv: list[str], **kwargs: object) -> None:
+    raise subprocess.CalledProcessError(1, argv, stderr="Error: no such name\n")
 
-    ghostty.LinuxBackend().open_tabs(["first", "second"], "current-window")
 
-    assert calls == ["present-surface", "+new-tab", "+new-tab"]
+def test_focus_is_false_when_the_bus_fails(monkeypatch):
+    monkeypatch.setattr(ghostty.subprocess, "run", _failing_run)
+    session = Session("s", 1, "/src", "api", None, None, "/src", "0x10")
+
+    assert ghostty.LinuxBackend().focus(session) is False
+
+
+def test_owner_pid_takes_no_for_an_answer_from_the_bus(monkeypatch):
+    def refused(*args: object) -> int:
+        raise ghostty.dbus.Refused("NameHasNoOwner")
+
+    monkeypatch.setattr(ghostty.dbus, "call_uint", refused)
+    monkeypatch.setattr(
+        ghostty.subprocess, "run", lambda *a, **kw: pytest.fail("no gdbus expected")
+    )
+
+    assert ghostty._owner_pid() is None
+
+
+def test_owner_pid_asks_gdbus_when_the_bus_is_out_of_reach(monkeypatch):
+    def unreachable(*args: object) -> int:
+        raise ghostty.dbus.Error("no session bus address")
+
+    calls: list[dict[str, object]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(kwargs)
+        return subprocess.CompletedProcess(argv, 0, "(uint32 4242,)\n", "")
+
+    monkeypatch.setattr(ghostty.dbus, "call_uint", unreachable)
+    monkeypatch.setattr(ghostty.subprocess, "run", run)
+
+    assert ghostty._owner_pid() == 4242
+    assert calls[0]["timeout"] == ghostty.GDBUS_TIMEOUT
+
+    monkeypatch.setattr(ghostty.subprocess, "run", _failing_run)
+    assert ghostty._owner_pid() is None

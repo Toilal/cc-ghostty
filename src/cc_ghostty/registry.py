@@ -6,16 +6,16 @@ so the plugin keeps an independent record that survives the process.
 
 from __future__ import annotations
 
+import contextlib
 import functools
-import json
 import os
-import sys
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from cc_ghostty import procs
+from cc_ghostty import __version__, procs, state
 
 # SessionEnd reasons meaning the user chose to leave, plus `cc-ghostty close` and a tab
 # or window closed in Ghostty. "other" covers signals (SIGHUP, SIGTERM): restorable
@@ -35,16 +35,15 @@ SETTLE_DELAY_SECONDS = 10.0
 PLUGIN_OPTION_PREFIX = "CLAUDE_PLUGIN_OPTION_"
 
 
-def state_dir() -> Path:
-    if base := os.environ.get("XDG_STATE_HOME"):
-        return Path(base) / "cc-ghostty"
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "cc-ghostty"
-    return Path.home() / ".local" / "state" / "cc-ghostty"
+state_dir = state.state_dir
 
 
 def sessions_dir() -> Path:
     return state_dir() / "sessions"
+
+
+def _path(session_id: str) -> Path:
+    return sessions_dir() / f"{session_id}.json"
 
 
 @dataclass
@@ -63,6 +62,10 @@ class SessionRecord:
     ended_at: float | None = None
     end_reason: str | None = None
     plugin_options: dict[str, str] = field(default_factory=dict)
+    plugin_version: str | None = None
+    # The session of the background job Claude moved this conversation to, the tab
+    # left showing it.
+    parked_into: str | None = None
 
     @property
     def running(self) -> bool:
@@ -77,27 +80,58 @@ class SessionRecord:
         return self.end_reason in DELIBERATE_END_REASONS
 
     def save(self) -> None:
-        path = sessions_dir() / f"{self.session_id}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(asdict(self), indent=2))
-        tmp.replace(path)
+        state.write_json(_path(self.session_id), asdict(self), indent=2)
 
     @classmethod
     def load(cls, path: Path) -> SessionRecord | None:
-        try:
-            data = json.loads(path.read_text())
-        except (OSError, ValueError):
+        return cls.from_data(state.read_json(path), path)
+
+    @classmethod
+    def from_data(cls, data: Any, path: Path) -> SessionRecord | None:
+        if data is None:
+            return None
+        if not isinstance(data, dict):
+            state.rejected(path, "not an object")
             return None
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         try:
             return cls(**known)
-        except TypeError:
+        except TypeError as error:
+            state.rejected(path, str(error))
             return None
 
 
 def get(session_id: str) -> SessionRecord | None:
-    return SessionRecord.load(sessions_dir() / f"{session_id}.json")
+    return SessionRecord.load(_path(session_id))
+
+
+def _update(
+    session_id: str,
+    change: Callable[[SessionRecord | None], SessionRecord | None],
+) -> SessionRecord | None:
+    """Apply `change` to the session's record as it is on disk, under its lock, and
+    save what it returns (None: nothing to save). The record afterwards."""
+    path = _path(session_id)
+    after: list[SessionRecord | None] = [None]
+
+    def apply(data: Any) -> Any:
+        record = SessionRecord.from_data(data, path)
+        changed = change(record)
+        after[0] = changed or record
+        return None if changed is None else asdict(changed)
+
+    state.update(path, apply, indent=2)
+    return after[0]
+
+
+def note_parked(tab_session: str, job_session: str) -> None:
+    def park(record: SessionRecord | None) -> SessionRecord | None:
+        if record is None or record.parked_into == job_session:
+            return None
+        record.parked_into = job_session
+        return record
+
+    _update(tab_session, park)
 
 
 def all_records() -> list[SessionRecord]:
@@ -106,6 +140,30 @@ def all_records() -> list[SessionRecord]:
         return []
     records = (SessionRecord.load(p) for p in directory.glob("*.json"))
     return [r for r in records if r is not None]
+
+
+def _config_dirs_path() -> Path:
+    return state_dir() / "config-dirs.json"
+
+
+def _write_config_dirs(dirs: list[str]) -> None:
+    state.write_json(_config_dirs_path(), dirs)
+
+
+def _config_dirs_of(records: list[SessionRecord]) -> list[str]:
+    return list(dict.fromkeys(r.config_dir for r in records if r.config_dir))
+
+
+def config_dirs() -> list[str]:
+    """The `CLAUDE_CONFIG_DIR`s of the records, from an index kept beside them:
+    asked at each state change of each session, it reads no record."""
+    dirs = state.read_json(_config_dirs_path())
+    if isinstance(dirs, list) and all(isinstance(d, str) for d in dirs):
+        return dirs
+    dirs = _config_dirs_of(all_records())
+    with contextlib.suppress(OSError):
+        _write_config_dirs(dirs)
+    return dirs
 
 
 def is_interactive_session() -> bool:
@@ -147,14 +205,19 @@ def record_start(hook_input: dict[str, Any]) -> SessionRecord | None:
         ghostty_pid=ghostty[0] if ghostty else None,
         ghostty_start=ghostty[1] if ghostty else None,
         plugin_options=plugin_options(),
+        plugin_version=__version__,
     )
     record.save()
+    known = config_dirs()
+    if record.config_dir and record.config_dir not in known:
+        _write_config_dirs([*known, record.config_dir])
     return record
 
 
 def record_turn(hook_input: dict[str, Any]) -> None:
-    """Keep up with options changed during the session (`/plugin configure`), and
-    record a session the plugin was loaded into after it started (no start hook)."""
+    """Keep up with options changed during the session (`/plugin configure`) and the
+    plugin updated under it (`/reload-plugins`), and record a session the plugin was
+    loaded into after it started (no start hook)."""
     session_id = hook_input.get("session_id")
     if not session_id:
         return
@@ -163,21 +226,30 @@ def record_turn(hook_input: dict[str, Any]) -> None:
         record_start(hook_input)
         return
     options = plugin_options()
-    if record.plugin_options != options:
+
+    def keep_up(record: SessionRecord | None) -> SessionRecord | None:
+        if record is None or (
+            record.plugin_options == options and record.plugin_version == __version__
+        ):
+            return None
         record.plugin_options = options
-        record.save()
+        record.plugin_version = __version__
+        return record
+
+    _update(session_id, keep_up)
 
 
 def record_end(hook_input: dict[str, Any]) -> SessionRecord | None:
-    record = get(hook_input["session_id"])
-    if record is None:
-        return None
-    if record.end_reason == CLOSED:
+    reason = hook_input.get("reason") or SIGNALLED
+
+    def end(record: SessionRecord | None) -> SessionRecord | None:
+        if record is None or record.end_reason == CLOSED:
+            return None
+        record.ended_at = time.time()
+        record.end_reason = reason
         return record
-    record.ended_at = time.time()
-    record.end_reason = hook_input.get("reason") or SIGNALLED
-    record.save()
-    return record
+
+    return _update(hook_input["session_id"], end)
 
 
 @functools.cache
@@ -203,39 +275,63 @@ def outlived_by_ghostty(
     )
 
 
+def _tab_closed(record: SessionRecord | None, min_age: float) -> bool:
+    return (
+        record is not None
+        and record.end_reason == SIGNALLED
+        and outlived_by_ghostty(
+            record.ended_at, record.ghostty_pid, record.ghostty_start, min_age
+        )
+    )
+
+
 def settle_closed_tabs(min_age: float = SETTLE_DELAY_SECONDS) -> None:
     """Record as closed the sessions whose tab was closed in a running Ghostty."""
+
+    def settle(record: SessionRecord | None) -> SessionRecord | None:
+        if record is None or not _tab_closed(record, min_age):
+            return None
+        record.end_reason = TAB_CLOSED
+        return record
+
     for record in all_records():
-        if record.end_reason == SIGNALLED and outlived_by_ghostty(
-            record.ended_at, record.ghostty_pid, record.ghostty_start, min_age
-        ):
-            record.end_reason = TAB_CLOSED
-            record.save()
+        if _tab_closed(record, min_age):
+            _update(record.session_id, settle)
 
 
 def mark_closed(
     session_id: str, cwd: str, config_dir: str | None, claude_pid: int | None
 ) -> SessionRecord:
     """Record a session as deliberately closed, before its process is signalled."""
-    record = get(session_id) or SessionRecord(
-        session_id=session_id,
-        cwd=cwd,
-        config_dir=config_dir,
-        claude_pid=claude_pid,
-        proc_start=procs.proc_start(claude_pid) if claude_pid else None,
-    )
-    record.ended_at = time.time()
-    record.end_reason = CLOSED
-    record.save()
-    return record
+
+    def close(record: SessionRecord | None) -> SessionRecord:
+        record = record or SessionRecord(
+            session_id=session_id,
+            cwd=cwd,
+            config_dir=config_dir,
+            claude_pid=claude_pid,
+            proc_start=procs.proc_start(claude_pid) if claude_pid else None,
+        )
+        record.ended_at = time.time()
+        record.end_reason = CLOSED
+        return record
+
+    closed = _update(session_id, close)
+    assert closed is not None
+    return closed
 
 
 def prune(max_age_seconds: float) -> int:
     cutoff = time.time() - max_age_seconds
+    kept = []
     removed = 0
     for record in all_records():
         last_seen = record.ended_at or record.started_at
         if last_seen < cutoff and not record.running:
-            (sessions_dir() / f"{record.session_id}.json").unlink(missing_ok=True)
+            _path(record.session_id).unlink(missing_ok=True)
             removed += 1
+        else:
+            kept.append(record)
+    # Also repairs a directory lost to two sessions starting at once.
+    _write_config_dirs(_config_dirs_of(kept))
     return removed

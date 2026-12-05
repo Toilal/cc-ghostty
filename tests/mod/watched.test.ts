@@ -1,0 +1,162 @@
+import type { On } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import { watched } from '../../hooks/watched'
+
+/** A command line, and whether it is offered a pane or a tab. */
+const ROWS: [string, boolean][] = [
+  ['ssh host uptime', false],
+  ['tail -f log | grep -m1 ready', false],
+  ['npm run dev:build', false],
+  ['npm run dev --help', false],
+  ['vite --version', false],
+  ['docker compose up --wait', false],
+  ['docker login --password-stdin', false],
+  ['gh auth login --with-token < token', false],
+  ['cd web\nnpm run dev', true],
+  ['(npm run dev)', true],
+  ['if true; then npm run dev; fi', true],
+  ['env PORT=3 npm run dev', true],
+  ['uv run uvicorn app:app', true],
+  ['sudo tail -f /var/log/syslog', true],
+  ['npx --yes vite', true],
+  ['./node_modules/.bin/vite', true],
+  ['tail -n 100 -f x', true],
+  ['docker compose -f a.yml up', true],
+  ['npm --prefix web run dev', true],
+  ['python manage.py runserver', true],
+  ['tsc --watch', true],
+  ['make dev', true],
+  ['kubectl logs -f pod', true],
+  ['docker logs -f web', true],
+  ['journalctl -f', true],
+  ['npm run dev', true],
+  ['cd web && npm run dev', true],
+  ['ssh host', true],
+  ['vite build', false],
+  ['docker compose up -d', false],
+  ["grep 'npm run dev' package.json", false],
+  ['cat <<EOF\nnpm run dev\nEOF', false],
+
+  ['PORT=3 pnpm dev', true],
+  ['yarn start', true],
+  ['npm test', false],
+  ['docker-compose logs --follow', true],
+  ['docker compose logs', false],
+  ['tail -F x', true],
+  ['tail -n 5 x', false],
+  ['python3 -m http.server 8000', true],
+  ['python -m pytest', false],
+  ['python -c "import http.server"', false],
+  ['flask run', true],
+  ['rails s', true],
+  ['next build', false],
+  ['watch -n 1 date', true],
+  ['npm login', true],
+  ['aws sso login', true],
+  ['echo $(npm run dev)', true],
+  ['git commit -m "npm run dev"', false],
+  ['npm run dev | tee dev.log', true],
+  ['kubectl logs -f pod | head -20', false],
+  ['jest --watch', true],
+  ['$RUNNER dev', false],
+]
+
+for (const [command, asks] of ROWS) {
+  test(`watched(${JSON.stringify(command)}) is ${asks}`, () => {
+    expect(watched(command)).toBe(asks)
+  })
+}
+
+test('never throws', () => {
+  for (const command of ['(', ')', '$(', '`', '"', "'", '\\', '|', '<<', 'sudo', 'env', 'uv run', 'npx', '${']) {
+    expect(() => watched(command)).not.toThrow()
+  }
+})
+
+test('run_commands_never wins over what cc-ghostty knows', () => {
+  expect(watched('ssh host', { also: [], never: ['ssh'] })).toBe(false)
+  expect(watched('ssh host; npm run dev', { also: [], never: ['ssh'] })).toBe(true)
+})
+
+test('run_commands_also adds commands by their first words, whole', () => {
+  const rules = { also: ['just serve'], never: [] }
+  expect(watched('just serve --port 3', rules)).toBe(true)
+  expect(watched('env PORT=3 just serve', rules)).toBe(true)
+  expect(watched('just serve-docs', rules)).toBe(false)
+  expect(watched('just', rules)).toBe(false)
+})
+
+test('run_commands_never wins over run_commands_also', () => {
+  expect(watched('just serve', { also: ['just serve'], never: ['just'] })).toBe(false)
+})
+
+const ran = { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+
+/** A session in Ghostty whose Bash calls Claude Code allows: the questions asked
+ * where a command should run, each answered "Run it here". */
+function session(on: On) {
+  const asked: string[] = []
+  on('env.get', (_, e) => ({ value: e.name === 'GHOSTTY_SURFACE_ID' ? '1a' : undefined }))
+  on('settings.read', () => ({ value: {} }))
+  on('session.cwd', () => ({ value: '/work/web' }))
+  on('session.root', () => ({ value: '/work/web' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('tool.check', { tool: 'Bash' }, () => ({ decision: 'allow' as const, rule: 'Bash' }))
+  on('tool.run', { tool: 'Bash' }, () => ({ result: 'ran here' }))
+  on('process.run', (_, e) =>
+    e.argv[2] === 'route' ? { value: { ...ran, stdout: JSON.stringify({ root: '/work/web', sessions: [], temporary: false }) } } : { value: ran },
+  )
+  on('tool.call', { tool: 'AskUserQuestion' }, (_, e) => {
+    const q = (e as unknown as { questions: { question: string }[] }).questions[0]
+    if (q === undefined) return { deny: 'no question' }
+    asked.push(q.question)
+    return { result: { questions: [q], answers: { [q.question]: 'Run it here' } } }
+  })
+  return asked
+}
+
+for (const [command, asks] of ROWS) {
+  test(`the Bash guard ${asks ? 'asks' : 'does not ask'} where ${JSON.stringify(command)} runs`, async ($, on) => {
+    const asked = session(on)
+
+    const done = await $.tool.call({ tool: 'Bash', command })
+
+    expect(asked).toHaveLength(asks ? 1 : 0)
+    expect(done.result).toBe('ran here')
+  })
+}
+
+test('run_commands_never silences ssh', { options: { run_commands_never: ['ssh'] } }, async ($, on) => {
+  const asked = session(on)
+
+  await $.tool.call({ tool: 'Bash', command: 'ssh host' })
+
+  expect(asked).toEqual([])
+})
+
+test('run_commands_also asks for its commands only', { options: { run_commands_also: ['just serve'] } }, async ($, on) => {
+  const asked = session(on)
+
+  await $.tool.call({ tool: 'Bash', command: 'just serve --port 3' })
+  await $.tool.call({ tool: 'Bash', command: 'just serve-docs' })
+
+  expect(asked).toEqual(['Where should `just serve --port 3` run?'])
+})
+
+test('a command run here once is not asked about again', async ($, on) => {
+  const asked = session(on)
+
+  await $.tool.call({ tool: 'Bash', command: 'npm run dev' })
+  await $.tool.call({ tool: 'Bash', command: 'npm run dev' })
+
+  expect(asked).toHaveLength(1)
+})
+
+test('run_commands here asks for nothing', { options: { run_commands: 'here', run_commands_also: ['just serve'] } }, async ($, on) => {
+  const asked = session(on)
+
+  await $.tool.call({ tool: 'Bash', command: 'npm run dev' })
+  await $.tool.call({ tool: 'Bash', command: 'just serve' })
+
+  expect(asked).toEqual([])
+})

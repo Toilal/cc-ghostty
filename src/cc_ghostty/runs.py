@@ -22,17 +22,17 @@ by `settle_later` as the tab ends, and again by the hooks, `list` and `restore`.
 
 from __future__ import annotations
 
-import json
 import os
 import shlex
 import subprocess
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
-from cc_ghostty import procs, registry, selfcmd
+from cc_ghostty import procs, registry, selfcmd, state
 
 TITLE_PREFIX = "▶ "
 EXITED = "exited"
@@ -42,6 +42,10 @@ Kind = Literal["command", "claude"]
 
 def runs_dir() -> Path:
     return registry.state_dir() / "runs"
+
+
+def _path(run_id: str) -> Path:
+    return runs_dir() / f"{run_id}.json"
 
 
 @dataclass
@@ -61,6 +65,7 @@ class RunRecord:
     config_dir: str | None = None
     ended_at: float | None = None
     end_reason: str | None = None
+    handed_over_by: str | None = None
 
     @property
     def key(self) -> str:
@@ -93,16 +98,12 @@ class RunRecord:
         if self.ended_at is not None:
             return self.ended_at
         try:
-            return (runs_dir() / f"{self.run_id}.json").stat().st_mtime
+            return _path(self.run_id).stat().st_mtime
         except OSError:
             return self.created_at
 
     def save(self) -> None:
-        path = runs_dir() / f"{self.run_id}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{time.time_ns()}.tmp")
-        tmp.write_text(json.dumps(asdict(self), indent=2))
-        tmp.replace(path)
+        state.write_json(_path(self.run_id), asdict(self), indent=2)
 
     def reload(self) -> RunRecord:
         return get(self.run_id) or self
@@ -116,6 +117,7 @@ def create(
     session_id: str | None = None,
     config_dir: str | None = None,
     save: bool = True,
+    handed_over_by: str | None = None,
 ) -> RunRecord:
     record = RunRecord(
         run_id=uuid.uuid4().hex[:12],
@@ -125,6 +127,7 @@ def create(
         name=name or default_name(command),
         session_id=session_id,
         config_dir=config_dir,
+        handed_over_by=handed_over_by,
     )
     if save:
         record.save()
@@ -139,13 +142,32 @@ def default_name(command: str) -> str:
     return " ".join(words[:3])[:40] or "run"
 
 
-def get(run_id: str) -> RunRecord | None:
+def _from_data(data: Any, path: Path) -> RunRecord | None:
+    if data is None:
+        return None
     try:
-        data = json.loads((runs_dir() / f"{run_id}.json").read_text())
         known = {k: v for k, v in data.items() if k in RunRecord.__dataclass_fields__}
         return RunRecord(**known)
-    except (OSError, ValueError, TypeError):
+    except (AttributeError, TypeError) as error:
+        state.rejected(path, repr(error))
         return None
+
+
+def get(run_id: str) -> RunRecord | None:
+    path = _path(run_id)
+    return _from_data(state.read_json(path), path)
+
+
+def _update(run_id: str, change: Callable[[RunRecord], bool]) -> None:
+    """Apply `change` to the record as it is on disk, under its lock; saved when
+    `change` says it changed it."""
+    path = _path(run_id)
+
+    def apply(data: Any) -> Any:
+        record = _from_data(data, path)
+        return asdict(record) if record is not None and change(record) else None
+
+    state.update(path, apply, indent=2)
 
 
 def all_records() -> list[RunRecord]:
@@ -173,7 +195,12 @@ def find(query: str) -> list[RunRecord]:
 
 def mark_closed(record: RunRecord) -> None:
     record.ended_at, record.end_reason = time.time(), registry.CLOSED
-    record.save()
+
+    def close(found: RunRecord) -> bool:
+        found.ended_at, found.end_reason = record.ended_at, record.end_reason
+        return True
+
+    _update(record.run_id, close)
 
 
 def settle_later() -> None:
@@ -192,17 +219,38 @@ def settle_closed_tabs(min_age: float = registry.SETTLE_DELAY_SECONDS) -> None:
     """Record as closed the sessions and tabs closed in a Ghostty that still runs: it
     outlived them, so it did not crash."""
     registry.settle_closed_tabs(min_age)
+
+    def settle(record: RunRecord) -> bool:
+        if record.end_reason != INTERRUPTED or not registry.outlived_by_ghostty(
+            record.ended_at, record.ghostty_pid, record.ghostty_start, min_age
+        ):
+            return False
+        record.end_reason = registry.TAB_CLOSED
+        return True
+
     for record in all_records():
         if record.end_reason == INTERRUPTED and registry.outlived_by_ghostty(
             record.ended_at, record.ghostty_pid, record.ghostty_start, min_age
         ):
-            record.end_reason = registry.TAB_CLOSED
-            record.save()
+            _update(record.run_id, settle)
 
 
 # Set for the command a tab cc-ghostty opened runs: its Claude session is named by
 # cc-ghostty, or resumed, and keeps that name.
 RUN_ID_ENV = "CC_GHOSTTY_RUN_ID"
+
+# Set for a Claude tab opened for a task another session handed over: the session
+# its reports may go to.
+HANDED_OVER_BY_ENV = "CC_GHOSTTY_HANDED_OVER_BY"
+
+
+def command_env(record: RunRecord) -> dict[str, str]:
+    """What the launcher adds to the environment of the record's command."""
+    env = {RUN_ID_ENV: record.run_id}
+    if record.handed_over_by:
+        env[HANDED_OVER_BY_ENV] = record.handed_over_by
+    return env
+
 
 # Where the launcher finds the record: a tab does not always get the environment of
 # the process that opened it (Ghostty on macOS gives its own).
@@ -220,4 +268,4 @@ def prune(max_age_seconds: float) -> None:
     cutoff = time.time() - max_age_seconds
     for record in all_records():
         if not record.running and record.interrupted_at() < cutoff:
-            (runs_dir() / f"{record.run_id}.json").unlink(missing_ok=True)
+            _path(record.run_id).unlink(missing_ok=True)

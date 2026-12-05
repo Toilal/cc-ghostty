@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -29,10 +30,10 @@ def test_open_tab_starts_a_named_session_in_the_repository(ghostty: Ghostty) -> 
     repo = ghostty.repo("alpha")
     ghostty.paint("alpha", "#d03070")
 
-    ghostty.cli("open-tab", str(repo), "--prompt", "say hi")
+    ghostty.cli("open-tab", str(repo), "--prompt=- say hi")
 
     started = ghostty.started("alpha")
-    assert started["argv"] == ["--name", "alpha", "say hi"]
+    assert started["argv"] == ["--name", "alpha", "--", "- say hi"]
     assert os.path.realpath(started["cwd"]) == os.path.realpath(repo)
     if LINUX:
         assert started["ghostty_surface_id"]
@@ -160,6 +161,24 @@ def _claude_tabs(ghostty: Ghostty, session_ids: list[str]) -> list[dict[str, Any
     return [found[sid] for sid in session_ids] if set(session_ids) <= set(found) else []
 
 
+def _restore_report(
+    ghostty: Ghostty, done: subprocess.CompletedProcess[str], expected: list[str]
+) -> str:
+    """What restore said and left behind, for a resume that never came."""
+    lines = [
+        f"restore stdout: {done.stdout.strip()}",
+        f"restore stderr: {done.stderr.strip()}",
+        f"expected: {sorted(expected)}",
+        f"started: {sorted(ghostty.started_names())}",
+    ]
+    for record in sorted(_records(ghostty), key=lambda r: r.get("created_at") or 0):
+        lines.append(f"run record: {json.dumps(record, sort_keys=True)}")
+    rejected = Path(ghostty.env["XDG_STATE_HOME"]) / "cc-ghostty" / "rejected.log"
+    if rejected.exists():
+        lines.append(f"rejected.log: {rejected.read_text()}")
+    return "\n".join(lines)
+
+
 def test_restore_puts_tabs_back_in_their_order(
     ghostty: Ghostty, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -183,11 +202,25 @@ def test_restore_puts_tabs_back_in_their_order(
         lambda: _claude_tabs(ghostty, ids), 15, "the tabs to follow their sessions"
     )
     ghostty.crash()
+    # Each tab records its end as it dies: a restore run before that sees the tab
+    # still open and leaves it alone.
+    wait_for(
+        lambda: all(
+            r["end_reason"] == "signal"
+            for r in _records(ghostty)
+            if r["kind"] == "claude" and r["session_id"] in ids
+        ),
+        10,
+        "the tabs to be recorded as interrupted",
+    )
 
-    ghostty.cli("restore")
+    done = ghostty.cli("restore")
 
     resumed = [f"resumed-{sid[:8]}" for sid in ids]
-    wait_for(lambda: set(resumed) <= ghostty.started_names(), 60, "every resume")
+    try:
+        wait_for(lambda: set(resumed) <= ghostty.started_names(), 60, "every resume")
+    except AssertionError as timeout:
+        pytest.fail(f"{timeout}\n{_restore_report(ghostty, done, resumed)}")
     time.sleep(1)
     after = json.loads(ghostty.cli("snapshot").stdout)
     assert any(

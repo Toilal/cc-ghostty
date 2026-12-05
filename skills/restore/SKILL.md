@@ -1,8 +1,8 @@
 ---
 name: restore
-description: "Reopen the Claude Code sessions and tabs a crash, a kill or a reboot took down, as Ghostty tabs in their windows and order, or the tabs and windows the user closed. Use when the user says their computer or terminal crashed, rebooted or killed their sessions, or asks to restore, reopen or bring back the sessions and tabs they had open: 'my computer crashed', 'Ghostty crashed', 'restore my sessions', 'reopen everything I had open', 'bring back my tabs', 'relaunch what I was working on', 'reopen the tab I just closed', 'I closed the window by mistake', or to pick up where they left off: 'reprends mon travail', 'back to work this morning', 'after the weekend', 'reopen what I had yesterday'."
-argument-hint: "[--all] [--since HOURS] [--summary | --no-summary] [--account TEXT] [--scan | --closed] [--target new-window|current-window]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty:*)"]
+description: "Reopen Claude sessions and Ghostty tabs after a crash, a reboot or a night: 'my computer crashed', 'restore my sessions', 'bring back my tabs', 'where was I', 'reopen the tab I just closed'."
+argument-hint: "[SESSION...] [--repo PATH] [--all] [--since HOURS] [--summary | --no-summary] [--account TEXT] [--scan | --closed] [--target new-window|current-window]"
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list:*)"]
 ---
 
 # Restore interrupted sessions
@@ -21,6 +21,14 @@ The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty` (written `cc-ghostty` 
    reopen what they closed, add `--closed` (the last tab or window closed; with
    `--all`, every one of the last 24 hours).
 
+   When the user names sessions or a project, choose them: their names (or ids)
+   right after `list`, written together (`cc-ghostty list api web --since 72`, never
+   `list api --since 72 web`), or `--repo PATH` for a project's sessions (its last
+   batch; with `--all`, every one of the window). A named session is looked for in
+   the whole `--since` window, not only the last batch. A name that matches nothing
+   exits 1 with one line saying so: look further back with `--since`, or try
+   `--closed` or `--scan`.
+
    When the user picks up their work the next morning or after a weekend, add
    `--since 168`: the last batch of the past week, the evening Ghostty was quit or
    the computer shut down.
@@ -31,8 +39,9 @@ The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty` (written `cc-ghostty` 
    `--summary` or `--no-summary` forces it either way, when the user asks.
 
 2. If the list is empty, retry with `--all` (every interrupted session of the last 24
-   hours), `--since 72 --all` (further back), then `--scan` (sessions started before
-   cc-ghostty was installed, found from their transcripts), then `--closed --all`: when
+   hours; not with names, which already look through the whole window), `--since 72
+   --all` (further back), then `--scan` (sessions started before cc-ghostty was
+   installed, found from their transcripts), then `--closed --all`: when
    Ghostty kept running, what went away was closed, not crashed (a closed window looks
    like a crash to the user). With `--closed`, an empty list sends you the other way:
    sessions started before cc-ghostty recorded their Ghostty count as interrupted, so

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="124" viewBox="0 0 760 124" role="img" aria-label="Under the Claude Code prompt, the band: Ctrl left, back to docs; web, the session shown; api, then Ctrl right. Below: 3 sessions working, Ctrl down; a question from api, Ctrl up; and a dot per session.">
+  <rect width="760" height="124" rx="10" fill="#262b31"/>
+  <g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', monospace" font-size="15" style="white-space: pre">
+    <path d="M18 22 H742 M18 58 H742" stroke="#3d424b" stroke-width="1"/>
+    <text x="22" y="45" fill="#8b8f98">❯</text>
+    <rect x="40" y="31" width="9" height="18" fill="#e6e6e6"/>
+    <text x="742" y="84" text-anchor="end" style="white-space: pre" fill="#8b8f98">(Ctrl ←) ◀ docs  <tspan fill="#f0f0f0" font-weight="700">web</tspan>  api ▶ (Ctrl →)</text>
+    <text x="680" y="108" text-anchor="end" style="white-space: pre" fill="#8b8f98"><tspan fill="#ff6b80">3 sessions working</tspan> (Ctrl ↓) · <tspan fill="#ff8c00">? api</tspan> (Ctrl ↑)</text>
+  </g>
+  <g stroke-width="2.4" fill="none">
+    <circle cx="699" cy="103" r="5.5" stroke="#ff6b80"/>
+    <circle cx="713" cy="103" r="5.9" fill="#4eba65"/>
+    <circle cx="727" cy="103" r="5.5" stroke="#ff8c00"/>
+    <circle cx="741" cy="103" r="5.5" stroke="#ff6b80"/>
+  </g>
+</svg>

@@ -1,0 +1,114 @@
+import { expect, test } from 'claude-code/testing'
+import { API, WEB, routes, tab, world } from './world'
+import type { Setup } from './world'
+
+const edit = (path: string) => ({ tool: 'Edit', file_path: path, old_string: 'a', new_string: 'b' }) as const
+const SECOND = 1000
+const MINUTE = 60 * SECOND
+const IN_GHOSTTY = { GHOSTTY_SURFACE_ID: '0x2a' }
+
+test('a route that never answers holds an edit 10 s at most', async ($, on) => {
+  const w = world(on, { hanging: ['route'] })
+
+  let result: string | undefined
+  const call = $.tool.call(edit(`${API}/a.py`)).then(r => {
+    result = r.result as string
+  })
+  await w.clock.settle()
+  await w.clock.advance(10 * SECOND - 1)
+  expect(result).toBeUndefined()
+  await w.clock.advance(1)
+  await call
+
+  expect(result).toBe('Edit ran')
+  expect(new Set(w.timeouts)).toEqual(new Set([10 * SECOND]))
+})
+
+test('a route that failed once is tried again on the next call', async ($, on) => {
+  const w = world(on, { failingOnce: ['route'], answers: ['Keep working here'] })
+
+  expect((await $.tool.call(edit(`${API}/a.py`))).result).toBe('Edit ran')
+  expect(w.asked).toEqual([])
+
+  expect((await $.tool.call(edit(`${API}/a.py`))).result).toBe('Edit ran')
+  expect(w.asked).toHaveLength(1)
+})
+
+test('edits in one directory of another repository start one route', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here'] })
+
+  for (const file of ['a.py', 'b.py', 'c.py']) await $.tool.call(edit(`${API}/${file}`))
+
+  expect(routes(w)).toEqual([API])
+  expect(w.asked).toHaveLength(1)
+  expect(w.passed).toEqual(['Edit', 'Edit', 'Edit'])
+})
+
+test('the question offers the sessions open when it is asked', async ($, on) => {
+  const setup: Setup = { answers: ['Keep working here', 'Keep working here'] }
+  const w = world(on, setup)
+
+  await $.tool.call(edit(`${API}/a.py`))
+  setup.sessions = [tab('api')]
+  await w.clock.advance(61 * MINUTE)
+  await $.tool.call(edit(`${API}/b.py`))
+
+  expect(routes(w)).toEqual([API, API])
+  expect(w.asked.map(q => q.options)).toEqual([
+    ['Keep working here', 'Open a new tab'],
+    ['Keep working here', 'Send to an open tab', 'Open a new tab'],
+  ])
+})
+
+test('a directory in no repository is routed again after a minute', async ($, on) => {
+  const w = world(on)
+
+  await $.tool.call(edit('/elsewhere/a.txt'))
+  await $.tool.call(edit('/elsewhere/b.txt'))
+  expect(routes(w)).toEqual(['/elsewhere'])
+
+  await w.clock.advance(61 * SECOND)
+  await $.tool.call(edit('/elsewhere/c.txt'))
+  expect(routes(w)).toEqual(['/elsewhere', '/elsewhere'])
+})
+
+test('commands that drive Ghostty keep 60 s', async ($, on) => {
+  const w = world(on, { env: IN_GHOSTTY, sessions: [tab('api')], answers: ['Send to an open tab', 'Open a new tab', 'Pane on the right'] })
+
+  await $.tool.call({ tool: 'mcp__ghostty__hand_over', repo_path: API, prompt: 'fix it' })
+  await $.tool.call({ tool: 'mcp__ghostty__hand_over', repo_path: API, prompt: 'fix it', where: 'new-tab' })
+  await $.tool.call({ tool: 'Bash', command: 'npm run dev' })
+
+  const timeout = (command: string) => w.timeouts[w.ran.findIndex(args => args[0] === command)]
+  expect(['focus', 'open-tab', 'split', 'route'].map(timeout)).toEqual([60 * SECOND, 60 * SECOND, 60 * SECOND, 10 * SECOND])
+})
+
+const WALKED = { names: ['api', 'web', 'docs'], sessions: ['api-id', 'web-id', 'docs-id'], states: ['', '', ''], index: 1, movedAt: 1, byHand: false }
+
+test('the band moves keep 60 s', { options: { band: 'above' } }, async ($, on) => {
+  const w = world(on)
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: WALKED, version: 1 } : { value: undefined, version: 0 } }))
+
+  const ui = await $.ui.mount({
+    plugin: 'ghostty',
+    component: 'AbovePrompt',
+    props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20, bodyColumns: 100, scroll: { offset: 0, bodyRows: 20 }, view: {} },
+    surface: 'terminal',
+  })
+  await ui.press({ key: 'back' })
+  await ui.unmount()
+
+  expect(w.ran).toEqual([['waiting', 'back', 'web-id']])
+  expect(w.timeouts).toEqual([60 * SECOND])
+})
+
+test('a failing `waiting where` leaves the session start alone', async ($, on) => {
+  const w = world(on, { env: IN_GHOSTTY, failing: ['waiting'] })
+  on('tool.register', (_, e) => ({ value: { tool: `mcp__ghostty__${e.name}` } }))
+  on('session.messages', () => ({ value: [] }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+
+  await expect($.session.start({ cwd: WEB, surface: 'terminal', isInteractive: true })).resolves.toEqual({ cwd: WEB })
+  expect(w.ran.map(args => args.slice(0, 2))).toContainEqual(['waiting', 'where'])
+  expect(w.ran.map(args => args.slice(0, 2))).not.toContainEqual(['waiting', 'start'])
+})

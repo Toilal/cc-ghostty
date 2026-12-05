@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import registry, runs
+from cc_ghostty import layout, registry, runs
 from cc_ghostty.cli import main
 from tests.conftest import write_transcript
 
@@ -36,8 +36,14 @@ def test_hooks_then_restore_dry_run(
     repo.mkdir()
     write_transcript(isolated_home / ".claude", "s1", str(repo), title="api")
     monkeypatch.setenv("CLAUDE_PID", str(DEAD_PID))
+    snapshots: list[float] = []
+    monkeypatch.setattr(
+        layout, "snapshot_soon", lambda interval: snapshots.append(interval)
+    )
     _run_hook(monkeypatch, "session-start", {"session_id": "s1", "cwd": str(repo)})
     _run_hook(monkeypatch, "session-end", {"session_id": "s1", "reason": "other"})
+
+    assert len(snapshots) == 1
 
     assert main(["list"]) == 0
     assert "s1" in capsys.readouterr().out
@@ -64,6 +70,75 @@ def test_restore_skips_sessions_whose_directory_is_gone(
     assert "No interrupted session to restore." in captured.out
 
 
+def _interrupted(home: Path, session_id: str, title: str, ago: float) -> Path:
+    repo = home / title
+    (repo / ".git").mkdir(parents=True)
+    write_transcript(home / ".claude", session_id, str(repo), title=title)
+    registry.SessionRecord(
+        session_id=session_id,
+        cwd=str(repo),
+        claude_pid=DEAD_PID,
+        ended_at=time.time() - ago,
+        end_reason="other",
+    ).save()
+    return repo
+
+
+def test_restore_by_name_reaches_past_the_last_batch(
+    capsys: pytest.CaptureFixture[str], isolated_home: Path
+) -> None:
+    _interrupted(isolated_home, "s-api", "api", 3600)
+    _interrupted(isolated_home, "s-web", "web", 10)
+
+    assert main(["restore", "api", "--target", "print"]) == 0
+    printed = capsys.readouterr().out
+    assert "--resume s-api" in printed
+    assert "s-web" not in printed
+
+    assert main(["list", "api", "--no-summary"]) == 0
+    listed = capsys.readouterr().out.splitlines()
+    assert len(listed) == 1
+    assert "s-api" in listed[0]
+
+
+def test_list_repo_keeps_that_repository_s_last_batch(
+    capsys: pytest.CaptureFixture[str], isolated_home: Path
+) -> None:
+    api = _interrupted(isolated_home, "s-api", "api", 3600)
+    _interrupted(isolated_home, "s-web", "web", 10)
+
+    assert main(["list", "--repo", str(api), "--json"]) == 0
+
+    listed = json.loads(capsys.readouterr().out)
+    assert [c["session_id"] for c in listed] == ["s-api"]
+
+
+def test_an_unknown_name_reopens_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    isolated_home: Path,
+) -> None:
+    _interrupted(isolated_home, "s-api", "api", 10)
+    monkeypatch.setattr(
+        "cc_ghostty.ghostty.backend", lambda: pytest.fail("Ghostty reached")
+    )
+
+    assert main(["restore", "api", "nope"]) == 1
+
+    assert capsys.readouterr().err.strip() == (
+        "cc-ghostty: no interrupted session named or with id 'nope' in the last "
+        "24 hours (try --since, --closed or --scan)"
+    )
+    assert runs.all_records() == []
+
+
+def test_session_names_stand_together() -> None:
+    with pytest.raises(SystemExit) as refused:
+        main(["restore", "a", "--since", "72", "b"])
+
+    assert refused.value.code == 2
+
+
 def test_list_json(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -85,7 +160,7 @@ def test_open_tab_dry_run(
     assert main(["open-tab", str(repo), "--prompt", "fix it's bug", "--dry-run"]) == 0
 
     out = capsys.readouterr().out.strip()
-    assert out == f"cd '{repo}' && claude --name 'other repo' 'fix it'\"'\"'s bug'"
+    assert out == f"cd '{repo}' && claude --name 'other repo' -- 'fix it'\"'\"'s bug'"
 
 
 def test_open_tab_run_dry_run(

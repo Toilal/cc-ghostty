@@ -10,9 +10,9 @@ import time
 from pathlib import Path
 from types import FrameType
 
-from cc_ghostty import claude, procs, registry, runs, sessions
+from cc_ghostty import claude, procs, registry, runs, sessions, state
 
-FOLLOW_INTERVAL_SECONDS = 2.0
+FOLLOW_INTERVAL_SECONDS = 5.0
 
 HISTORY_ENV = "CC_GHOSTTY_HISTORY"
 ZDOTDIR_ENV = "CC_GHOSTTY_ZDOTDIR"
@@ -48,9 +48,8 @@ add-zsh-hook precmd __cc_ghostty_history
 
 
 def _write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists() or path.read_text() != text:
-        path.write_text(text)
+        state.write_text(path, text)
 
 
 def shell_with_history(shell: str, command: str) -> tuple[list[str], dict[str, str]]:
@@ -77,13 +76,14 @@ def shell_with_history(shell: str, command: str) -> tuple[list[str], dict[str, s
 
 def _claude_session(child_pid: int) -> claude.LiveSession | None:
     """The Claude session running under the tab's shell, if any."""
-    for live in claude.live_sessions(sessions.known_config_dirs()):
-        pid: int | None = live.pid
-        while pid is not None and pid > 1:
-            if pid == child_pid:
-                return live
-            found = procs.info(pid)
-            pid = found.parent if found else None
+    with procs.snapshot():
+        for live in claude.live_sessions(sessions.known_config_dirs()):
+            pid: int | None = live.pid
+            while pid is not None and pid > 1:
+                if pid == child_pid:
+                    return live
+                found = procs.info(pid)
+                pid = found.parent if found else None
     return None
 
 
@@ -151,7 +151,7 @@ def run(args: argparse.Namespace) -> int:
         print(f"cc-ghostty: {error}", file=sys.stderr)
     child = subprocess.Popen(
         [shell, "-lc", record.command],
-        env={**os.environ, runs.RUN_ID_ENV: record.run_id},
+        env={**os.environ, **runs.command_env(record)},
     )
     started.append(child)
 

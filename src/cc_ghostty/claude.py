@@ -93,11 +93,12 @@ def live_sessions(config_dirs: Iterable[str | None]) -> list[LiveSession]:
         for entry in (resolve_config_dir(config_dir) / "sessions").glob("*.json"):
             try:
                 data = json.loads(entry.read_text())
+                written_at = entry.stat().st_mtime
             except (OSError, ValueError):
                 continue
             pid, session_id = data.get("pid"), data.get("sessionId")
             start = data.get("procStart")
-            if pid and session_id and procs.is_alive_per_claude(pid, start):
+            if pid and session_id and procs.is_alive_per_claude(pid, start, written_at):
                 live.append(
                     LiveSession(
                         session_id=session_id,
@@ -151,6 +152,47 @@ def read_transcript(path: Path) -> TranscriptInfo:
         title=custom_title or ai_title,
         interactive=entrypoint is None or not entrypoint.startswith("sdk"),
     )
+
+
+_CHUNK = 1 << 20
+_titles: dict[Path, tuple[int, str | None, str | None]] = {}
+
+
+def transcript_title(path: Path) -> str | None:
+    """A transcript's title (its custom title, else its AI title), reading only what
+    was written since the last call: transcripts grow to hundreds of megabytes, and
+    a title is wanted every few seconds."""
+    offset, custom, ai = _titles.get(path, (0, None, None))
+    try:
+        size = path.stat().st_size
+        if size < offset:
+            offset, custom, ai = 0, None, None
+        with path.open("rb") as transcript:
+            transcript.seek(offset)
+            carry = b""
+            while offset + len(carry) < size:
+                chunk = transcript.read(min(_CHUNK, size - offset - len(carry)))
+                if not chunk:
+                    break
+                data = carry + chunk
+                end = data.rfind(b"\n") + 1
+                for line in data[:end].splitlines():
+                    if b'-title"' not in line:
+                        continue
+                    try:
+                        entry = json.loads(line)
+                    except ValueError:
+                        continue
+                    if entry.get("type") == "custom-title":
+                        custom = entry.get("customTitle") or custom
+                    elif entry.get("type") == "ai-title":
+                        ai = entry.get("aiTitle") or ai
+                offset += end
+                carry = data[end:]
+    except OSError:
+        return None
+    _titles[path] = (offset, custom, ai)
+    return custom or ai
 
 
 @dataclass

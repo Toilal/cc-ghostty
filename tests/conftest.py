@@ -3,15 +3,89 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import shlex
+import subprocess
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from cc_ghostty import accounts, claude, procs, runs, waiting
+from cc_ghostty import accounts, claude, dbus, layout, procs, runs
+from cc_ghostty.ghostty import a11y, linux
 
 # Integration tests drive a real Ghostty: opt in with CC_GHOSTTY_INTEGRATION=1.
 collect_ignore = [] if os.environ.get("CC_GHOSTTY_INTEGRATION") else ["integration"]
+INTEGRATION = Path(__file__).parent / "integration"
+
+DESKTOP_PROGRAMS = frozenset({"ghostty", "gdbus", "osascript"})
+# `procs` reads processes through `ps` on macOS.
+HARMLESS_PROGRAMS = frozenset({"ps"})
+
+# `isolated_home` stubs it: its own test needs the real one.
+real_snapshot_soon = layout.snapshot_soon
+
+
+def _program(args: Any, kwargs: dict[str, Any]) -> str:
+    if kwargs.get("executable"):
+        return Path(os.fsdecode(kwargs["executable"])).name
+    if isinstance(args, (str, bytes, os.PathLike)):
+        command = os.fsdecode(args)
+        words = shlex.split(command) if kwargs.get("shell") else [command]
+    else:
+        words = [os.fsdecode(arg) for arg in args]
+    return Path(words[0]).name if words else ""
+
+
+@pytest.fixture(autouse=True)
+def no_stray_process(request, monkeypatch):
+    """Fail a test that reaches the desktop, leaves a process behind, starts a
+    program without `@pytest.mark.spawns` or signals a process it did not start."""
+    if INTEGRATION in request.node.path.parents:
+        yield
+        return
+    spawns = request.node.get_closest_marker("spawns") is not None
+    started: set[int] = set()
+
+    class GuardedPopen(subprocess.Popen):
+        def __init__(self, args: Any, *rest: Any, **kwargs: Any) -> None:
+            program = _program(args, kwargs)
+            if program in DESKTOP_PROGRAMS:
+                pytest.fail(f"a test reached the desktop: {args!r}")
+            if kwargs.get("start_new_session") or (
+                kwargs.get("process_group") is not None
+            ):
+                pytest.fail(f"a test started a detached process: {args!r}")
+            if not spawns and program not in HARMLESS_PROGRAMS:
+                pytest.fail(f"a test started {args!r} without @pytest.mark.spawns")
+            super().__init__(args, *rest, **kwargs)
+            started.add(self.pid)
+
+    real_kill, real_killpg = os.kill, os.killpg
+
+    def kill(pid: int, signum: int) -> None:
+        if signum != 0 and pid not in started:
+            pytest.fail(f"a test sent signal {signum} to pid {pid}, not its own")
+        real_kill(pid, signum)
+
+    def killpg(pgid: int, signum: int) -> None:
+        if signum != 0 and pgid not in started:
+            pytest.fail(f"a test sent signal {signum} to group {pgid}, not its own")
+        real_killpg(pgid, signum)
+
+    def refused(name: str) -> Callable[..., None]:
+        def call(*args: Any, **kwargs: Any) -> None:
+            pytest.fail(f"a test called os.{name}{args!r}")
+
+        return call
+
+    monkeypatch.setattr(subprocess, "Popen", GuardedPopen)
+    monkeypatch.setattr(os, "kill", kill)
+    monkeypatch.setattr(os, "killpg", killpg)
+    for name in ("system", "execv", "execve", "execvp", "execvpe"):
+        monkeypatch.setattr(os, name, refused(name))
+    yield
 
 
 class FakeClock:
@@ -35,10 +109,13 @@ class FakeClock:
 
 
 WAITING_MODULES = (
-    "cc_ghostty.waiting",
+    "cc_ghostty.waiting.files",
+    "cc_ghostty.waiting.moves",
+    "cc_ghostty.waiting.watcher",
     "cc_ghostty.commands.open_tab",
     "cc_ghostty.commands.settle",
     "cc_ghostty.ghostty.linux",
+    "cc_ghostty.locks",
 )
 
 
@@ -63,10 +140,13 @@ def isolated_home(tmp_path, monkeypatch):
         "CLAUDE_PID",
         "CLAUDE_CODE_ENTRYPOINT",
         "GHOSTTY_SURFACE_ID",
-        "CC_GHOSTTY_CONFIG_DIRS",
-        "CC_GHOSTTY_SAME_ACCOUNT",
+        "TERM_PROGRAM",
+        "DBUS_SESSION_BUS_ADDRESS",
     ):
         monkeypatch.delenv(var, raising=False)
+    for var in list(os.environ):
+        if var.startswith(("CC_GHOSTTY_", "CLAUDE_PLUGIN_OPTION_")):
+            monkeypatch.delenv(var)
     # The test process runs in a real terminal: never read its tab from /proc, and
     # never depend on which `claude` is installed.
     monkeypatch.setattr(procs, "environ_var", lambda pid, name: None)
@@ -76,7 +156,12 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setattr(accounts, "new_terminal_config_dir", lambda directory: None)
     # A detached process outliving the test, in a home that goes with it.
     monkeypatch.setattr(runs, "settle_later", lambda: None)
-    monkeypatch.setattr(waiting, "ensure_watching", lambda: None)
+    monkeypatch.setattr("cc_ghostty.waiting.watcher.ensure_watching", lambda: None)
+    monkeypatch.setattr(layout, "snapshot_soon", lambda *args, **kwargs: False)
+    monkeypatch.setattr(dbus, "_connections", {})
+    monkeypatch.setattr(linux, "_ghostty", None)
+    monkeypatch.setattr(a11y, "_address", None)
+    monkeypatch.setattr(a11y, "_app", None)
     claude.account_email.cache_clear()
     yield home
     claude.account_email.cache_clear()
@@ -110,3 +195,42 @@ def write_transcript(
 def write_account(state_file: Path, email: str) -> None:
     state_file.parent.mkdir(parents=True, exist_ok=True)
     state_file.write_text(json.dumps({"oauthAccount": {"emailAddress": email}}))
+
+
+class FakePs:
+    """macOS `ps` as `procs` runs it, for a process table the test fills: pid to
+    parent, `etime` and executable path."""
+
+    LSTART = "Wed Dec  2 11:26:49 2026"
+    INFO = "ppid=,etime=,lstart=,comm="
+
+    def __init__(self) -> None:
+        self.processes: dict[int, tuple[int, str, str]] = {}
+        self.table_fails = False
+        self.calls: list[tuple[str, ...]] = []
+
+    def _fields(self, pid: int) -> str:
+        parent, etime, path = self.processes[pid]
+        return f"{parent:>5} {etime:>11} {self.LSTART}     {path}"
+
+    def __call__(self, *args: str) -> str | None:
+        self.calls.append(args)
+        if args == ("-axww", "-o", f"pid=,{self.INFO}"):
+            if self.table_fails:
+                return None
+            lines = [f"{pid:>5} {self._fields(pid)}" for pid in self.processes]
+            return "\n".join(lines).strip() or None
+        flags, pid_arg, columns = args[:2], args[2], args[3:]
+        assert flags == ("-ww", "-p"), args
+        assert columns == ("-o", self.INFO), args
+        pid = int(pid_arg)
+        return self._fields(pid).strip() if pid in self.processes else None
+
+
+@pytest.fixture
+def fake_ps(monkeypatch) -> FakePs:
+    """Off Linux, with `ps` answering from a `FakePs`."""
+    fake = FakePs()
+    monkeypatch.setattr(procs, "LINUX", False)
+    monkeypatch.setattr(procs, "_run_ps", fake)
+    return fake
