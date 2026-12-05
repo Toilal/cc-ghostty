@@ -50,6 +50,24 @@ def test_from_registry_skips_sessions_live_in_claude_registry(isolated_home):
     assert restore.from_registry(since=0) == []
 
 
+def test_off_linux_a_stale_entry_whose_pid_was_reused_is_restored(
+    isolated_home, fake_ps
+):
+    sessions = isolated_home / ".claude" / "sessions"
+    sessions.mkdir(parents=True)
+    entry = sessions / "4242.json"
+    entry.write_text(json.dumps({"pid": 4242, "sessionId": "crashed"}))
+    before_the_reboot = time.time() - 3600
+    os.utime(entry, (before_the_reboot, before_the_reboot))
+    fake_ps.processes[4242] = (1, "00:03", "/bin/sleep")
+    write_transcript(isolated_home / ".claude", "crashed", "/repo", title="api")
+    _dead_record("crashed", "/repo", started_at=before_the_reboot - 60)
+
+    candidates = restore.from_registry(since=0)
+
+    assert [c.session_id for c in candidates] == ["crashed"]
+
+
 def test_from_transcripts_ignores_non_interactive_sessions(isolated_home):
     claude_dir = isolated_home / ".claude"
     write_transcript(claude_dir, "interactive", "/repo")

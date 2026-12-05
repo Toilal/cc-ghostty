@@ -192,3 +192,42 @@ def write_transcript(
 def write_account(state_file: Path, email: str) -> None:
     state_file.parent.mkdir(parents=True, exist_ok=True)
     state_file.write_text(json.dumps({"oauthAccount": {"emailAddress": email}}))
+
+
+class FakePs:
+    """macOS `ps` as `procs` runs it, for a process table the test fills: pid to
+    parent, `etime` and executable path."""
+
+    LSTART = "Wed Dec  2 11:26:49 2026"
+    INFO = "ppid=,etime=,lstart=,comm="
+
+    def __init__(self) -> None:
+        self.processes: dict[int, tuple[int, str, str]] = {}
+        self.table_fails = False
+        self.calls: list[tuple[str, ...]] = []
+
+    def _fields(self, pid: int) -> str:
+        parent, etime, path = self.processes[pid]
+        return f"{parent:>5} {etime:>11} {self.LSTART}     {path}"
+
+    def __call__(self, *args: str) -> str | None:
+        self.calls.append(args)
+        if args == ("-axww", "-o", f"pid=,{self.INFO}"):
+            if self.table_fails:
+                return None
+            lines = [f"{pid:>5} {self._fields(pid)}" for pid in self.processes]
+            return "\n".join(lines).strip() or None
+        flags, pid_arg, columns = args[:2], args[2], args[3:]
+        assert flags == ("-ww", "-p"), args
+        assert columns == ("-o", self.INFO), args
+        pid = int(pid_arg)
+        return self._fields(pid).strip() if pid in self.processes else None
+
+
+@pytest.fixture
+def fake_ps(monkeypatch) -> FakePs:
+    """Off Linux, with `ps` answering from a `FakePs`."""
+    fake = FakePs()
+    monkeypatch.setattr(procs, "LINUX", False)
+    monkeypatch.setattr(procs, "_run_ps", fake)
+    return fake

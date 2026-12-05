@@ -3,14 +3,16 @@ from __future__ import annotations
 import argparse
 import sys
 
-from cc_ghostty import attention, sessions, waiting
+from cc_ghostty import attention, procs, sessions, waiting
 
 
 def run(args: argparse.Namespace) -> int:
     # Run by the mod as the session's state changes: never fail it.
     try:
-        session_id = sessions.canonical_id(args.session)
-        tab = next((s for s in sessions.live() if s.session_id == session_id), None)
+        with procs.snapshot():
+            session_id = sessions.canonical_id(args.session)
+            live = sessions.live()
+        tab = next((s for s in live if s.session_id == session_id), None)
         auto_switch = attention.setting(args.auto_switch or "")
         attention.signal(
             session_id,

@@ -348,7 +348,11 @@ with `osascript`, passing every value as an argument rather than in the script t
   AppleScript off, and cc-ghostty with it.
 - A split opens beside the calling session's terminal, whichever tab is selected,
   then gives the focus back to the terminal that had it.
-- Process information comes from `ps` (there is no `/proc`).
+- Process information comes from `ps` (there is no `/proc`): one per process, or,
+  for a poll looking at many (the watcher, a tab's launcher, `signal`), one table of
+  every process. Claude Code's `procStart` cannot be compared with what `ps` gives,
+  so an entry of its live sessions counts only if its process is not younger than
+  the entry: after a crash and a reboot, its pid may name another process.
 
 ### Linux
 

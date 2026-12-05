@@ -174,7 +174,15 @@ macOS (from Ghostty's AppleScript docs, 1.3+; not yet verified on a real Mac): n
 `split t direction right` `with configuration` a `new surface configuration` whose
 `command` is set; `focus t`; `close t`; terminals have `id`, `name`,
 `working directory`). Claude Code's `procStart` is not comparable to `ps lstart`, so
-live sessions are checked by pid only there.
+a live session's entry is checked against its process's age there (`ps -o etime=`):
+a process younger than the entry's mtime got a dead session's pid.
+
+macOS, verified on a GitHub-hosted runner (macOS 26, Ghostty 1.4.0): `ps -o comm=`
+gives the executable's full path, spaces kept; `lstart` follows the locale unless
+`LC_ALL=C`; a missing pid makes `ps -p` exit 1 with no output. Every AppleScript
+inside `tell application "Ghostty"` starts Ghostty (windowless) when it is not
+running, but one reading only `frontmost` or `running`; a Ghostty never launched since
+its install is unknown to AppleScript (`-1728`).
 
 Ghostty:
 

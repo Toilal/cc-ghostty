@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
+
+import pytest
 
 from cc_ghostty import registry
 
@@ -58,3 +61,39 @@ def test_prune_removes_old_finished_records():
 
     assert registry.prune(3600) == 1
     assert [r.session_id for r in registry.all_records()] == ["new"]
+
+
+def test_a_session_start_indexes_its_config_dir_once(monkeypatch):
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/work")
+    registry.record_start({"session_id": "s1", "cwd": "/repo"})
+    registry.record_start({"session_id": "s2", "cwd": "/repo"})
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/perso")
+    registry.record_start({"session_id": "s3", "cwd": "/repo"})
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR")
+    registry.record_start({"session_id": "s4", "cwd": "/repo"})
+
+    monkeypatch.setattr(registry, "all_records", lambda: pytest.fail("records"))
+    assert registry.config_dirs() == ["/cfg/work", "/cfg/perso"]
+
+
+def test_prune_drops_a_config_dir_with_its_last_record():
+    registry.SessionRecord(
+        session_id="old", cwd="/repo", config_dir="/cfg/old", started_at=0, ended_at=1
+    ).save()
+    registry.SessionRecord(session_id="new", cwd="/repo", config_dir="/cfg/new").save()
+    assert sorted(registry.config_dirs()) == ["/cfg/new", "/cfg/old"]
+
+    registry.prune(3600)
+
+    assert registry.config_dirs() == ["/cfg/new"]
+
+
+@pytest.mark.parametrize("index", [None, "{not json", '{"a": 1}', "[1]"])
+def test_a_missing_or_unreadable_index_is_rebuilt_from_the_records(index):
+    registry.SessionRecord(session_id="s1", cwd="/repo", config_dir="/cfg/a").save()
+    path = registry.state_dir() / "config-dirs.json"
+    if index is not None:
+        path.write_text(index)
+
+    assert registry.config_dirs() == ["/cfg/a"]
+    assert json.loads(path.read_text()) == ["/cfg/a"]

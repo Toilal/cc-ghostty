@@ -6,6 +6,7 @@ so the plugin keeps an independent record that survives the process.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import os
@@ -118,6 +119,37 @@ def all_records() -> list[SessionRecord]:
     return [r for r in records if r is not None]
 
 
+def _config_dirs_path() -> Path:
+    return state_dir() / "config-dirs.json"
+
+
+def _write_config_dirs(dirs: list[str]) -> None:
+    path = _config_dirs_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(dirs))
+    tmp.replace(path)
+
+
+def _config_dirs_of(records: list[SessionRecord]) -> list[str]:
+    return list(dict.fromkeys(r.config_dir for r in records if r.config_dir))
+
+
+def config_dirs() -> list[str]:
+    """The `CLAUDE_CONFIG_DIR`s of the records, from an index kept beside them:
+    asked at each state change of each session, it reads no record."""
+    try:
+        dirs = json.loads(_config_dirs_path().read_text())
+    except (OSError, ValueError):
+        dirs = None
+    if isinstance(dirs, list) and all(isinstance(d, str) for d in dirs):
+        return dirs
+    dirs = _config_dirs_of(all_records())
+    with contextlib.suppress(OSError):
+        _write_config_dirs(dirs)
+    return dirs
+
+
 def is_interactive_session() -> bool:
     return not os.environ.get("CLAUDE_CODE_ENTRYPOINT", "cli").startswith("sdk")
 
@@ -159,6 +191,9 @@ def record_start(hook_input: dict[str, Any]) -> SessionRecord | None:
         plugin_options=plugin_options(),
     )
     record.save()
+    known = config_dirs()
+    if record.config_dir and record.config_dir not in known:
+        _write_config_dirs([*known, record.config_dir])
     return record
 
 
@@ -242,10 +277,15 @@ def mark_closed(
 
 def prune(max_age_seconds: float) -> int:
     cutoff = time.time() - max_age_seconds
+    kept = []
     removed = 0
     for record in all_records():
         last_seen = record.ended_at or record.started_at
         if last_seen < cutoff and not record.running:
             (sessions_dir() / f"{record.session_id}.json").unlink(missing_ok=True)
             removed += 1
+        else:
+            kept.append(record)
+    # Also repairs a directory lost to two sessions starting at once.
+    _write_config_dirs(_config_dirs_of(kept))
     return removed

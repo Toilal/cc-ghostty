@@ -93,11 +93,12 @@ def live_sessions(config_dirs: Iterable[str | None]) -> list[LiveSession]:
         for entry in (resolve_config_dir(config_dir) / "sessions").glob("*.json"):
             try:
                 data = json.loads(entry.read_text())
+                written_at = entry.stat().st_mtime
             except (OSError, ValueError):
                 continue
             pid, session_id = data.get("pid"), data.get("sessionId")
             start = data.get("procStart")
-            if pid and session_id and procs.is_alive_per_claude(pid, start):
+            if pid and session_id and procs.is_alive_per_claude(pid, start, written_at):
                 live.append(
                     LiveSession(
                         session_id=session_id,

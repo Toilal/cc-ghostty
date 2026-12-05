@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+import json
+import os
+import time
 from pathlib import Path
 
-from cc_ghostty import claude
+import pytest
+
+from cc_ghostty import claude, procs
+from tests.conftest import FakePs
 
 
 def test_a_transcript_title_reads_only_what_was_added(tmp_path: Path) -> None:
@@ -22,3 +28,48 @@ def test_a_transcript_title_reads_only_what_was_added(tmp_path: Path) -> None:
         transcript.write("}\n")
     assert claude.transcript_title(path) == "Mine"
     assert claude._titles[path][2] == "Later"
+
+
+def _entry(
+    config_dir: Path, session_id: str, pid: int, written_at: float, start: str
+) -> None:
+    sessions = config_dir / "sessions"
+    sessions.mkdir(parents=True, exist_ok=True)
+    path = sessions / f"{session_id}.json"
+    entry = {"pid": pid, "sessionId": session_id, "procStart": start}
+    path.write_text(json.dumps(entry))
+    os.utime(path, (written_at, written_at))
+
+
+def test_off_linux_a_process_younger_than_its_entry_did_not_write_it(
+    fake_ps: FakePs, isolated_home: Path
+) -> None:
+    config = isolated_home / ".claude"
+    an_hour_ago = time.time() - 3600
+    fake_ps.processes[10] = (1, "00:03", "/bin/sleep")
+    fake_ps.processes[11] = (1, "01:00:05", "/usr/local/bin/claude")
+    fake_ps.processes[12] = (1, "later", "/usr/local/bin/claude")
+    for name, pid in (("younger", 10), ("older", 11), ("unreadable", 12), ("gone", 13)):
+        _entry(config, name, pid, an_hour_ago, "12345")
+
+    live = claude.live_sessions([None])
+
+    assert [s.session_id for s in live] == ["older"]
+    assert len(fake_ps.calls) == 4
+
+
+def test_on_linux_the_start_time_tells_a_reused_pid(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(procs, "LINUX", True)
+    monkeypatch.setattr(
+        procs,
+        "_linux_info",
+        {10: procs.ProcInfo(parent=1, comm="claude", start="777")}.get,
+    )
+    monkeypatch.setattr(procs, "_run_ps", lambda *args: pytest.fail("ps"))
+    config = isolated_home / ".claude"
+    _entry(config, "same", 10, time.time(), "777")
+    _entry(config, "other", 10, time.time(), "778")
+
+    assert [s.session_id for s in claude.live_sessions([None])] == ["same"]
