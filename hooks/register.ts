@@ -2,8 +2,9 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, SessionState, Timer } from 'claude-code'
 import { toolTargets } from './bash-targets'
 import { basename, dirname, joinPath } from './paths'
+import { BANDS, DEFAULT_AUTO_SWITCH_DELAY, HAND_OVER_MODES, KEYBOARDS, ORDERS, RUN_TARGETS, SETTINGS } from './options'
+import type { Keyboard, Options, RunTarget, Setting } from './options'
 import { watched as watchedCommand } from './watched'
-import type { WatchRules } from './watched'
 
 type TabSession = {
   session_id: string
@@ -184,29 +185,29 @@ let signalling = false
  * `signal` process at a time, each writing the session's record: run together, the
  * last to write would win, not the latest state. A state replaced before its turn
  * is never sent. */
-function signal($: EngineInterface, state: Attention): void {
+function signal($: EngineInterface, o: Options, state: Attention): void {
   unsignalled = state
   if (signalling) return
   signalling = true
-  void drainSignals($)
+  void drainSignals($, o)
 }
 
-async function drainSignals($: EngineInterface): Promise<void> {
+async function drainSignals($: EngineInterface, o: Options): Promise<void> {
   try {
     while (unsignalled !== undefined) {
       const state = unsignalled
       unsignalled = undefined
-      await sendSignal($, state).catch(() => undefined)
+      await sendSignal($, o, state).catch(() => undefined)
     }
   } finally {
     signalling = false
   }
 }
 
-async function sendSignal($: EngineInterface, state: Attention): Promise<void> {
+async function sendSignal($: EngineInterface, o: Options, state: Attention): Promise<void> {
   const id = await $.session.id()
-  const bell = covers(notify, state) ? ['--bell'] : []
-  const focus = ['--auto-switch', autoSwitch, '--delay', String(autoSwitchDelay), '--order', order]
+  const bell = covers(o.notify, state) ? ['--bell'] : []
+  const focus = ['--auto-switch', o.autoSwitch, '--delay', String(o.autoSwitchDelay), '--order', o.order]
   await cli($, ['signal', state, '--session', id, ...bell, ...focus])
 }
 
@@ -244,8 +245,8 @@ let keystrokeNotedAt = 0
 
 /** Notes for the watcher that a key was pressed here (`<dir>/keyboard`): unlike the
  * mouse, a key always means the user is at work. */
-async function noteKeystroke($: EngineInterface): Promise<void> {
-  if (autoSwitch === 'off') return
+async function noteKeystroke($: EngineInterface, o: Options): Promise<void> {
+  if (o.autoSwitch === 'off') return
   const now = await $.clock.now()
   if (!waitingDir || now - keystrokeNotedAt < KEYSTROKE_NOTE_MS) return
   keystrokeNotedAt = now
@@ -318,7 +319,7 @@ function pickedIndex(t: Walked): number {
 /** Moves the pick by `step`, round the list, to its first or last session, to the
  * oldest question, or on to the next session at work, round the list: what the user
  * follows once nothing waits for them. */
-function pick($: EngineInterface, step: -1 | 1 | 'first' | 'last' | 'question' | 'working'): void {
+function pick($: EngineInterface, o: Options, step: -1 | 1 | 'first' | 'last' | 'question' | 'working'): void {
   const t = shownTrail
   if (t === null) return
   const n = t.names.length
@@ -333,10 +334,10 @@ function pick($: EngineInterface, step: -1 | 1 | 'first' | 'last' | 'question' |
   pickedToAnswer = step === 'question'
   void update($, TRAIL, () => ({ ...t, index: i })).catch(() => undefined)
   settling?.cancel()
-  settling = $.clock.after(SETTLE_MS, () => void settle($).catch(() => undefined))
+  settling = $.clock.after(SETTLE_MS, () => void settle($, o).catch(() => undefined))
 }
 
-async function settle($: EngineInterface): Promise<void> {
+async function settle($: EngineInterface, o: Options): Promise<void> {
   settling = undefined
   const target = picked
   const t = shownTrail
@@ -349,7 +350,7 @@ async function settle($: EngineInterface): Promise<void> {
   }
   walking = true
   try {
-    const pause = bandAlways && autoSwitch !== 'off'
+    const pause = o.bandAlways && o.autoSwitch !== 'off'
     const answer = toAnswer ? ['--answer'] : []
     await cli($, ['waiting', 'to', target, '--from', await $.session.id(), ...(pause ? ['--pause'] : []), ...answer])
   } finally {
@@ -378,25 +379,20 @@ const WALK_ARROWS: Record<string, WalkStep> = { left: 'back', right: 'forward', 
 const WALK_ALT_ENDS: Record<string, WalkStep> = { left: 'first', right: 'last' }
 const WALK_KEY_GRACE_MS = 1500
 
-/** Which keys walk the band (the `keyboard` option): the arrows or the keypad's
- * keys, with Ctrl, Shift or Alt, or the keypad's alone. */
-const KEYBOARDS = ['ctrl-arrow', 'shift-arrow', 'alt-arrow', 'pad', 'ctrl-pad', 'shift-pad', 'alt-pad'] as const
-let keyboard: (typeof KEYBOARDS)[number] = 'ctrl-arrow'
 type Modifier = 'ctrl' | 'shift' | 'meta'
 const MODIFIER_NAMES: Record<Modifier, string> = { ctrl: 'Ctrl', shift: 'Shift', meta: 'Alt' }
 
 const MODIFIER_OF: Record<string, Modifier> = { ctrl: 'ctrl', shift: 'shift', alt: 'meta' }
 
 /** The `keyboard` option's modifier, if any, and whether its keys are the keypad's. */
-function layout(): { modifier?: Modifier; pad: boolean } {
+function layout(keyboard: Keyboard): { modifier?: Modifier; pad: boolean } {
   const [held, keys] = keyboard.includes('-') ? keyboard.split('-') : [undefined, keyboard]
   return { modifier: held === undefined ? undefined : MODIFIER_OF[held], pad: keys === 'pad' }
 }
-const padKeys = () => keyboard === 'pad'
 
-function walkStep(e: { key: string; ctrl?: true; shift?: true; meta?: true }): WalkStep | undefined {
+function walkStep(keyboard: Keyboard, e: { key: string; ctrl?: true; shift?: true; meta?: true }): WalkStep | undefined {
   const held = (['ctrl', 'shift', 'meta'] as const).filter(m => e[m])
-  const { modifier, pad } = layout()
+  const { modifier, pad } = layout(keyboard)
   const keys = pad ? WALK_DIGITS : WALK_ARROWS
   if (held.length === 0) return modifier === undefined ? keys[e.key] : undefined
   if (held.length > 1 || modifier === undefined) return undefined
@@ -405,8 +401,8 @@ function walkStep(e: { key: string; ctrl?: true; shift?: true; meta?: true }): W
 }
 
 /** A key as the band names it, for the `keyboard` option: `Ctrl ←`, `Ctrl 4`, `4`. */
-function keyName(digit: string, arrow: string): string {
-  const { modifier, pad } = layout()
+function keyName(keyboard: Keyboard, digit: string, arrow: string): string {
+  const { modifier, pad } = layout(keyboard)
   const key = pad ? digit : arrow
   return modifier === undefined ? key : `${MODIFIER_NAMES[modifier]} ${key}`
 }
@@ -442,6 +438,7 @@ async function readWatched<T>(
  * once changed; returns the sessions listed and when to look again. */
 async function followWatcher(
   $: EngineInterface,
+  o: Options,
   dir: string,
   sessionId: string,
 ): Promise<{ listed: string[]; nextMs: number }> {
@@ -469,9 +466,9 @@ async function followWatcher(
     dismissedTrail !== file.moved_at
   // Walking by hand pauses the switches: the band then offers to resume them while a
   // session waits, which needs it on screen.
-  const byHand = autoSwitch !== 'off' && files.has('by-hand')
+  const byHand = o.autoSwitch !== 'off' && files.has('by-hand')
   const resumable = byHand && roster.some(r => r.queued && r.session !== sessionId)
-  if (bandAlways || walkedHere || announced || resumable) {
+  if (o.bandAlways || walkedHere || announced || resumable) {
     const mine = roster.findIndex(r => r.session === sessionId)
     const listed = mine >= 0 ? roster : [{ session: sessionId, name: '', state: '', queued: false }, ...roster]
     trail = {
@@ -515,16 +512,16 @@ const TAB_SESSION_REFRESH_MS = 10_000
 const MAX_DOTS = 20
 
 const QUESTION_COLOR = '#FF8C00'
-const pressZero = () => `(${keyName('0', '↑')})`
-const backKeys = () => `(${keyName('4', '←')})`
-const nextKeys = () => `(${keyName('6', '→')})`
+const pressZero = (keyboard: Keyboard) => `(${keyName(keyboard, '0', '↑')})`
+const backKeys = (keyboard: Keyboard) => `(${keyName(keyboard, '4', '←')})`
+const nextKeys = (keyboard: Keyboard) => `(${keyName(keyboard, '6', '→')})`
 /** The keypad's 5 resumes the switches; with the arrows, only the band's button. */
-const resumeKeys = () => (layout().pad ? `(${keyName('5', '')}) ` : '')
+const resumeKeys = (keyboard: Keyboard) => (layout(keyboard).pad ? `(${keyName(keyboard, '5', '')}) ` : '')
 
 /** What the band offers in orange, the questions waiting, and its grey key hint. */
-function offer(t: Walked): [string, string] | null {
+function offer(t: Walked, keyboard: Keyboard): [string, string] | null {
   const label = questionsLabel(t)
-  return label ? [label, pressZero()] : null
+  return label ? [label, pressZero(keyboard)] : null
 }
 
 /** A state's color in the dots: a question orange, a finished turn green, a session
@@ -575,13 +572,13 @@ function nextWorking(t: Walked): number {
 /** `3 sessions working` and the key that goes through them: every busy session, the
  * one shown too; a single one only when at work elsewhere (a question has its own
  * key); null when there is nowhere to go. */
-function atWork(t: Walked): [string, string] | null {
+function atWork(t: Walked, keyboard: Keyboard): [string, string] | null {
   const states = t.states ?? []
   const n = states.filter(busy).length
   const from = pickedIndex(t)
   const elsewhere = states.some((s, i) => s === 'working' && i !== from)
   if (nextWorking(t) < 0 || (n < 2 && !elsewhere)) return null
-  return [`${n} ${n === 1 ? 'session' : 'sessions'} working`, `(${keyName('1', '↓')})`]
+  return [`${n} ${n === 1 ? 'session' : 'sessions'} working`, `(${keyName(keyboard, '1', '↓')})`]
 }
 
 const MAX_QUESTIONS_NAMED = 3
@@ -602,7 +599,7 @@ type HintPart = { text: string; look: 'plain' | 'greyed' | 'marked' | 'here'; co
 /** The band's buttons as styled text, for the right end of the line under the
  * prompt (its dots go on the row below): no buttons there, the keys walk it. None
  * while this session is the only one, with nowhere to go. */
-function hintParts(trail: Walked | null, announced: Announced | null): HintPart[] | null {
+function hintParts(trail: Walked | null, announced: Announced | null, keyboard: Keyboard): HintPart[] | null {
   if (announced === null && (trail === null || trail.names.length <= 1)) return null
   const t = trail ?? { sessions: [''], names: [''], states: [''], index: 0, movedAt: 0, byHand: false }
   const back = neighbour(t, -1)
@@ -617,13 +614,13 @@ function hintParts(trail: Walked | null, announced: Announced | null): HintPart[
       ? { text: spare, look: 'greyed' }
       : { text: `${label}${marked ? counting : ''}`, look: marked ? 'marked' : 'plain' }
   return [
-    step(previous, `${backKeys()} ◀ ${previous}`, `${backKeys()} ◀ Back`, toBack),
+    step(previous, `${backKeys(keyboard)} ◀ ${previous}`, `${backKeys(keyboard)} ◀ Back`, toBack),
     { text: t.names[t.index] ? `  ${t.names[t.index]}  ` : '  ', look: 'here' },
-    step(following, `${following} ▶ ${nextKeys()}`, `Next ▶ ${nextKeys()}`, toForth),
+    step(following, `${following} ▶ ${nextKeys(keyboard)}`, `Next ▶ ${nextKeys(keyboard)}`, toForth),
     ...(announced !== null && !toBack && !toForth
       ? [{ text: `  → ${announced.toName}${counting}`, look: 'marked' as const }]
       : []),
-    ...(t.byHand && following !== undefined && layout().pad ? [{ text: `  ${resumeKeys()}Auto`, look: 'marked' as const }] : []),
+    ...(t.byHand && following !== undefined && layout(keyboard).pad ? [{ text: `  ${resumeKeys(keyboard)}Auto`, look: 'marked' as const }] : []),
   ]
 }
 
@@ -638,11 +635,11 @@ async function cancelAnnounced($: EngineInterface, why: string): Promise<void> {
 
 /** Walking a band shown all the time takes over from the automatic switches; a band that
  * comes with the switches leaves it on. */
-async function walkTrail($: EngineInterface, step: 'back' | 'forward'): Promise<void> {
+async function walkTrail($: EngineInterface, o: Options, step: 'back' | 'forward'): Promise<void> {
   if (walking) return
   walking = true
   try {
-    const pause = bandAlways && autoSwitch !== 'off'
+    const pause = o.bandAlways && o.autoSwitch !== 'off'
     await cli($, ['waiting', step, await $.session.id(), ...(pause ? ['--pause'] : [])])
   } finally {
     walking = false
@@ -651,8 +648,8 @@ async function walkTrail($: EngineInterface, step: 'back' | 'forward'): Promise<
 
 /** Whether a walking key belongs to the band now: shown, or gone a moment ago, and
  * held with its modifier or typed in the empty prompt box. */
-function bandTakes(trail: Walked | null): boolean {
-  const typed = layout().modifier === undefined
+function bandTakes(trail: Walked | null, keyboard: Keyboard): boolean {
+  const typed = layout(keyboard).modifier === undefined
   return (draftEmpty || !typed) && (trail !== null || polledAt - trailGoneAt < WALK_KEY_GRACE_MS)
 }
 
@@ -919,53 +916,15 @@ async function insideGhostty($: EngineInterface): Promise<boolean> {
   return Boolean(await $.env.get('GHOSTTY_SURFACE_ID'))
 }
 
-/** Where `run_commands` (the plugin option) sends a command to watch or answer. */
-type RunTarget = 'ask' | 'here' | 'tab' | `pane-${'right' | 'down' | 'left' | 'up'}`
-
-const RUN_TARGETS: readonly RunTarget[] = ['ask', 'here', 'tab', 'pane-right', 'pane-down', 'pane-left', 'pane-up']
-
 const PANE_SIDES = { right: 'on the right', down: 'below', left: 'on the left', up: 'above' }
 
-let runTarget: RunTarget = 'ask'
-/** The commands `run_commands_also` and `run_commands_never` add to those offered a
- * pane or a tab, or take away. */
-let runRules: WatchRules = { also: [], never: [] }
-
-const entries = (value: unknown): string[] =>
-  (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string' && v.trim() !== '')
-
-/** Whether the cross-repository question is asked (the `hand_over` option): always,
- * in Ghostty only, or never. */
-const HAND_OVER_MODES = ['ask', 'ghostty', 'here'] as const
-let handOverMode: (typeof HAND_OVER_MODES)[number] = 'ask'
-/** The `auto_name` option: new sessions named after their repository. */
-let autoName = true
-
-async function asksHandOver($: EngineInterface): Promise<boolean> {
-  return handOverMode === 'ask' || (handOverMode === 'ghostty' && (await insideGhostty($)))
+async function asksHandOver($: EngineInterface, o: Options): Promise<boolean> {
+  return o.handOver === 'ask' || (o.handOver === 'ghostty' && (await insideGhostty($)))
 }
 
-/** Which states ring a session's tab, as the `notify` option says. */
-type Setting = 'all' | 'questions' | 'off'
-
-const SETTINGS: readonly Setting[] = ['all', 'questions', 'off']
-
-let notify: Setting = 'all'
-let autoSwitch: Setting = 'off'
-const DEFAULT_AUTO_SWITCH_DELAY = 3
-let autoSwitchDelay = DEFAULT_AUTO_SWITCH_DELAY
-/** How the band lists the sessions (`cc-ghostty waiting`'s `order`). */
-const ORDERS = ['tabs', 'waiting', 'oldest', 'newest'] as const
-let order: string = 'tabs'
-const BANDS = ['hint', 'above', 'switches'] as const
-/** The `band` option: the band in every session, all the time. */
-let bandAlways = true
-/** `band` set to `hint`: the band as text at the end of the hint line under the prompt. */
-let bandInHint = true
-
 /** Where the command runs: the option's choice, else the user's. */
-async function pickRunTarget($: EngineInterface, command: string): Promise<RunTarget> {
-  if (runTarget !== 'ask') return runTarget
+async function pickRunTarget($: EngineInterface, o: Options, command: string): Promise<RunTarget> {
+  if (o.runTarget !== 'ask') return o.runTarget
   const choice = await choose($, `Where should \`${command}\` run?`, 'Command', [
     {
       label: RUN_HERE,
@@ -1020,12 +979,13 @@ async function commandVerdict($: EngineInterface, command: string): Promise<Verd
  * undefined to run it here. */
 async function runInTerminal(
   $: EngineInterface,
+  o: Options,
   command: string,
   name?: string,
   directory?: string,
   where?: RunTarget,
 ): Promise<string | undefined> {
-  const target = where && where !== 'ask' ? where : await pickRunTarget($, command)
+  const target = where && where !== 'ask' ? where : await pickRunTarget($, o, command)
   if (target === 'here' || target === 'ask') return undefined
   const dir = directory ? await resolvePath($, directory) : await $.session.cwd()
   const named = name ? ['--name', name] : []
@@ -1089,29 +1049,39 @@ async function registerRunTool($: EngineInterface): Promise<void> {
   })
 }
 
-export const register: Register = (on, options) => {
-  const configured = (options as Record<string, unknown> | undefined)?.run_commands
-  runTarget = RUN_TARGETS.find(t => t === configured) ?? 'ask'
+const entries = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string' && v.trim() !== '')
+
+/** The options as the plugin's configuration gives them, a value out of place taken
+ * for its default. */
+function optionsOf(options: unknown): Options {
   const settings = (options ?? {}) as Record<string, unknown>
-  runRules = { also: entries(settings.run_commands_also), never: entries(settings.run_commands_never) }
-  notify = SETTINGS.find(n => n === settings.notify) ?? 'all'
-  autoSwitch = SETTINGS.find(n => n === settings.auto_switch) ?? 'off'
   const delay = Number(settings.auto_switch_delay)
-  autoSwitchDelay = Number.isFinite(delay) && delay >= 1 ? delay : DEFAULT_AUTO_SWITCH_DELAY
-  order = ORDERS.find(o => o === settings.order) ?? 'tabs'
-  keyboard = KEYBOARDS.find(k => k === settings.keyboard) ?? 'ctrl-arrow'
   const band = BANDS.find(b => b === settings.band) ?? 'hint'
-  bandAlways = band !== 'switches'
-  bandInHint = band === 'hint'
-  handOverMode = HAND_OVER_MODES.find(m => m === settings.hand_over) ?? 'ask'
-  autoName = settings.auto_name !== false
+  return {
+    runTarget: RUN_TARGETS.find(t => t === settings.run_commands) ?? 'ask',
+    runRules: { also: entries(settings.run_commands_also), never: entries(settings.run_commands_never) },
+    handOver: HAND_OVER_MODES.find(m => m === settings.hand_over) ?? 'ask',
+    autoName: settings.auto_name !== false,
+    notify: SETTINGS.find(n => n === settings.notify) ?? 'all',
+    autoSwitch: SETTINGS.find(n => n === settings.auto_switch) ?? 'off',
+    autoSwitchDelay: Number.isFinite(delay) && delay >= 1 ? delay : DEFAULT_AUTO_SWITCH_DELAY,
+    order: ORDERS.find(o => o === settings.order) ?? 'tabs',
+    bandAlways: band !== 'switches',
+    bandInHint: band === 'hint',
+    keyboard: KEYBOARDS.find(k => k === settings.keyboard) ?? 'ctrl-arrow',
+  }
+}
+
+export const register: Register = (on, options) => {
+  const o = optionsOf(options)
   let lastAttention: Attention | undefined
 
   on('session.state', ($, e, next) => {
     const now = attentionOf(e, lastAttention)
     if (now !== undefined && now !== lastAttention) {
       lastAttention = now
-      signal($, now)
+      signal($, o, now)
     }
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -1119,13 +1089,13 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     // Named as early as possible: the name is worked out while the session starts,
     // and `/rename` runs the moment the session takes commands.
-    if (e.isInteractive && autoName) {
+    if (e.isInteractive && o.autoName) {
       const naming = startsAfresh($)
         .then(fresh => (fresh ? suggestedName($) : ''))
         .catch(() => '')
       $.clock.after(0, () => void rename($, naming))
     }
-    if (await asksHandOver($).catch(() => true)) await registerHandOverTool($)
+    if (await asksHandOver($, o).catch(() => true)) await registerHandOverTool($)
     await $.tool.register({
       name: REPORT_TOOL_NAME,
       description:
@@ -1149,13 +1119,13 @@ export const register: Register = (on, options) => {
     const handedBy = await $.env.get('CC_GHOSTTY_HANDED_OVER_BY').catch(() => undefined)
     if (handedBy) await rememberHandedOverBy($, handedBy).catch(() => undefined)
     const inGhostty = await insideGhostty($).catch(() => false)
-    if (runTarget !== 'here' && inGhostty) await registerRunTool($)
-    if (e.isInteractive && inGhostty && (autoSwitch !== 'off' || bandAlways)) {
+    if (o.runTarget !== 'here' && inGhostty) await registerRunTool($)
+    if (e.isInteractive && inGhostty && (o.autoSwitch !== 'off' || o.bandAlways)) {
       startedAt = await $.clock.now()
       const dir = (await cli($, ['waiting', 'where']).catch(() => '')).trim()
       if (!dir) return next(e)
       waitingDir = dir
-      void cli($, ['waiting', 'start', '--order', order]).catch(() => undefined)
+      void cli($, ['waiting', 'start', '--order', o.order]).catch(() => undefined)
       const own = await $.session.id()
       // The watcher knows the session by its tab's id, which a conversation Claude
       // moves to the background no longer runs under: asked again only while the
@@ -1163,7 +1133,7 @@ export const register: Register = (on, options) => {
       let tabSession = own
       let tabAskedAt = -Infinity
       const follow = async (): Promise<number> => {
-        const { listed, nextMs } = await followWatcher($, dir, tabSession)
+        const { listed, nextMs } = await followWatcher($, o, dir, tabSession)
         const now = await $.clock.now()
         if (listed.length > 0 && !listed.includes(tabSession) && now - tabAskedAt >= TAB_SESSION_REFRESH_MS) {
           tabAskedAt = now
@@ -1185,7 +1155,7 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // Claude Code's survey answers digits too: the band yields to it.
-    if (e.props.hasSurvey || (bandInHint && e.surface === 'terminal')) return next(e)
+    if (e.props.hasSurvey || (o.bandInHint && e.surface === 'terminal')) return next(e)
     const announced = await read($, ANNOUNCED)
     const trail = await read($, TRAIL)
     if (announced === null && (trail === null || trail.names.length <= 1)) return next(e)
@@ -1220,9 +1190,9 @@ export const register: Register = (on, options) => {
     const following = forthIndex === undefined ? undefined : t.names[forthIndex]
     const alone = t.names.length <= 1
     const where = alone ? '' : `${position(t).map(d => d.text).join('')} `
-    const back = `${backKeys()} ◀ ${previous ?? 'Back'}`
+    const back = `${backKeys(o.keyboard)} ◀ ${previous ?? 'Back'}`
     const here = t.names[t.index] ? ` ${t.names[t.index]} ` : ' '
-    const forth = `${following ?? 'Next'} ▶ ${nextKeys()}`
+    const forth = `${following ?? 'Next'} ▶ ${nextKeys(o.keyboard)}`
     // An announced switch counts down right of the button it goes to: Next mostly,
     // Back for a return; one to elsewhere names its target.
     const toForth = announced !== null && following !== undefined && announced.toName === following
@@ -1232,18 +1202,18 @@ export const register: Register = (on, options) => {
     const countdown = announced === null ? [] : [h(Text, { color: ACCENT }, counting)]
     // Paused by walking, with a session waiting: where the countdown would run, a
     // button to switch again.
-    const resume = t.byHand && following !== undefined ? `${resumeKeys()}↻ Auto` : ''
+    const resume = t.byHand && following !== undefined ? `${resumeKeys(o.keyboard)}↻ Auto` : ''
     const resuming = resume ? [h(Text, {}, ' '), pressable('resume', resume, () => resumeAutoSwitch($), true)] : []
-    const offered = offer(t)
+    const offered = offer(t, o.keyboard)
     const answer = offered?.[0] ?? ''
     const press = offered?.[1] ?? ''
-    const working = atWork(t)
+    const working = atWork(t, o.keyboard)
     const answering = answer
       ? [
           h(Text, { dimColor: true }, working ? ' · ' : '  '),
           h(
             Button,
-            { key: 'question', label: answer, onPress: async () => pick($, 'question'), ...(terminal ? { plain: true as const } : {}) },
+            { key: 'question', label: answer, onPress: async () => pick($, o, 'question'), ...(terminal ? { plain: true as const } : {}) },
             h(Text, { color: QUESTION_COLOR }, answer),
           ),
           h(Text, { dimColor: true }, ` ${press}`),
@@ -1254,7 +1224,7 @@ export const register: Register = (on, options) => {
           h(Text, {}, '  '),
           h(
             Button,
-            { key: 'working', label: working[0], onPress: async () => pick($, 'working'), ...(terminal ? { plain: true as const } : {}) },
+            { key: 'working', label: working[0], onPress: async () => pick($, o, 'working'), ...(terminal ? { plain: true as const } : {}) },
             h(Text, { color: 'error' }, working[0]),
           ),
           h(Text, { dimColor: true }, ` ${working[1]}`),
@@ -1264,7 +1234,7 @@ export const register: Register = (on, options) => {
       resume
         ? ['switches paused while you walk · ↻ Auto resumes them', 'switches paused']
         : announced === null
-          ? layout().modifier === undefined
+          ? layout(o.keyboard).modifier === undefined
             ? ['in an empty prompt · auto_switch in /plugin, ghostty options', 'in an empty prompt']
             : ['auto_switch in /plugin, ghostty options']
           : [`${reason(announced)} · any key stays`, 'any key stays']
@@ -1272,10 +1242,10 @@ export const register: Register = (on, options) => {
       where.length + back.length + forth.length + here.length + counting.length + (resume ? resume.length + 1 : 0) + (answer ? answer.length + press.length + 3 : 0) + (working ? working[0].length + working[1].length + 3 : 0),
       notes,
       ...(alone ? [h(Text, {}, where)] : [...dotTexts(t).map(([props, text]) => h(Text, props, text)), h(Text, {}, ' ')]),
-      previous === undefined ? greyed(back) : pressable('back', back, () => walkTrail($, 'back'), toBack),
+      previous === undefined ? greyed(back) : pressable('back', back, () => walkTrail($, o, 'back'), toBack),
       ...(toBack ? countdown : []),
       h(Text, {}, here),
-      following === undefined ? greyed(forth) : pressable('forward', forth, () => walkTrail($, 'forward'), toForth),
+      following === undefined ? greyed(forth) : pressable('forward', forth, () => walkTrail($, o, 'forward'), toForth),
       ...(toBack ? [] : countdown),
       ...resuming,
       ...followingWork,
@@ -1286,9 +1256,9 @@ export const register: Register = (on, options) => {
   // The mode labels sit at the right end of the prompt's footer: the round goes there,
   // before them, taking no row of its own.
   on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
-    if (!bandInHint || e.surface !== 'terminal') return next(e)
+    if (!o.bandInHint || e.surface !== 'terminal') return next(e)
     const trail = await read($, TRAIL)
-    const parts = hintParts(trail, await read($, ANNOUNCED))
+    const parts = hintParts(trail, await read($, ANNOUNCED), o.keyboard)
     if (parts === null) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const drawn = parts.map(p =>
@@ -1298,8 +1268,8 @@ export const register: Register = (on, options) => {
     // The dots on the row below the buttons, at its right end: the names around them
     // change from one session to the next, the dots stay put. The question 0 goes to
     // comes before them.
-    const offered = trail ? offer(trail) : null
-    const working = trail ? atWork(trail) : null
+    const offered = trail ? offer(trail, o.keyboard) : null
+    const working = trail ? atWork(trail, o.keyboard) : null
     const dots =
       trail !== null && trail.names.length > 1
         ? [
@@ -1324,21 +1294,21 @@ export const register: Register = (on, options) => {
 
   on('ui.key', ($, e, next) => {
     const trail = shownTrail
-    const step = walkStep(e)
+    const step = walkStep(o.keyboard, e)
     if (step && e.component === 'Prompt') {
-      if (bandTakes(trail)) {
-        void noteKeystroke($).catch(() => undefined)
+      if (bandTakes(trail, o.keyboard)) {
+        void noteKeystroke($, o).catch(() => undefined)
         if (step === 'resume') {
           if (trail?.byHand) void resumeAutoSwitch($).catch(() => undefined)
           return {}
         }
-        pick($, step === 'back' ? -1 : step === 'forward' ? 1 : step)
+        pick($, o, step === 'back' ? -1 : step === 'forward' ? 1 : step)
         return {}
       }
     }
     const passed = next(e)
-    void noteKeystroke($).catch(() => undefined)
-    if (trail && !bandAlways) {
+    void noteKeystroke($, o).catch(() => undefined)
+    if (trail && !o.bandAlways) {
       dismissedTrail = trail.movedAt
       shownTrail = null
       void update($, TRAIL, () => null).catch(() => undefined)
@@ -1348,7 +1318,7 @@ export const register: Register = (on, options) => {
 
   on('prompt.edit', async ($, e, next) => {
     // A walking digit that slipped past `ui.key` still never lands in the empty box.
-    if (e.key && !e.key.ctrl && !e.key.meta && padKeys() && WALK_DIGITS[e.key.key] && !e.text && bandTakes(shownTrail)) {
+    if (e.key && !e.key.ctrl && !e.key.meta && o.keyboard === 'pad' && WALK_DIGITS[e.key.key] && !e.text && bandTakes(shownTrail, o.keyboard)) {
       return { text: e.text, cursor: e.cursor }
     }
     if ((await read($, ANNOUNCED)) !== null) void cancelAnnounced($, 'prompt edited').catch(() => undefined)
@@ -1445,7 +1415,7 @@ export const register: Register = (on, options) => {
     if (!(await insideGhostty($))) {
       return { result: 'This session does not run in Ghostty: run the command with Bash.' }
     }
-    const went = await runInTerminal($, input.command, input.name, input.directory, where)
+    const went = await runInTerminal($, o, input.command, input.name, input.directory, where)
     if (!went) {
       runHere.add(input.command)
       return { result: 'The user wants it run here, in this session: run it with Bash.' }
@@ -1468,15 +1438,15 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined) return next(e)
     const command = (e as unknown as { command?: unknown }).command
     if (
-      runTarget === 'here' ||
+      o.runTarget === 'here' ||
       typeof command !== 'string' ||
       runHere.has(command) ||
-      !watchedCommand(command, runRules)
+      !watchedCommand(command, o.runRules)
     ) {
       return next(e)
     }
     if (!(await insideGhostty($)) || (await sandboxed($))) return next(e)
-    const went = await runInTerminal($, command)
+    const went = await runInTerminal($, o, command)
     if (!went) {
       runHere.add(command)
       return next(e)
@@ -1487,7 +1457,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit', 'Bash'] }, async ($, e, next) => {
-    if (e.agentId !== undefined || !(await asksHandOver($))) return next(e)
+    if (e.agentId !== undefined || !(await asksHandOver($, o))) return next(e)
     const targets = toolTargets(e as unknown as { tool: string } & Record<string, unknown>)
     if (!targets.length) return next(e)
     const here = await currentRoot($)
