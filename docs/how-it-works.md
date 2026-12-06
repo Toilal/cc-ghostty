@@ -582,16 +582,18 @@ leaves a Ghostty you quit closed.
 
 Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):
 
-- `ghostty +new-tab -e CMD` runs CMD in a new tab of the **focused** window. The D-Bus
-  `new-tab` action ignores the command.
-  So a tab asked for from a session opens after that session's surface is presented
-  (`present-surface`), once: in its window, with several open, not the one last used.
+- `ghostty +new-tab --surface-id=ID -e CMD` runs CMD in a new tab of the window of
+  terminal ID, whichever window has the focus, after that window's selected tab. So a
+  tab asked for from a session goes to that session's window, even when the user moves
+  to another window while it opens; the session's surface is presented first
+  (`present-surface`), once, so that the tab opens next to it.
 - A freshly opened window does not reliably get focus. So restoring opens a new window
-  whose first tab runs a bootstrap script: the tab focuses its own surface once (D-Bus
-  `present-surface` with `$GHOSTTY_SURFACE_ID`), opens the sibling tabs, then resumes
+  whose first tab runs a bootstrap script: the tab opens its sibling tabs in its own
+  window (`--surface-id` its `$GHOSTTY_SURFACE_ID`), brings itself back, then resumes
   its own session.
-- Tabs are lazy: a tab's process starts only once the tab is shown, so each new tab
-  keeps the focus for a moment before the next one opens.
+- Tabs are lazy: a tab's process starts only once the tab is shown. A new tab shows as
+  it opens, until the next one does, so each keeps it for a moment before the next one
+  opens.
 - A session's tab is found through the `GHOSTTY_SURFACE_ID` of its process
   (`/proc/<pid>/environ`); `focus` presents that surface.
 - The D-Bus `split-*` actions of a window take no command: a new pane runs the

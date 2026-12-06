@@ -9,6 +9,7 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -135,6 +136,52 @@ def test_a_tab_just_opened_is_found_by_its_name(ghostty: Ghostty) -> None:
         ghostty.cli("open-tab", str(ghostty.repo(name)))
         ghostty.started(name)
         assert ghostty.cli("focus", name, check=False).returncode == 0, name
+
+
+@pytest.mark.skipif(
+    not LINUX, reason="macOS opens every tab in one script, in the front window"
+)
+def test_tabs_open_in_the_callers_window_while_the_focus_moves(
+    ghostty: Ghostty,
+) -> None:
+    ghostty.cli("open-tab", str(ghostty.repo("home")), "--window")
+    home = ghostty.started("home")
+    ghostty.cli("open-tab", str(ghostty.repo("away")), "--window")
+    ghostty.started("away")
+    wait_for(lambda: len(ghostty.windows()) == 2, 15, "two windows")
+    near = [f"near-{letter}" for letter in "abcdef"]
+    plan = json.dumps([{"dir": str(ghostty.repo(name))} for name in near])
+
+    opening = subprocess.Popen(
+        [sys.executable, "-m", "cc_ghostty", "open-tabs", "-"],
+        env={**ghostty.env, "GHOSTTY_SURFACE_ID": home["ghostty_surface_id"]},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    assert opening.stdin is not None
+    opening.stdin.write(plan)
+    opening.stdin.close()
+    wait_for(
+        lambda: any(len(w["tabs"]) > 1 for w in ghostty.windows()),
+        15,
+        "the first new tab in the caller's window",
+    )
+    ghostty.cli("focus", "away")
+    assert opening.wait(60) == 0, opening.stdout.read() if opening.stdout else ""
+
+    for name in near:
+        ghostty.started(name)
+    windows = wait_for(
+        lambda: [w for w in ghostty.windows() if len(w["tabs"]) == 1 + len(near)],
+        15,
+        "the caller's window holding the new tabs",
+    )
+    assert [t.lstrip("✳ ") for t in windows[0]["tabs"]] == ["home", *near]
+    everywhere = [t.lstrip("✳ ") for w in ghostty.windows() for t in w["tabs"]]
+    assert sorted(t for t in everywhere if t in near) == near
+    ghostty.screenshot("tabs-in-the-callers-window")
 
 
 def test_split_opens_a_pane_beside_the_focused_one(ghostty: Ghostty) -> None:

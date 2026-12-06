@@ -15,7 +15,7 @@ from cc_ghostty.sessions import Session
 from tests.modes import mode, open_to_others, umask
 
 
-def test_bootstrap_focuses_once_then_opens_siblings_and_execs_first(monkeypatch):
+def test_bootstrap_opens_siblings_in_its_own_window_then_execs_first(monkeypatch):
     monkeypatch.setenv("SHELL", "/bin/bash")
 
     script = ghostty.bootstrap_script(["first", "second", "third"]).splitlines()
@@ -25,10 +25,11 @@ def test_bootstrap_focuses_once_then_opens_siblings_and_execs_first(monkeypatch)
         i for i, line in enumerate(script) if line.startswith("ghostty +new-tab")
     ]
     assert len(tab_lines) == 2
-    assert script.index(present) < tab_lines[0]
-    assert not any(present == script[i + 1] for i in tab_lines), (
-        "re-focusing hides new tabs"
+    assert all(
+        script[i].startswith('ghostty +new-tab --surface-id="$GHOSTTY_SURFACE_ID" ')
+        for i in tab_lines
     )
+    assert script.index(present) > tab_lines[-1], "re-focusing hides new tabs"
     assert script[tab_lines[0]].endswith("/bin/bash -lc second")
     assert script[-1] == "exec /bin/bash -lc first"
 
@@ -101,14 +102,40 @@ def test_a_new_window_opens_each_command_intact(
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     shell = str(stubs / "shell")
     present = [c for c in calls if c[0] == "gdbus"]
-    assert len(present) == 2
+    assert len(present) == 1
     assert present[0][-2] == "[<uint64 26>]"
+    into = "--surface-id=0x1a"
     assert [c for c in calls if c[0] != "gdbus"] == [
-        ["ghostty", "+new-tab", "-e", shell, "-lc", commands[1]],
-        ["ghostty", "+new-tab", "-e", shell, "-lc", commands[2]],
+        ["ghostty", "+new-tab", into, "-e", shell, "-lc", commands[1]],
+        ["ghostty", "+new-tab", into, "-e", shell, "-lc", commands[2]],
         ["shell", "-lc", commands[0]],
     ]
     assert not list((tmp_path / "state").rglob("restore-*"))
+
+
+@pytest.mark.parametrize(
+    ("caller", "into"), [("0x1a", ["--surface-id=0x1a"]), (None, [])]
+)
+def test_tabs_open_in_the_callers_window_whichever_has_the_focus(
+    monkeypatch: pytest.MonkeyPatch, caller: str | None, into: list[str]
+) -> None:
+    opened: list[list[str]] = []
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        opened.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setenv("SHELL", "/bin/bash")
+    monkeypatch.setattr(ghostty, "_caller_surface", lambda: caller)
+    monkeypatch.setattr(ghostty.subprocess, "run", run)
+    monkeypatch.setattr(ghostty.time, "sleep", lambda seconds: None)
+
+    ghostty.LinuxBackend().open_tabs(["first", "second"], "current-window")
+
+    assert opened == [
+        ["ghostty", "+new-tab", *into, "-e", "/bin/bash", "-lc", command]
+        for command in ("first", "second")
+    ]
 
 
 def _windows(*tabs: list[str]) -> list[dict[str, object]]:
