@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import re
 from pathlib import Path
@@ -180,3 +181,98 @@ def test_every_relative_link_of_the_docs_resolves(page: Path) -> None:
             broken.append(f"{target}#{anchor}")
 
     assert broken == []
+
+
+TROUBLESHOOTING = (ROOT / "docs" / "troubleshooting.md").read_text()
+CODE_SPAN = re.compile(r"(`+)(.+?)\1")
+
+
+def _source_text() -> str:
+    """Every Python source of the CLI, adjacent string literals joined, so that a
+    message split over two lines reads whole."""
+    paths = [*(ROOT / "src").rglob("*.py"), ROOT / "bin" / "cc-ghostty"]
+    text = "\n".join(path.read_text() for path in paths)
+    return re.sub(r"\"\s*\n\s*f?\"", "", text)
+
+
+def _quoted_in_tables(section: str, columns: int) -> list[str]:
+    body = TROUBLESHOOTING.split(f"\n## {section}\n", 1)[1].split("\n## ", 1)[0]
+    rows = [line for line in body.splitlines() if line.startswith("| ")][2:]
+    return [
+        span.group(2).strip()
+        for row in rows
+        for cell in row.split(" | ")[:columns]
+        for span in CODE_SPAN.finditer(cell)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("section", "columns"), [("What `doctor` reports", 2), ("Error messages", 1)]
+)
+def test_every_message_the_troubleshooting_page_quotes_is_in_the_source(
+    section: str, columns: int
+) -> None:
+    source = _source_text()
+    quoted = _quoted_in_tables(section, columns)
+    missing = [
+        message
+        for message in quoted
+        if any(
+            fragment.strip() and fragment.strip() not in source
+            for fragment in message.split("…")
+        )
+    ]
+
+    assert quoted
+    assert missing == []
+
+
+def _label(node: ast.expr, labels: dict[str, str]) -> str:
+    if isinstance(node, ast.Constant):
+        return str(node.value)
+    if isinstance(node, ast.Name):
+        return labels[node.id]
+    assert isinstance(node, ast.JoinedStr)
+    return "".join(
+        str(part.value) if isinstance(part, ast.Constant) else "…"
+        for part in node.values
+    )
+
+
+def _doctor_problem_labels() -> set[str]:
+    """The labels of the checks `doctor` may report as `warn` or `FAIL`."""
+    tree = ast.parse((ROOT / "src/cc_ghostty/commands/doctor.py").read_text())
+    found = set()
+    for function in ast.walk(tree):
+        if not isinstance(function, ast.FunctionDef):
+            continue
+        labels = {
+            target.id: str(node.value.value)
+            for node in ast.walk(function)
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
+            for target in node.targets
+            if isinstance(target, ast.Name)
+        }
+        for call in ast.walk(function):
+            if (
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Name)
+                and call.func.id == "Check"
+                and len(call.args) >= 2
+                and ast.unparse(call.args[0]) != "OK"
+            ):
+                found.add(_label(call.args[1], labels))
+    return found
+
+
+def test_every_problem_doctor_reports_has_a_row_in_troubleshooting() -> None:
+    body = TROUBLESHOOTING.split("\n## What `doctor` reports\n", 1)[1]
+    rows = {
+        span.group(2)
+        for line in body.split("\n## ", 1)[0].splitlines()
+        if line.startswith("| `") and (span := CODE_SPAN.match(line[2:]))
+    }
+    labels = _doctor_problem_labels()
+
+    assert "watcher" in labels
+    assert sorted(labels - rows) == []

@@ -1,25 +1,99 @@
 # Troubleshooting
 
 Start with `/ghostty:doctor` in Claude Code (or `cc-ghostty doctor` from a shell): it
-checks Ghostty, Claude Code, the accounts, the watcher and the mod, and says what to
-do about each warning. Its output masks your home directory and emails, so it can be
+checks Ghostty, Claude Code, the accounts, the
+[watcher and the mod](how-it-works.md#how-cc-ghostty-works), and says what to do
+about each warning. Its output masks your home directory and emails, so it can be
 pasted into an issue as is.
+
+The fixes below that run `cc-ghostty` need the CLI on your `PATH`
+(`uv tool install cc-ghostty`); without it, ask Claude ("are my automatic switches
+paused?", "what did the watcher decide?"): the plugin's skills run the same commands.
+
+## Symptoms
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | No band under the prompt | a single Claude session in Ghostty; a session outside Ghostty; `band` set to `switches`, which shows it only around automatic switches | open a second session in Ghostty; set `band` to `hint` or `above` ([options](configuration.md)) |
 | No band at all, no session names, no hand-over | a Claude Code older than 2.1.332, or the plugin not loaded in the session | update Claude Code, then `/reload-plugins` |
-| The band's keys type characters, or do nothing | Ghostty or GNOME keep them for themselves ([the keys](band.md#keys-that-may-not-reach-claude-code)) | unbind them in Ghostty's config, or pick another `keyboard` |
-| `split` refuses: "run `cc-ghostty setup` once" (Linux) | Ghostty's config does not include cc-ghostty's pane config, through which a pane runs a command | `cc-ghostty setup` (or `/ghostty:doctor`, which offers it), then restart Ghostty |
-| "cannot tell which Ghostty window is active" (Linux) | several Ghostty windows, and the accessibility bus does not answer | install `at-spi2-core` (there on every desktop); `doctor`'s `accessibility bus` line tells when it answers |
+| The band's keys type characters, or do nothing | Ghostty, GNOME or macOS keep them for themselves ([the keys](band.md#keys-that-may-not-reach-claude-code)) | unbind them, or pick another `keyboard` |
 | A new tab stays empty | Ghostty starts a tab's process only once the tab is shown | select the tab |
 | A new tab's session runs on the wrong Claude account | a new tab starts on the account a new terminal would pick in its directory ([details](how-it-works.md#account-of-new-sessions)) | turn on `same_account` to use the account of the session opening it |
-| No automatic switch | `auto_switch` is `off` (the default); the desktop cannot tell that you are idle (GNOME or macOS needed); switches paused (`waiting pause`, or for 10 minutes after walking the band yourself); another application has the focus; a draft in the prompt | `cc-ghostty waiting` tells whether they are paused, `cc-ghostty waiting log` what the watcher decided and why |
+| No automatic switch | `auto_switch` is `off` (the default); the desktop cannot tell that you are idle (GNOME or macOS needed); switches paused (`waiting pause`, or for 10 minutes after walking the band yourself); another application has the focus; a draft in the prompt | `cc-ghostty waiting` tells whether they are paused, `cc-ghostty waiting log` what the watcher decided and why (or ask Claude) |
+| No 🔔 in a tab's title | `notify` is `questions` or `off`; the session does not run in Ghostty; Ghostty's `bell-features` leave out `title` | set `notify` to `all`; put `title` back in `bell-features` |
 | `restore` finds nothing | the sessions started before the plugin was installed; they stopped over 24 hours ago; they were closed on purpose (`/exit`, a closed tab or window) | `--scan`, `--since HOURS`, `--closed` ([restoring](cli.md#restoring)) |
 | `ps` shows `-` as a session's state | the session has not reported a state since the plugin loaded in it (started before it, or not changed state yet) | `/reload-plugins` in it, or restart it; it shows once its state changes |
-| `doctor` warns about plugin versions | sessions run another version of the plugin than the CLI you ran | `/reload-plugins` in them, or update the CLI (`uv tool upgrade cc-ghostty`) |
 | macOS: nothing opens | macOS was not allowed to let your terminal control Ghostty | System Settings > Privacy & Security > Automation: allow your terminal to control Ghostty; keep Ghostty's `macos-applescript` enabled |
+| Claude Code reports that the plugin's hooks fail, `python3` not found | no `python3` on the `PATH` Claude Code runs its hooks with | install Python 3.9 or newer (on macOS, the Xcode Command Line Tools' is enough) |
+| `waiting log` ends with `watcher gave up` | ten ticks in a row failed (Ghostty or a bus not answering, a state file that cannot be written) | the traceback is in `waiting/watch-error.log` in the [state directory](configuration.md#state-directory); the next session that changes state starts another watcher, `cc-ghostty waiting resume` too |
+| A session, a tab or a state is missing from every list | a state file that cannot be read counts as absent | `rejected.log` in the state directory names the file, once per version of it |
+
+## What `doctor` reports
+
+Every line `doctor` marks `warn` or `FAIL`. It exits 1 on a `FAIL` only.
+
+| Line | Says | Cause | Fix |
+| --- | --- | --- | --- |
+| `ghostty` (Linux) | `not found` | Ghostty is not installed, or not on your `PATH` | install Ghostty 1.4 or newer |
+| `ghostty` (Linux) | `(needs …+)` | Ghostty is older than 1.4 | update Ghostty |
+| `ghostty` (Linux) | `version unreadable` | `ghostty +version` printed no version | check that `ghostty +version` runs |
+| `gdbus` (Linux) | `not found` | GLib's command line tools are missing | install them (`libglib2.0-bin` on Debian and Ubuntu) |
+| `Ghostty on D-Bus` (Linux) | `not owned` | Ghostty is not running, or `doctor` runs outside your desktop's session (over SSH) | start Ghostty, run `doctor` from a terminal of your desktop |
+| `accessibility bus` (Linux) | `not checked: Ghostty is not on D-Bus` | see the line above | fix the line above |
+| `accessibility bus` (Linux) | `Ghostty's windows unreadable` | the accessibility bus does not answer: no tab order, no automatic switch, `split` and `restore` cannot tell the active window among several | install `at-spi2-core` (there on every desktop) |
+| `panes (split)` (Linux) | ``run `cc-ghostty setup` once`` | Ghostty's config does not include cc-ghostty's pane config, through which a pane runs a command | `cc-ghostty setup` (or `/ghostty:doctor`, which offers it), then reload Ghostty's config (Ctrl+Shift+,) or restart Ghostty |
+| `pane config` (Linux) | ``holds a split's `command` `` | a split was killed midway, or one is under way: new terminals start the pane dispatcher's login shell, not your config's `command` | unless a split is under way, `cc-ghostty setup` empties it (a new session's start does it too) |
+| `Ghostty.app` (macOS) | `not found in /Applications` | Ghostty is not installed in `/Applications` or `~/Applications` | install Ghostty 1.3 or newer there |
+| `Ghostty.app` (macOS) | `(AppleScript needs 1.3+)` | Ghostty is older than 1.3 | update Ghostty |
+| `AppleScript` (macOS) | `Ghostty is not running: not checked` | `doctor` does not start Ghostty to ask it | start Ghostty, then run `doctor` again |
+| `AppleScript` (macOS) | `no answer: allow Automation for your terminal` | macOS was not allowed to let your terminal control Ghostty, or `macos-applescript` is off | System Settings > Privacy & Security > Automation; keep `macos-applescript` enabled |
+| `inside Ghostty` | `no` | `doctor` runs outside Ghostty (another terminal, an editor's, a multiplexer that sets `TERM_PROGRAM`) | nothing, if you meant to: the band, the bell, the switches and `run_in_terminal` need sessions in Ghostty |
+| `claude` | `not found` | no `claude` on the `PATH` of the process running `doctor` | install Claude Code, or put it on your `PATH` |
+| `Claude Code` | `the mod needs …+` | Claude Code is older than 2.1.332: no band, no naming, no hand-over | update Claude Code |
+| `Claude Code` | `version unreadable` | `claude --version` printed no version | check that `claude --version` runs |
+| `config …` | `no account` | no account is logged in in this Claude config dir | `/login` in a session on it, or remove the directory if it is left over |
+| `hook records` | `none yet: is the plugin installed?` | no session started with the plugin yet | start a new session, or `/reload-plugins` in a running one |
+| `idle time` | ``unknown: `auto_switch` never fires on this desktop`` | `auto_switch` is on, and the desktop cannot tell how long you have been idle (Linux without GNOME) | turn `auto_switch` off: the band works without it |
+| `watcher` | `not running though` | sessions run in Ghostty but no watcher: it gave up, or was ended | `cc-ghostty waiting log` tells why; the next session that changes state starts it, `cc-ghostty waiting resume` too |
+| `watcher` | `replaced once a session of this version changes state` | a watcher of an earlier plugin version still runs | nothing: a session of this version replaces it at its next change of state |
+| `watcher` | `the later one stays` | the CLI you ran is older than the plugin's watcher | update the CLI (`uv tool upgrade cc-ghostty`) |
+| `mod` | `not loaded: Claude Code …+, then` | no session in Ghostty reports its state: the mod is not loaded | update Claude Code if needed, then `/reload-plugins` in the sessions |
+| `tabs` | `not checked: Ghostty's tabs cannot be read` | the accessibility bus (Linux) or AppleScript (macOS) gives no tab | see the `accessibility bus` or `AppleScript` line |
+| `tabs` | `no tab order, no automatic switch` | no session's name matched a tab's title | name the sessions (`auto_name`, `/rename`); a title your shell or Ghostty's config sets hides it |
+| `tabs` | `sessions share this name` | two sessions have one name: neither can be told by its tab | `/rename` one of them |
+| `tabs` | `a command tab has this name too` | a session and a command tab share a name | `/rename` the session |
+| `versions` | `session(s) run plugin` | sessions run another version of the plugin than the CLI you ran | `/reload-plugins` in them (or `cc-ghostty waiting reload`), or update the CLI (`uv tool upgrade cc-ghostty`) |
+
+## Error messages
+
+What `cc-ghostty` (or Claude, running it) prints when it cannot do what it was asked.
+`…` stands for a name, a path or a number.
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| `Ghostty cannot be driven here` | Linux: `ghostty` or `gdbus` not found; macOS: `osascript` or Ghostty.app not found. `open-tab`, `open-tabs` and `split` open nothing, `restore` prints the commands | install what the message names |
+| ``run `cc-ghostty setup` once, then restart Ghostty`` (Linux) | `split` needs cc-ghostty's pane config included in Ghostty's config | `cc-ghostty setup` (or `/ghostty:doctor`, which offers it), then reload Ghostty's config (Ctrl+Shift+,) or restart Ghostty |
+| `cannot tell which Ghostty window is active: the accessibility bus does not answer` (Linux) | several Ghostty windows, and the accessibility bus does not answer | install `at-spi2-core` (there on every desktop); `doctor`'s `accessibility bus` line tells when it answers |
+| `no Ghostty window is active` (Linux) | no Ghostty window has the focus | click into a Ghostty window, then ask again |
+| `Ghostty did not answer … within … s` | Ghostty, or the bus to it, is frozen or busy; on macOS, the Automation prompt may be waiting for an answer | answer the prompt; else try again, and restart Ghostty if it stays frozen |
+| `macOS does not allow controlling Ghostty from here` | the Automation permission was refused | System Settings > Privacy & Security > Automation: allow your terminal to control Ghostty |
+| `Ghostty's AppleScript failed: …` (macOS) | Ghostty answered with an error, quoted after the colon | check that `macos-applescript` is enabled; report it with `doctor`'s output |
+| `Ghostty is not running` (macOS) | `split` found no Ghostty to split | start Ghostty |
+| `another split is still under way after … s` | a split holds its lock (one at a time) and did not finish | wait for it, or close the pane it left; then try again |
+| `another tab is still opening after … s` | another `open-tab` or `open-tabs` holds the lock and did not finish | select the new tab (it starts only once shown), then try again |
+| `another restore is still running after … s` | a `restore` is still opening its tabs | wait for it to finish |
+| `'…' did not start` | a tab whose panes were to open beside it never started its process | select the tab (Ghostty starts a tab only once it is shown); check its command |
+| `no pane ran the command within … s of the split` (Linux) | Ghostty opened no pane, or a pane that did not run the pending command | close the empty pane; check `doctor`'s `panes (split)` and `pane config` lines |
+| `cannot split beside '…': no terminal has this title` (macOS) | the pane to split beside has another title | name it, or split beside the tab (`--pane-beside tab`) |
+| `terminals have this title` (macOS) | several terminals share the title of the pane to split beside | give the pane a name of its own |
+| `cannot tell which terminal runs the session` (macOS) | the calling session's terminal has no title or directory of its own | name the session (`/rename`) |
+| `no Ghostty terminal found for '…'` | no tab's title shows the session's name (another title, a session outside Ghostty) | `doctor`'s `tabs` line names the sessions it cannot match |
+| `'…' matches several sessions:` | the name given is shared | use one of the ids listed |
+| `no running session or tab named or with id '…'` | nothing runs under that name or id | `cc-ghostty ps` lists the names (or ask Claude) |
+| `skipped …: … no longer exists` | the session's directory was moved or deleted | resume it by hand from its new directory (`claude --resume <id>`) |
+| ``cc-ghostty needs Python 3.9 or newer; `python3` is …`` | the `python3` on your `PATH` is older than 3.9 | install a newer Python 3 as `python3` |
 
 Still stuck? Open an issue at https://github.com/Toilal/cc-ghostty/issues with
 `cc-ghostty doctor`'s output and, for the band or the switches, the last lines of
-`cc-ghostty waiting log`.
+`cc-ghostty waiting log`. For a security problem, follow the
+[security policy](../SECURITY.md) instead.
