@@ -393,7 +393,7 @@ tool, no guard: the work stays in the session, as without the plugin), `ghostty`
 only in sessions running in Ghostty; `ask`, the default, asks in every session.
 `report_back` stays either way: a session takes tasks whatever its own option.
 
-### Commands to watch or answer
+## Commands to watch or answer
 
 Inside Ghostty, the mod also adds a `run_in_terminal` tool, whose description says when
 to use it:
@@ -451,6 +451,8 @@ plugin's own call). A `PreToolUse` hook that allows a command does not spare the
 permission dialog here, and auto mode's classifier is not asked: a question is yours
 to answer. The `Bash` guard acts once Bash's own check
 has let the command run (`tool.run`), and stays out under the sandbox.
+
+## Commands Claude runs without asking
 
 While one of the skills is active, Claude runs these cc-ghostty command lines without
 asking, and no other: `ps`, `focus`, `next` and `doctor` with any arguments, `waiting`,

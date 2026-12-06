@@ -280,10 +280,13 @@ nothing anywhere.
   one of its skills is active, Claude runs without asking a few cc-ghostty commands
   that open or close no tab or pane (listing sessions, bringing a tab to the front,
   pausing the automatic switches, `doctor`), [listed
-  here](https://github.com/Toilal/cc-ghostty/blob/main/docs/how-it-works.md#commands-to-watch-or-answer);
+  here](https://github.com/Toilal/cc-ghostty/blob/main/docs/how-it-works.md#commands-claude-runs-without-asking);
   every other one meets Claude Code's permission prompt.
   `cc-ghostty setup` (offered by `/ghostty:doctor`, on Linux) adds one `config-file`
   include line to Ghostty's config, so panes can run a command.
+
+Found a security problem? Report it privately, as the
+[security policy](https://github.com/Toilal/cc-ghostty/blob/main/SECURITY.md) says.
 
 ## Learn more
 
