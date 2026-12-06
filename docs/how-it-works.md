@@ -412,9 +412,8 @@ in the question (still asked: a new tab starts a session on Claude's text, and `
 is Claude's word) and forgets "Keep working here" for that repository, so the next
 change to it from this session asks again.
 
-The question shows the task that would be sent: all of it up to 600 characters and
-twelve lines, else its beginning, with how many characters of how many that is. The
-task itself, in a new tab's prompt as in the message to an open tab, starts with a line
+The question shows the whole task that would be sent, however long: a new tab starts
+a session on every word of it. The task itself, in a new tab's prompt as in the message to an open tab, starts with a line
 saying which session it comes from and that the user did not type it there.
 
 The question (Claude Code's own dialog, each option saying what it leads to) offers,

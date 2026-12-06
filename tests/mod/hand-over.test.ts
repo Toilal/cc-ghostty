@@ -114,29 +114,14 @@ test('a task of three lines shows whole in the question', async ($, on) => {
   expect(w.asked[0]?.question).toBe(`This is work on api, outside web, with this task:\n\n${task}\n\nWhere should it be done?`)
 })
 
-test('a long task shows its beginning, how much of it that is, and that the rest is sent', async ($, on) => {
+test('a long task is shown whole: a new tab starts a session on every word of it', async ($, on) => {
   const w = world(on, { answers: ['Open a new tab'] })
-  const task = `Fix the login test. ${'x'.repeat(1000)} Then delete the old fixtures.`
+  const task = `Fix the login test. ${'x'.repeat(1000)}\n${Array.from({ length: 30 }, (_, i) => `step ${i + 1}`).join('\n')}\nThen delete the old fixtures.`
 
   await $.tool.call(handOver(undefined, task))
 
-  const question = w.asked[0]?.question ?? ''
-  expect(question).toStartWith(
-    `This is work on api, outside web, with a task whose first 600 characters of ${task.length} follow (the rest is sent too):\n\nFix the login test. xxx`,
-  )
-  expect(question).toEndWith('x…\n\nWhere should it be done?')
-  expect(question).not.toContain('Then delete the old fixtures.')
+  expect(w.asked[0]?.question).toBe(`This is work on api, outside web, with this task:\n\n${task}\n\nWhere should it be done?`)
   expect(opened(w)[0]?.[2]).toContain('Then delete the old fixtures.')
-})
-
-test('a task of many short lines shows its first twelve', async ($, on) => {
-  const w = world(on, { answers: ['Keep working here'] })
-  const lines = Array.from({ length: 30 }, (_, i) => `step ${i + 1}`)
-
-  await $.tool.call(handOver(undefined, lines.join('\n')))
-
-  expect(w.asked[0]?.question).toContain('step 12…')
-  expect(w.asked[0]?.question).not.toContain('step 13')
 })
 
 test('an answer in the user\'s own words denies the hand-over with them, and keeps nothing here', async ($, on) => {
