@@ -142,6 +142,7 @@ def isolated_home(tmp_path, monkeypatch):
         "GHOSTTY_SURFACE_ID",
         "TERM_PROGRAM",
         "DBUS_SESSION_BUS_ADDRESS",
+        "XDG_RUNTIME_DIR",
     ):
         monkeypatch.delenv(var, raising=False)
     for var in list(os.environ):
