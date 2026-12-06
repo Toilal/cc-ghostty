@@ -327,6 +327,8 @@ kbd {
 footer { padding: 2rem var(--gap) 2.5rem; border-top: var(--stroke) solid var(--frame); color: var(--dim); font-size: 0.95rem; }
 footer ul { display: flex; flex-wrap: wrap; gap: 0.6rem 1.6rem; margin: 0 0 1rem; padding: 0; list-style: none; }
 footer p { margin: 0; }
+footer .docs-intro { max-width: 62ch; margin-bottom: 0.7rem; color: var(--chalk); }
+footer .docs-links { margin-bottom: 1.6rem; }
 
 @media (max-width: 820px) {
   .feature, .steps { grid-template-columns: minmax(0, 1fr); }

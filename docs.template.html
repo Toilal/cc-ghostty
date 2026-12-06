@@ -86,10 +86,13 @@
     </main>
 
     <footer>
-      <ul>
+      <p class="docs-intro">The documentation gives every key and option of the band, each command line and the plugin's options, what <code>doctor</code> reports and how to fix it, how cc-ghostty works inside, and what each release changed.</p>
+      <ul class="docs-links">
 {{#pages}}
         <li><a href="{{href}}"{{#current}} aria-current="page"{{/current}}>{{label}}</a></li>
 {{/pages}}
+      </ul>
+      <ul>
         <li><a href="https://pypi.org/project/cc-ghostty/">PyPI</a></li>
         <li><a href="https://github.com/Toilal/cc-ghostty/issues">Issues and ideas</a></li>
       </ul>
