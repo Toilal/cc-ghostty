@@ -482,8 +482,10 @@ the words `grep`, `echo` or `git` are given, or after a bare `--` (but for `npm`
 
 A command that ends by itself is let through: `--help` or `--version`,
 `--watch=false`, anything under `timeout`, `ssh host cmd`, `docker compose up -d`,
-`tail -f log | grep -m1 ready`, a login reading its secret from stdin. "Run it here"
-is remembered for that command in this session.
+`tail -f log | grep -m1 ready`, a login reading its secret from stdin, a wait whose
+output Claude needs (`gh pr checks --watch`, `gh run watch`). So is a command Claude
+runs in the background: it stays out of the way, and Claude reads its output. "Run it
+here" is remembered for that command in this session.
 
 Two more options adjust the commands the guard knows, each entry the first words of a
 command, compared word by word past the wrappers: `run_commands_also` adds some
