@@ -819,6 +819,72 @@ def test_restore_reopens_the_moved_conversation_in_the_tab_cc_ghostty_opened(
     assert "--resume job" in reopened.command
 
 
+def _prompted_tab(**fields):
+    record = runs.create(
+        "claude", "/repo", "claude --name api", "api", prompt="Fix the login"
+    )
+    record.pid, record.ended_at, record.end_reason = 1, time.time(), runs.INTERRUPTED
+    record.ghostty_surface_id = "0x1"
+    for name, value in fields.items():
+        setattr(record, name, value)
+    record.save()
+    return record
+
+
+def test_a_tab_interrupted_before_its_session_started_is_restored_with_its_prompt(
+    isolated_home,
+):
+    from cc_ghostty.commands import restore as restore_command
+
+    record = _prompted_tab()
+
+    (candidate,) = _candidates()
+    reopened = restore_command._record_for(candidate)
+
+    assert candidate.run_id == record.run_id
+    assert reopened.command_line == "claude --name api -- 'Fix the login'"
+    assert reopened.session_id is None
+    assert restore_command._print_line(candidate) == (
+        "cd /repo && claude --name api -- 'Fix the login'"
+    )
+
+
+def test_a_tab_whose_session_never_took_its_prompt_is_restored_with_it_once(
+    isolated_home,
+):
+    from cc_ghostty.commands import restore as restore_command
+
+    record = _prompted_tab(session_id="s-1", config_dir="/cfg/work")
+    _killed_in_tab("s-1", "0x1", config_dir="/cfg/work")
+
+    (candidate,) = _candidates()
+    reopened = restore_command._record_for(candidate)
+
+    assert candidate.run_id == record.run_id
+    assert reopened.command_line == "claude --name api -- 'Fix the login'"
+    assert (reopened.session_id, reopened.config_dir) == (None, None)
+
+
+def test_a_tab_whose_session_took_its_prompt_resumes_that_session(isolated_home):
+    from cc_ghostty.commands import restore as restore_command
+
+    record = _prompted_tab(session_id="s-1", prompt=None)
+
+    (candidate,) = _candidates()
+    reopened = restore_command._record_for(candidate)
+
+    assert candidate.run_id == record.run_id
+    assert reopened.command_line.endswith("claude --resume s-1")
+
+
+def test_a_claude_tab_with_no_prompt_and_no_session_yet_is_not_restored(
+    isolated_home,
+):
+    _prompted_tab(prompt=None)
+
+    assert _candidates() == []
+
+
 def _candidate(session_id, title=None, cwd="/", **kwargs):
     return restore.Candidate(session_id, cwd, None, 0, title=title, **kwargs)
 

@@ -207,6 +207,63 @@ def test_a_claude_tab_stops_following_once_its_run_ended(
     assert runs.get(record.run_id).session_id is None  # type: ignore[union-attr]
 
 
+def _prompted(isolated_home: Path) -> runs.RunRecord:
+    return runs.create(
+        "claude", isolated_home, "claude --name api", "api", prompt="Fix the login"
+    )
+
+
+def _transcript(isolated_home: Path, session_id: str, *entries: dict[str, Any]) -> None:
+    project = isolated_home / ".claude" / "projects" / "-work-api"
+    project.mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps(entry) for entry in entries]
+    (project / f"{session_id}.jsonl").write_text("\n".join(lines) + "\n")
+
+
+STARTED = (
+    {"type": "custom-title", "customTitle": "api"},
+    {"type": "mode", "mode": "normal"},
+    {"type": "user", "isMeta": True, "message": {"content": "<context>"}},
+)
+
+
+def test_a_claude_tab_keeps_its_first_prompt_until_its_session_has_taken_it(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    record = _prompted(isolated_home)
+    session = claude.LiveSession("s1", 4243, "/work/api", None, None)
+    monkeypatch.setattr(exec_run, "time", FakeClock())
+    monkeypatch.setattr(exec_run, "_claude_session", lambda pid: session)
+
+    exec_run._follow_claude(record, _Child(polls=1))  # type: ignore[arg-type]
+    _transcript(isolated_home, "s1", *STARTED)
+    exec_run._follow_claude(record, _Child(polls=1))  # type: ignore[arg-type]
+
+    followed = runs.get(record.run_id)
+    assert followed is not None
+    assert (followed.session_id, followed.prompt) == ("s1", "Fix the login")
+    assert followed.command_line == "claude --name api -- 'Fix the login'"
+
+
+def test_a_claude_tab_forgets_its_first_prompt_once_its_session_has_taken_it(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    record = _prompted(isolated_home)
+    session = claude.LiveSession("s1", 4243, "/work/api", None, None)
+    monkeypatch.setattr(exec_run, "time", FakeClock())
+    monkeypatch.setattr(exec_run, "_claude_session", lambda pid: session)
+    taken = {"type": "user", "message": {"content": "Fix the login"}}
+    _transcript(isolated_home, "s1", *STARTED, taken)
+
+    exec_run._follow_claude(record, _Child(polls=1))  # type: ignore[arg-type]
+
+    followed = runs.get(record.run_id)
+    assert followed is not None
+    assert (followed.session_id, followed.prompt) == ("s1", None)
+    assert followed.command_line == "claude --name api"
+    assert "Fix the login" not in runs._path(record.run_id).read_text()
+
+
 def test_a_session_followed_while_another_process_ends_the_tab_keeps_both(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
@@ -796,9 +853,9 @@ def test_a_prompt_reaches_claude_as_one_argument_whatever_the_login_shell(
     from cc_ghostty import delegate
 
     monkeypatch.setattr(claude, "executable", lambda: str(_recorder(isolated_home)))
-    line = delegate.claude_command(isolated_home, "it's \\' api", TRICKY_PROMPT)
+    line = delegate.claude_command(isolated_home, "it's \\' api")
     shell = _login_shell(kind, isolated_home)
-    record = runs.create("claude", isolated_home, line, "api")
+    record = runs.create("claude", isolated_home, line, "api", prompt=TRICKY_PROMPT)
 
     assert _launch(record, shell=shell).wait(10) == 0
 

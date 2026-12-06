@@ -268,6 +268,29 @@ def read_activity(path: Path) -> Activity:
     return Activity(last_active, last_prompt, last_reply)
 
 
+def has_taken_a_prompt(config_dir: str | None, session_id: str) -> bool:
+    """Whether the session's transcript holds a prompt of its user or a reply of
+    Claude's. A transcript starts before either: with the session's name, its
+    mode, what its hooks added."""
+    try:
+        path = find_transcript(config_dir, session_id)
+        if path is None:
+            return False
+        with path.open(errors="replace") as lines:
+            for line in lines:
+                try:
+                    entry = _object(json.loads(line))
+                except ValueError:
+                    continue
+                if entry.get("isSidechain") or entry.get("isMeta"):
+                    continue
+                if entry.get("type") in ("user", "assistant"):
+                    return True
+    except OSError:
+        return False
+    return False
+
+
 def find_transcript(config_dir: str | None, session_id: str) -> Path | None:
     matches = list(
         (resolve_config_dir(config_dir) / "projects").glob(f"*/{session_id}.jsonl")

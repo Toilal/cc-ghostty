@@ -116,3 +116,25 @@ def test_an_account_file_that_is_no_object_names_no_account(
 
     assert claude.account_email(None) is None
     assert claude.account_email(str(work)) is None
+
+
+def test_a_session_has_taken_a_prompt_once_its_transcript_holds_one(
+    isolated_home: Path,
+) -> None:
+    project = isolated_home / ".claude" / "projects" / "-work-api"
+    project.mkdir(parents=True)
+    transcript = project / "s1.jsonl"
+    started = [
+        {"type": "custom-title", "customTitle": "api"},
+        {"type": "user", "isMeta": True, "message": {"content": "<context>"}},
+        {"type": "user", "isSidechain": True, "message": {"content": "warm up"}},
+    ]
+    transcript.write_text("".join(json.dumps(entry) + "\n" for entry in started))
+
+    assert not claude.has_taken_a_prompt(None, "missing")
+    assert not claude.has_taken_a_prompt(None, "s1")
+
+    with transcript.open("a") as lines:
+        lines.write(json.dumps({"type": "user", "message": {"content": "Go"}}) + "\n")
+
+    assert claude.has_taken_a_prompt(None, "s1")

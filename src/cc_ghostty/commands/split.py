@@ -16,7 +16,7 @@ def run(args: argparse.Namespace) -> int:
     if record is None:
         return 1
     if args.dry_run:
-        print(f"cd {shlex.quote(record.cwd)} && {record.command}")
+        print(f"cd {shlex.quote(record.cwd)} && {record.command_line}")
         return 0
     try:
         terminal.split(runs.tab_command(record), args.direction)

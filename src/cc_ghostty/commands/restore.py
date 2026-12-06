@@ -16,10 +16,14 @@ LOCK_TIMEOUT = 45.0
 
 def _record_for(candidate: restore.Candidate) -> runs.RunRecord:
     """The tab's record: the one cc-ghostty opened it with, else a new one, so the
-    restored tab is remembered and under control too."""
+    restored tab is remembered and under control too. A Claude tab resumes its
+    session, unless no session took its first prompt: it then starts as it first
+    did, with that prompt."""
 
     def reopen(record: runs.RunRecord) -> bool:
-        if record.kind == "claude":
+        if record.kind == "claude" and record.prompt is not None:
+            record.session_id = record.config_dir = None
+        elif record.kind == "claude":
             record.command = restore.resume_claude_command(candidate)
             record.session_id = candidate.resumes
             record.config_dir = candidate.config_dir
@@ -49,8 +53,8 @@ def _give_up(records: list[runs.RunRecord]) -> None:
 
 def _print_line(candidate: restore.Candidate) -> str:
     record = runs.get(candidate.run_id) if candidate.run_id else None
-    if record is not None and record.kind == "command":
-        return f"cd {shlex.quote(record.cwd)} && {record.command}"
+    if record is not None and (record.kind == "command" or record.prompt is not None):
+        return f"cd {shlex.quote(record.cwd)} && {record.command_line}"
     return restore.resume_command(candidate)
 
 

@@ -131,6 +131,13 @@ def test_the_readme_links_the_repository_files_on_main() -> None:
     assert [path for _, path in links if not (ROOT / path).exists()] == []
 
 
+def test_the_readme_names_the_first_prompt_among_what_is_stored() -> None:
+    readme = " ".join((ROOT / "README.md").read_text().split())
+    stored = readme.split("**What it stores:**", 1)[1].split("**What it runs:**")[0]
+
+    assert "the first prompt of a Claude tab" in stored
+
+
 @pytest.mark.parametrize(
     "page", sorted((ROOT / "docs").glob("*.md")), ids=lambda page: page.name
 )

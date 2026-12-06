@@ -134,15 +134,22 @@ def _leave_to_the_command(signum: int, frame: FrameType | None) -> None:
 
 def _follow_claude(record: runs.RunRecord, child: subprocess.Popen[bytes]) -> None:
     """Keep the record on the session running in the tab (its id changes on
-    `/clear`)."""
+    `/clear`), and without the tab's first prompt once that session has taken
+    it."""
+    awaits_prompt = record.prompt is not None
     while child.poll() is None:
         session = _claude_session(child.pid)
         if session is not None:
             followed = runs.follow(
-                record.run_id, session.session_id, session.config_dir
+                record.run_id,
+                session.session_id,
+                session.config_dir,
+                awaits_prompt
+                and claude.has_taken_a_prompt(session.config_dir, session.session_id),
             )
             if followed is None or followed.end_reason is not None:
                 return
+            awaits_prompt = followed.prompt is not None
         time.sleep(FOLLOW_INTERVAL_SECONDS)
 
 
@@ -192,7 +199,7 @@ def run(args: argparse.Namespace) -> int:
         os.chdir(record.cwd)
     except OSError as error:
         print(f"cc-ghostty: {error}", file=sys.stderr)
-    argv, relayed = command_argv(shell, record.command)
+    argv, relayed = command_argv(shell, record.command_line)
     child = subprocess.Popen(
         argv, env={**os.environ, **runs.command_env(record), **relayed}
     )

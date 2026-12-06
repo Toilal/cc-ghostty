@@ -197,7 +197,8 @@ def test_split_runs_a_named_session(
     assert "exec-run" in command
     assert record.run_id in command
     assert (record.kind, record.name) == ("claude", "api")
-    assert record.command.endswith("--name api -- hi")
+    assert (record.command, record.prompt) == ("claude --name api", "hi")
+    assert record.command_line == "claude --name api -- hi"
 
 
 def test_a_prompt_given_as_one_argument_is_never_an_option(
@@ -209,7 +210,7 @@ def test_a_prompt_given_as_one_argument_is_never_an_option(
 
     (record,) = runs.all_records()
     assert (record.kind, record.name) == ("claude", "api")
-    assert record.command.endswith("--name api -- '--name=x do it'")
+    assert record.command_line.endswith("--name api -- '--name=x do it'")
 
 
 def test_the_session_handing_a_task_over_reaches_the_run_record(

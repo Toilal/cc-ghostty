@@ -11,7 +11,9 @@ record is either:
   is by `restore`;
 - `claude`: a Claude session. The launcher follows which session runs in the tab
   (its id changes on `/clear`), so `restore` resumes that conversation, even on an
-  account whose Claude Code does not run cc-ghostty's hooks.
+  account whose Claude Code does not run cc-ghostty's hooks. Its first prompt, a
+  task handed over for one, stays in the record only until that session has taken
+  it: until then, `restore` opens the tab again with it.
 
 The end is deliberate when the command (or Claude) exits, Ctrl-C and `/exit`
 included, or `cc-ghostty close` closed it; interrupted when a signal ends the tab
@@ -79,7 +81,18 @@ class RunRecord:
     lost_at: float | None = None
     # When `restore` last reopened its tab.
     restored_at: float | None = None
+    # The first prompt of a Claude tab, until its session has taken it.
+    prompt: str | None = None
     other: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    @property
+    def command_line(self) -> str:
+        """What its tab runs: its command, a Claude session's with the first
+        prompt it has not taken yet."""
+        if self.prompt is None:
+            return self.command
+        # A prompt starting with a dash is no option to claude after `--`.
+        return f"{self.command} -- {shlex.quote(self.prompt)}"
 
     @property
     def key(self) -> str:
@@ -102,7 +115,7 @@ class RunRecord:
     def interrupted(self) -> bool:
         if self.end_reason == EXITED or self.end_reason in registry.CLOSED_END_REASONS:
             return False
-        if self.kind == "claude" and not self.session_id:
+        if self.kind == "claude" and not self.session_id and self.prompt is None:
             return False
         return self.end_reason == INTERRUPTED or (
             self.pid is not None and not self.running
@@ -164,6 +177,7 @@ def create(
     config_dir: str | None = None,
     save: bool = True,
     handed_over_by: str | None = None,
+    prompt: str | None = None,
 ) -> RunRecord:
     record = RunRecord(
         run_id=uuid.uuid4().hex[:12],
@@ -174,6 +188,7 @@ def create(
         session_id=session_id,
         config_dir=config_dir,
         handed_over_by=handed_over_by,
+        prompt=prompt or None,
     )
     if save:
         record.save()
@@ -232,18 +247,23 @@ def update(run_id: str, change: Callable[[RunRecord], bool]) -> RunRecord | None
     return after[0]
 
 
-def follow(run_id: str, session_id: str, config_dir: str | None) -> RunRecord | None:
+def follow(
+    run_id: str, session_id: str, config_dir: str | None, prompt_taken: bool = False
+) -> RunRecord | None:
     """Keep a Claude tab's record on the session running in it, until the tab has
-    an end. The record afterwards."""
+    an end, and without its first prompt once `prompt_taken`: that session holds
+    it. The record afterwards."""
 
     def keep_up(record: RunRecord) -> bool:
         now = (session_id, config_dir)
-        if record.end_reason is not None or now == (
-            record.session_id,
-            record.config_dir,
+        forgets = prompt_taken and record.prompt is not None
+        if record.end_reason is not None or (
+            now == (record.session_id, record.config_dir) and not forgets
         ):
             return False
         record.session_id, record.config_dir = now
+        if forgets:
+            record.prompt = None
         return True
 
     return update(run_id, keep_up)

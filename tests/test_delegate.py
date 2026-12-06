@@ -186,9 +186,10 @@ def test_a_new_session_starts_without_this_account(
 
 @pytest.mark.parametrize("prompt", ["- fix the build", "--name=x do it", "hi"])
 def test_the_prompt_comes_after_a_double_dash(prompt: str) -> None:
-    command = delegate.claude_command(Path("/repo/api"), "api", prompt)
+    command = delegate.claude_command(Path("/repo/api"), "api")
+    record = runs.create("claude", "/repo/api", command, "api", prompt=prompt)
 
-    assert shlex.split(command) == ["claude", "--name", "api", "--", prompt]
+    assert shlex.split(record.command_line) == ["claude", "--name", "api", "--", prompt]
 
 
 def test_a_new_session_can_keep_this_account(monkeypatch: pytest.MonkeyPatch) -> None:

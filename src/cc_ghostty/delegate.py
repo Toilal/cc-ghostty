@@ -42,10 +42,9 @@ def session_name_for(directory: Path) -> str:
     return unique_session_name(root.name, (s.name for s in sessions.live()))
 
 
-def claude_command(
-    directory: Path, name: str | None = None, prompt: str | None = None
-) -> str:
-    """The shell command starting a new Claude session in `directory`.
+def claude_command(directory: Path, name: str | None = None) -> str:
+    """The shell command starting a new Claude session in `directory`, to which
+    the tab's record adds the session's first prompt (`RunRecord.command_line`).
 
     It starts on the account a new terminal there would pick (an account switcher's
     shell hook, direnv: see `accounts`), unless `keeps_account()` pins it to this
@@ -54,9 +53,6 @@ def claude_command(
     args = [claude.executable()]
     if name:
         args += ["--name", name]
-    if prompt:
-        # A prompt starting with a dash is no option to claude after `--`.
-        args += ["--", prompt]
     command = shlex.join(args)
     if keeps_account():
         account = claude.account_env(os.environ.get("CLAUDE_CONFIG_DIR"))

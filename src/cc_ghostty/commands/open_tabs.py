@@ -117,8 +117,10 @@ def build_plans(tabs: list[Any], save: bool) -> list[TabPlan]:
         if command is not None:
             record = runs.create("command", directory, command, name, save=save)
         else:
-            claude = delegate.claude_command(directory, name, prompt)
-            record = runs.create("claude", directory, claude, name, save=save)
+            claude = delegate.claude_command(directory, name)
+            record = runs.create(
+                "claude", directory, claude, name, save=save, prompt=prompt
+            )
         plans.append(TabPlan(record, plan_panes(pane_specs, directory, save=save)))
     return plans
 
