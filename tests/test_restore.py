@@ -15,6 +15,12 @@ from tests.conftest import write_account, write_transcript
 DEAD_PID = 2**22 + 1
 
 
+@pytest.fixture(autouse=True)
+def dated_before(isolated_home):
+    """An earlier pass found nothing gone: what a test leaves was alive then."""
+    restore.date_lost()
+
+
 def _dead_record(session_id, cwd, config_dir=None, **kwargs):
     record = registry.SessionRecord(
         session_id=session_id,
@@ -211,6 +217,28 @@ def test_what_was_last_alive_before_the_boot_went_at_the_latest_at_the_shutdown(
 
     assert sorted(c["session_id"] for c in listed) == ["busy", "idle"]
     assert [c["interrupted_at"] for c in listed] == [boot, boot]
+
+
+def test_on_the_first_pass_what_is_found_gone_went_when_it_was_last_alive(
+    isolated_home, capsys, monkeypatch
+):
+    now = time.time()
+    (registry.state_dir() / "lost.lock").unlink()
+    monkeypatch.setattr(procs, "boot_time", lambda: now - 600)
+    write_transcript(isolated_home / ".claude", "stale", "/repo", mtime=now - 9 * DAY)
+    _dead_record("stale", "/repo", started_at=now - 10 * DAY)
+    write_transcript(isolated_home / ".claude", "recent", "/repo", mtime=now - DAY)
+    _dead_record("recent", "/repo", started_at=now - 2 * DAY)
+
+    listed = {
+        c["session_id"]: c["interrupted_at"]
+        for c in _listed(capsys, "--all", "--since", "480")
+    }
+
+    assert listed == {
+        "stale": pytest.approx(now - 9 * DAY),
+        "recent": pytest.approx(now - DAY),
+    }
 
 
 def test_a_command_tab_opened_long_before_the_crash_is_listed(

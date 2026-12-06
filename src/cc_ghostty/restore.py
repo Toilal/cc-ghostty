@@ -183,11 +183,17 @@ def _taken_down(
 
 
 def _dates(
-    lost: list[_Lost], taken_down: dict[tuple[int, str], float], boot: float | None
+    lost: list[_Lost],
+    taken_down: dict[tuple[int, str], float],
+    boot: float | None,
+    watched: bool,
 ) -> list[float]:
     """When each went: with its Ghostty, when that recorded the end of others (some
     end hooks ran, not all); else, last alive before the boot, at the latest at
-    the shutdown; else when the last of those found together was last alive."""
+    the shutdown; else when the last of those found together was last alive.
+
+    Unless `watched`: nothing tells then since when each is gone, and each went
+    when it was last alive."""
     after_boot = [
         item.last_alive for item in lost if boot is None or item.last_alive >= boot
     ]
@@ -200,6 +206,8 @@ def _dates(
             and with_ghostty >= item.last_alive - registry.SETTLE_DELAY_SECONDS
         ):
             dates.append(with_ghostty)
+        elif not watched:
+            dates.append(item.last_alive)
         elif boot is not None and item.last_alive < boot:
             dates.append(boot)
         else:
@@ -241,12 +249,16 @@ def date_lost() -> None:
     """Date, once, the sessions and tabs whose process went with no end recorded
     (a power loss, a freeze, SIGKILL: no hook, no handler ran). Those found gone
     together went together, however long each had been idle: one batch. One dated
-    by mistake, that runs after all, loses its date."""
+    by mistake, that runs after all, loses its date.
+
+    The lock's file tells an earlier pass ran: what is found gone now was alive
+    then. Without one (the first pass of an install, or of the first version that
+    dates), records left with no end for days would all be dated at the last boot."""
+    lock = registry.state_dir() / "lost.lock"
+    watched = lock.exists()
     with ExitStack() as stack:
         with suppress(locks.Held):
-            stack.enter_context(
-                locks.exclusive(registry.state_dir() / "lost.lock", LOST_LOCK_SECONDS)
-            )
+            stack.enter_context(locks.exclusive(lock, LOST_LOCK_SECONDS))
         with procs.snapshot():
             session_records = registry.all_records()
             tabs = runs.all_records()
@@ -255,7 +267,8 @@ def date_lost() -> None:
             if not lost:
                 return
             taken_down = _taken_down(session_records, tabs)
-        for item, date in zip(lost, _dates(lost, taken_down, procs.boot_time())):
+        boot = procs.boot_time() if watched else None
+        for item, date in zip(lost, _dates(lost, taken_down, boot, watched)):
             item.date(date)
 
 
