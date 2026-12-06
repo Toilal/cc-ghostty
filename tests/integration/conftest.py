@@ -1,7 +1,8 @@
 """A real Ghostty for integration tests, isolated from the user's desktop.
 
 Linux: an Xvfb display, Ghostty in software rendering, and the session D-Bus of the
-test run, which must be a private one: run the tests under `dbus-run-session`.
+test run, which must be a private one, in a runtime directory of its own: run the
+tests under `XDG_RUNTIME_DIR="$(mktemp -d)" dbus-run-session`.
 macOS: the Ghostty app of the machine, driven through AppleScript (CI runners only).
 
 Each test gets a Ghostty of its own, started for it and gone with it, and its own
@@ -231,10 +232,31 @@ def _start_linux_ghostty(env: dict[str, str], log: IO[str]) -> subprocess.Popen[
     return ghostty
 
 
+def _own_runtime_dir() -> str | None:
+    """Why the run's runtime directory is not one of its own, if it is not. The
+    private bus starts its own accessibility bus for Ghostty, whose socket goes in
+    `$XDG_RUNTIME_DIR/at-spi/`: in the desktop's runtime directory, it takes the place
+    of the desktop's and removes it as it stops, leaving every application started
+    since unable to reach the desktop's accessibility bus."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime:
+        return "XDG_RUNTIME_DIR is not set"
+    if (Path(runtime) / "bus").exists():
+        return f"{runtime} holds a session bus: the desktop's runtime directory"
+    return None
+
+
 def _linux_desktop() -> Iterator[dict[str, str]]:
     for tool in ("ghostty", "Xvfb", "gdbus"):
         if shutil.which(tool) is None:
             pytest.fail(f"integration tests need {tool}")
+    shared = _own_runtime_dir()
+    if shared:
+        pytest.fail(
+            f"{shared}: run the integration tests as "
+            '`XDG_RUNTIME_DIR="$(mktemp -d)" dbus-run-session -- …`, or the private '
+            "bus's accessibility bus replaces the desktop's and removes it"
+        )
     if _ghostty_on_bus():
         pytest.fail(
             "a Ghostty already owns this session bus: run the integration tests under "

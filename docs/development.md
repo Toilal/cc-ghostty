@@ -41,11 +41,16 @@ Screenshots and Ghostty's log are uploaded as artifacts of each run. Locally (Li
 with Ghostty, Xvfb and `at-spi2-core` installed:
 
 ```sh
-CC_GHOSTTY_INTEGRATION=1 dbus-run-session -- uv run pytest tests/integration
+CC_GHOSTTY_INTEGRATION=1 XDG_RUNTIME_DIR="$(mktemp -d)" dbus-run-session -- uv run pytest tests/integration
 ```
 
 `dbus-run-session` gives the tests a private session bus, so they never reach the
 Ghostty of your desktop (the fixture refuses to run if a Ghostty already owns the bus).
+The runtime directory of their own keeps the accessibility bus that bus starts for
+Ghostty away from your desktop's: in your runtime directory, its socket would take
+the place of your desktop's and be removed with it, leaving every application
+started since unable to read the accessibility tree until you log in again (the
+fixture refuses a runtime directory that holds a session bus).
 On macOS they only run in CI: they drive the machine's Ghostty.
 
 ## Running your working copy as the plugin
