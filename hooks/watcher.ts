@@ -138,7 +138,7 @@ async function readWatched<T>(
 
 /** Follows what the watcher writes in `dir`, for the band: the countdown of a switch
  * away from this session (`pending.json`), else the round's trail (`trail.json`)
- * followed by the rest of the queue (`queue.json`) when this session is on it,
+ * followed by the rest of the queue (`sessions.json`) when this session is on it,
  * shown in each of its sessions so that walking it finds the band already drawn. A draft in the prompt box calls a switch
  * off: the user was writing. One listing of `dir` a look, its files read again only
  * once changed; returns the sessions listed and when to look again. */
