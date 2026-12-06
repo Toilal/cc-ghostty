@@ -340,11 +340,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     signal.add_argument("--order", choices=ORDERS, help="the band's order option")
 
-    _add_command(
+    watch = _add_command(
         sub,
         "watch",
         "bring the sessions waiting for you to the front in turn, once you are idle "
         "(started by the mod)",
+    )
+    watch.add_argument(
+        "--wait",
+        type=float,
+        default=0.0,
+        metavar="SECONDS",
+        help="how long to wait for a running watcher to step down (default 0)",
     )
 
     auto_name = _add_command(

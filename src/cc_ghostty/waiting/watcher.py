@@ -1,12 +1,14 @@
 """The watcher (`cc-ghostty watch`): one per machine, under a lock, looking at the
-desktop every second while sessions run in Ghostty, and restarting itself on new
-code.
+desktop every second while sessions run in Ghostty, restarting itself on new code
+and giving way to a later version of cc-ghostty.
 """
 
 from __future__ import annotations
 
 import fcntl
 import os
+import re
+import signal
 import subprocess
 import time
 import traceback
@@ -16,7 +18,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from cc_ghostty import attention, idle, layout, selfcmd, sessions
+from cc_ghostty import (
+    __version__,
+    attention,
+    idle,
+    layout,
+    procs,
+    selfcmd,
+    sessions,
+)
 from cc_ghostty.waiting import files, moves, roster
 
 if TYPE_CHECKING:
@@ -43,6 +53,14 @@ ANSWER_REACH_SECONDS = 10.0
 ANSWER_QUIET_SECONDS = 1.0
 # Still at the keyboard this long after answering, the user stays.
 ANSWER_STAY_SECONDS = 10.0
+# How long a watcher started to take over waits for the lock, and a request to
+# step down stands.
+HAND_OVER_SECONDS = 10.0
+LOCK_POLL_SECONDS = 0.1
+# The command line of the watchers up to 0.8.0, which record nothing of themselves
+# and heed no request to step down.
+_UNRECORDED_WATCHER = "from cc_ghostty.cli import main; sys.exit(main(['watch']))"
+_VERSION = re.compile(r"\d+(?:\.\d+)*")
 
 
 def _lock_path() -> Path:
@@ -489,15 +507,23 @@ def _return_due(seen: Seen) -> files.Pending | None:
 
 
 @contextmanager
-def _watch_lock() -> Iterator[bool]:
+def _watch_lock(wait: float = 0.0, shared: bool = False) -> Iterator[bool]:
+    """The watcher's lock, tried for `wait` seconds; `shared` to ask whether a
+    watcher holds it, which keeps no other process from asking the same."""
     path = _lock_path()
     path.parent.mkdir(parents=True, exist_ok=True)
+    how = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+    deadline = time.monotonic() + wait
     with path.open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            yield False
-            return
+        while True:
+            try:
+                fcntl.flock(lock, how | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    yield False
+                    return
+                time.sleep(LOCK_POLL_SECONDS)
         try:
             yield True
         finally:
@@ -505,8 +531,41 @@ def _watch_lock() -> Iterator[bool]:
 
 
 def is_watching() -> bool:
-    with _watch_lock() as free:
+    with _watch_lock(shared=True) as free:
         return not free
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    """A version's numbers, to tell which of two releases is the later (`0.10.0`
+    after `0.9.3`); none for a text that starts with no number, which sorts first."""
+    found = _VERSION.match(version)
+    return tuple(int(n) for n in found.group().split(".")) if found else ()
+
+
+def gives_way(version: str, package: str, to_version: str, to_package: str) -> bool:
+    """Whether a watcher of `version`, run from the folder `package`, gives way to
+    cc-ghostty `to_version` in `to_package`: to a later version, and to its own
+    version once its folder is gone (a plugin's version removed from the cache)."""
+    mine, theirs = version_key(version), version_key(to_version)
+    if mine != theirs:
+        return mine < theirs
+    return package != to_package and not Path(package).exists()
+
+
+def _successor(now: float) -> str | None:
+    """The version this watcher was asked to step down for, and does: a later one,
+    asked recently enough for its own watcher to be waiting for the lock still. Any
+    other request is dropped."""
+    asked = files.read_step_down()
+    if asked is None:
+        return None
+    if now - asked.at <= HAND_OVER_SECONDS:
+        if gives_way(__version__, str(selfcmd.PACKAGE), asked.version, asked.package):
+            return asked.version
+        if version_key(asked.version) < version_key(__version__):
+            files.log_event(f"asked to step down for version {asked.version}: refused")
+    files.write_step_down(None)
+    return None
 
 
 def _code_stamp() -> float:
@@ -565,28 +624,50 @@ def _turn(watcher: Watcher) -> bool:
     return True
 
 
-def watch(backend: Backend) -> None:
-    """Run the watcher until the queue is empty; returns at once when another runs.
-    New code on disk (an update, a change while developing) restarts it."""
-    stamp, renewed = _code_stamp(), False
-    with _watch_lock() as mine:
+def watch(backend: Backend, wait: float = 0.0) -> None:
+    """Run the watcher until the queue is empty or a later version asks for its
+    place; returns when another runs, after waiting `wait` seconds for its lock.
+    New code on disk (a change while developing) restarts it."""
+    stamp = _code_stamp()
+    renewed, ended = False, "stopped"
+    with _watch_lock(wait) as mine:
         if not mine:
             return
+        files.write_running(
+            files.Running(
+                __version__,
+                str(selfcmd.PACKAGE),
+                os.getpid(),
+                procs.proc_start(os.getpid()),
+            )
+        )
         # Left by a watcher killed during a countdown.
         files.write_pending(None)
         files.trim_events()
-        files.log_event("watcher started")
+        files.log_event(f"watcher {__version__} started")
         watcher = Watcher(backend)
         failures = _Failures()
         checked = time.time()
+        successor = None
         try:
             while True:
                 try:
+                    if successor := _successor(time.time()):
+                        ended = f"stepped down for version {successor}"
+                        break
                     if not _turn(watcher):
                         break
                     if time.time() - checked >= CODE_CHECK_SECONDS:
                         checked = time.time()
-                        if renewed := _code_stamp() != stamp:
+                        found = _code_stamp()
+                        if found != stamp:
+                            # No file left: the folder of a plugin's version removed.
+                            renewed = found > 0
+                            ended = (
+                                "restarted on new code"
+                                if renewed
+                                else "stopped: its code is gone"
+                            )
                             break
                 except Exception as error:
                     with suppress(Exception):
@@ -600,23 +681,79 @@ def watch(backend: Backend) -> None:
                 failures.clear()
         finally:
             files.write_pending(None)
-            roster.write_roster(None)
-            files.log_event(
-                "watcher restarted on new code" if renewed else "watcher stopped"
-            )
+            # The watcher taking over lists the sessions at its first look: the
+            # bands keep the list meanwhile.
+            if successor is None:
+                roster.write_roster(None)
+            files.write_running(None)
+            files.log_event(f"watcher {ended}")
     if renewed:
-        command = selfcmd.argv("watch")
+        command = _command()
         os.execv(command[0], command)
 
 
-def ensure_watching() -> None:
-    """Start the watcher in the background unless one runs."""
-    if is_watching():
-        return
+def _command() -> list[str]:
+    return selfcmd.argv("watch", "--wait", f"{HAND_OVER_SECONDS:g}")
+
+
+def _start() -> None:
     subprocess.Popen(
-        selfcmd.argv("watch"),
+        _command(),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
+
+
+def _same_state_dir(pid: int) -> bool:
+    """Whether a process keeps its state where this one does (`state.state_dir`):
+    one that does not holds another lock."""
+    name = "XDG_STATE_HOME"
+    if not (os.environ.get(name) or procs.environ_var(pid, name)):
+        name = "HOME"
+    return procs.environ_var(pid, name) == os.environ.get(name)
+
+
+def _end_unrecorded() -> bool:
+    """Ends the watchers that record nothing of themselves (0.8.0 and before, which
+    heed no request), found by their command line; whether there was one."""
+    ended = False
+    for pid in procs.commands_holding(_UNRECORDED_WATCHER):
+        if not _same_state_dir(pid):
+            continue
+        with suppress(OSError):
+            os.kill(pid, signal.SIGTERM)
+            ended = True
+    return ended
+
+
+def ensure_watching() -> None:
+    """Start the watcher in the background unless one runs. One of an earlier
+    version, or of this version in a folder since removed, is replaced: asked to
+    step down while the one started here waits for its lock, so that at no time two
+    run. A later one is left alone. Never waits."""
+    if not is_watching():
+        _start()
+        return
+    running = files.read_running()
+    if running is None or not procs.is_alive(running.pid, running.start):
+        # The lock is held by a watcher without a record: one of a version that
+        # wrote none, else one that is about to write its own.
+        if _end_unrecorded():
+            _start()
+        return
+    here = str(selfcmd.PACKAGE)
+    if not gives_way(running.version, running.package, __version__, here):
+        return
+    now = time.time()
+    asked = files.read_step_down()
+    if (
+        asked is not None
+        and now - asked.at <= HAND_OVER_SECONDS
+        and not gives_way(asked.version, asked.package, __version__, here)
+    ):
+        # A watcher of this version or a later one is already waiting for the lock.
+        return
+    files.write_step_down(files.StepDown(__version__, here, now))
+    _start()

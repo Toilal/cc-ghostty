@@ -2,8 +2,9 @@
 switch announced (`pending.json`), the round's trail (`trail.json`), the question
 the user went to answer (`answering.json`), the pause (`paused-until`, `by-hand`),
 the requests to call a switch off (`cancel`) and to reload the plugins (`reload`),
-the last keystroke the mods note (`keyboard`) and the watcher's log (`events.log`,
-`watch-error.log`).
+the last keystroke the mods note (`keyboard`), the watcher's log (`events.log`,
+`watch-error.log`), the watcher running (`watcher.json`) and the request that it
+give way to a later version (`step-down.json`).
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import traceback
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 from cc_ghostty import registry, state
 
@@ -24,6 +25,8 @@ if TYPE_CHECKING:
 EVENTS_KEPT = 200
 HOME = "home"
 RETURN = "return"
+
+T = TypeVar("T")
 
 
 @dataclass
@@ -58,6 +61,77 @@ class Trail:
 
 def state_dir() -> Path:
     return registry.state_dir() / "waiting"
+
+
+def _read(path: Path, kind: type[T]) -> T | None:
+    data = state.read_json(path)
+    if data is None:
+        return None
+    try:
+        return kind(**data)
+    except (TypeError, ValueError) as error:
+        state.rejected(path, str(error))
+        return None
+
+
+def _write(path: Path, record: Running | StepDown | None) -> None:
+    if record is None:
+        path.unlink(missing_ok=True)
+        return
+    state.write_json(path, asdict(record))
+
+
+@dataclass
+class Running:
+    """The watcher holding the lock: the version and the package folder it runs
+    from, and its process, whose `start` tells it from another given its pid."""
+
+    version: str
+    package: str
+    pid: int
+    start: str | None
+
+    def __post_init__(self) -> None:
+        self.version, self.package = str(self.version), str(self.package)
+        self.pid = int(self.pid)
+
+
+def _running_path() -> Path:
+    return state_dir() / "watcher.json"
+
+
+def read_running() -> Running | None:
+    return _read(_running_path(), Running)
+
+
+def write_running(running: Running | None) -> None:
+    _write(_running_path(), running)
+
+
+@dataclass
+class StepDown:
+    """A later version asking the running watcher for its place at `at`, its own
+    watcher already waiting for the lock."""
+
+    version: str
+    package: str
+    at: float
+
+    def __post_init__(self) -> None:
+        self.version, self.package = str(self.version), str(self.package)
+        self.at = float(self.at)
+
+
+def _step_down_path() -> Path:
+    return state_dir() / "step-down.json"
+
+
+def read_step_down() -> StepDown | None:
+    return _read(_step_down_path(), StepDown)
+
+
+def write_step_down(request: StepDown | None) -> None:
+    _write(_step_down_path(), request)
 
 
 def _pending_path() -> Path:

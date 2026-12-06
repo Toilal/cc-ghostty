@@ -18,6 +18,7 @@ from cc_ghostty import (
 from cc_ghostty.cli import build_parser
 from cc_ghostty.commands import doctor
 from cc_ghostty.ghostty import linux
+from cc_ghostty.waiting import files
 from tests.conftest import write_account
 
 EMAIL = "jane.doe@example.com"
@@ -242,6 +243,7 @@ def test_no_idle_time_warns_only_with_auto_switch_on(machine: Machine) -> None:
 
 
 def test_the_watcher(machine: Machine) -> None:
+    files.write_running(files.Running(__version__, "/opt/cc_ghostty", 1, None))
     assert _check("watcher").status == doctor.OK
     machine.watching = False
     assert _check("watcher").status == doctor.OK
@@ -252,6 +254,37 @@ def test_the_watcher(machine: Machine) -> None:
     assert check.status == doctor.WARN
     assert "not running though 2 session(s) run in Ghostty" in check.detail
     assert "`cc-ghostty waiting log`" in check.detail
+
+
+def test_the_watcher_s_version_shows(machine: Machine) -> None:
+    files.write_running(files.Running(__version__, "/opt/cc_ghostty", 1, None))
+
+    check = _check("watcher")
+
+    assert (check.status, check.detail) == (
+        doctor.OK,
+        f"running, version {__version__}",
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "told"),
+    [
+        ("0.0.1", "running, version 0.0.1; this cc-ghostty is {}: replaced once"),
+        ("999.0.0", "running, version 999.0.0; this cc-ghostty is {}: the later one"),
+        (None, "does not tell its own (0.8.0 or before); this cc-ghostty is {}: repl"),
+    ],
+)
+def test_a_watcher_of_another_version_warns(
+    machine: Machine, version: str | None, told: str
+) -> None:
+    if version is not None:
+        files.write_running(files.Running(version, "/opt/cc_ghostty", 1, None))
+
+    check = _check("watcher")
+
+    assert check.status == doctor.WARN
+    assert told.format(__version__) in check.detail
 
 
 def test_the_watcher_is_not_needed_without_the_band_nor_switches(

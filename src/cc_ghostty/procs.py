@@ -238,6 +238,30 @@ def environ_var(pid: int, name: str) -> str | None:
     return None
 
 
+def commands_holding(text: str) -> list[int]:
+    """The user's other processes whose command line holds `text`."""
+    lines: dict[int, str] = {}
+    if LINUX:
+        for entry in PROC.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                if entry.stat().st_uid != os.getuid():
+                    continue
+                raw = (entry / "cmdline").read_bytes()
+            except OSError:
+                continue
+            lines[int(entry.name)] = raw.replace(b"\0", b" ").decode(errors="replace")
+    else:
+        for line in (_run_ps("-xww", "-o", _columns("pid", "command")) or "").split(
+            "\n"
+        ):
+            pid, _, command = line.strip().partition(" ")
+            if pid.isdigit():
+                lines[int(pid)] = command
+    return [pid for pid, line in lines.items() if text in line and pid != os.getpid()]
+
+
 def terminal_of(pid: int, terminal: str = "ghostty") -> tuple[int, str] | None:
     """The terminal emulator `pid` runs under: its pid and start time."""
     parent = _parent_pid(pid)

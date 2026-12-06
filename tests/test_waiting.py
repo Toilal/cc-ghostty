@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +18,8 @@ from cc_ghostty.ghostty import linux
 from cc_ghostty.waiting import files, moves, roster, watcher
 
 T0 = 1_000_000.0
+# `isolated_home` stubs it: its own tests need the real one.
+real_ensure_watching = watcher.ensure_watching
 
 
 def _session(name: str, in_ghostty: bool = True) -> sessions.Session:
@@ -1220,7 +1224,7 @@ def test_keyboard_interrupt_still_ends_the_watcher(
 def test_what_escapes_the_watcher_goes_to_its_error_log(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def broken(backend: object) -> None:
+    def broken(backend: object, wait: float = 0.0) -> None:
         raise ValueError("unexpected reply")
 
     monkeypatch.setattr(watcher, "watch", broken)
@@ -1512,3 +1516,381 @@ def test_an_answer_under_way_has_the_desktop_asked_for_input(
     moves.go(desktop, "id-web", "id-api", answer=True)
     watching.tick(T0 + 1)
     assert len(asked) == 1
+
+
+@pytest.fixture
+def started(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """The real `ensure_watching`, the watchers it starts listed in place of
+    started, on a machine where no watcher of 0.8.0 or before runs."""
+    commands: list[list[str]] = []
+    run = subprocess.Popen
+
+    def popen(argv: list[str], **options: Any) -> Any:
+        # `procs` asks `ps` off Linux.
+        if argv[0] == "ps":
+            return run(argv, **options)
+        assert options["start_new_session"]
+        commands.append(argv)
+        return None
+
+    monkeypatch.setattr(watcher, "ensure_watching", real_ensure_watching)
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    monkeypatch.setattr(procs, "commands_holding", lambda text: [])
+    return commands
+
+
+def _running(version: str, package: str = "/opt/earlier/cc_ghostty") -> None:
+    """A watcher of `version` holds the lock: this process, for its pid to be one
+    that runs."""
+    files.write_running(files.Running(version, package, os.getpid(), None))
+
+
+@pytest.mark.parametrize(
+    ("earlier", "later"),
+    [
+        ("0.8.0", "0.8.1"),
+        ("0.9.3", "0.10.0"),
+        ("0.99.99", "1.0.0"),
+        ("1.2.3", "1.2.10"),
+        ("", "0.0.1"),
+        ("unknown", "0.0.1"),
+    ],
+)
+def test_versions_are_ordered_by_their_numbers(earlier: str, later: str) -> None:
+    assert watcher.version_key(earlier) < watcher.version_key(later)
+    assert watcher.gives_way(earlier, "/a", later, "/b")
+    assert not watcher.gives_way(later, "/b", earlier, "/a")
+
+
+def test_no_watcher_running_starts_one(started: list[list[str]]) -> None:
+    watcher.ensure_watching()
+
+    assert len(started) == 1
+    assert "['watch', '--wait', '10']" in started[0][-1]
+    assert files.read_step_down() is None
+
+
+def test_a_watcher_of_this_version_is_left_alone(started: list[list[str]]) -> None:
+    with watcher._watch_lock():
+        _running(watcher.__version__, str(selfcmd.PACKAGE))
+
+        watcher.ensure_watching()
+
+    assert started == []
+    assert files.read_step_down() is None
+
+
+def test_a_watcher_of_a_later_version_keeps_running(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, started: list[list[str]]
+) -> None:
+    monkeypatch.setattr(watcher, "__version__", "0.9.0")
+    calls = _ticks(monkeypatch, True, True, False)
+    monkeypatch.setattr(watcher, "_code_stamp", lambda: 1.0)
+    real_turn = watcher._turn
+
+    def turn(watching: watcher.Watcher) -> bool:
+        # A session of an earlier version changes state.
+        monkeypatch.setattr(watcher, "__version__", "0.8.1")
+        watcher.ensure_watching()
+        monkeypatch.setattr(watcher, "__version__", "0.9.0")
+        return real_turn(watching)
+
+    monkeypatch.setattr(watcher, "_turn", turn)
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(calls) == 3
+    assert started == []
+    assert files.read_step_down() is None
+    assert files.events(1)[0].endswith("watcher stopped")
+
+
+def test_a_watcher_of_an_earlier_version_gives_way_to_the_one_started(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, started: list[list[str]]
+) -> None:
+    monkeypatch.setattr(watcher, "__version__", "0.8.1")
+    calls = _ticks(monkeypatch, True, True, True)
+    monkeypatch.setattr(watcher, "_code_stamp", lambda: 1.0)
+    real_turn = watcher._turn
+
+    def turn(watching: watcher.Watcher) -> bool:
+        going_on = real_turn(watching)
+        if len(calls) == 2:
+            # A session of a later version changes state, twice.
+            monkeypatch.setattr(watcher, "__version__", "0.9.0")
+            watcher.ensure_watching()
+            watcher.ensure_watching()
+            monkeypatch.setattr(watcher, "__version__", "0.8.1")
+        return going_on
+
+    monkeypatch.setattr(watcher, "_turn", turn)
+    roster.write_roster([])
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(calls) == 2
+    assert len(started) == 1
+    assert "['watch', '--wait', '10']" in started[0][-1]
+    assert files.events(1)[0].endswith("watcher stepped down for version 0.9.0")
+    assert files.read_running() is None
+    assert roster.roster_path().exists()
+    assert not watcher.is_watching()
+
+
+def test_the_watcher_started_takes_over_once_the_lock_is_free(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, fake_clock: Any
+) -> None:
+    monkeypatch.setattr(watcher, "__version__", "0.9.0")
+    files.write_step_down(
+        files.StepDown("0.9.0", str(selfcmd.PACKAGE), fake_clock.time())
+    )
+    running: list[files.Running | None] = []
+
+    def tick(self: watcher.Watcher, now: float) -> bool:
+        running.append(files.read_running())
+        return False
+
+    monkeypatch.setattr(watcher.Watcher, "tick", tick)
+
+    watcher.watch(desktop, wait=watcher.HAND_OVER_SECONDS)  # type: ignore[arg-type]
+
+    assert running == [
+        files.Running(
+            "0.9.0", str(selfcmd.PACKAGE), os.getpid(), procs.proc_start(os.getpid())
+        )
+    ]
+    assert files.read_step_down() is None
+    assert files.read_running() is None
+    assert not any("refused" in event for event in files.events(10))
+
+
+def test_two_watchers_started_at_once_leave_one(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, sleeps: list[float]
+) -> None:
+    ticked: list[watcher.Watcher] = []
+
+    def tick(self: watcher.Watcher, now: float) -> bool:
+        ticked.append(self)
+        # The other watcher, started as this one was, while this one has the lock.
+        watcher.watch(desktop, wait=watcher.HAND_OVER_SECONDS)  # type: ignore[arg-type]
+        return False
+
+    monkeypatch.setattr(watcher.Watcher, "tick", tick)
+
+    watcher.watch(desktop, wait=watcher.HAND_OVER_SECONDS)  # type: ignore[arg-type]
+
+    assert len(ticked) == 1
+    waited = sum(sleeps)
+    assert 0 <= waited - watcher.HAND_OVER_SECONDS <= 2 * watcher.LOCK_POLL_SECONDS
+    assert [e for e in files.events(10) if "started" in e] == [files.events(10)[0]]
+
+
+def test_a_watcher_refuses_to_step_down_for_an_earlier_version(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, fake_clock: Any
+) -> None:
+    monkeypatch.setattr(watcher, "__version__", "0.9.0")
+    monkeypatch.setattr(watcher, "_code_stamp", lambda: 1.0)
+    calls = _ticks(monkeypatch, True, False)
+    files.write_step_down(
+        files.StepDown("0.8.1", "/opt/earlier/cc_ghostty", fake_clock.time())
+    )
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(calls) == 2
+    assert files.read_step_down() is None
+    logged = files.events(10)
+    assert sum("asked to step down for version 0.8.1: refused" in e for e in logged)
+    assert logged[-1].endswith("watcher stopped")
+
+
+def test_a_request_to_step_down_no_watcher_waits_behind_is_dropped(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, fake_clock: Any
+) -> None:
+    monkeypatch.setattr(watcher, "__version__", "0.9.0")
+    monkeypatch.setattr(watcher, "_code_stamp", lambda: 1.0)
+    calls = _ticks(monkeypatch, True, False)
+    asked_at = fake_clock.time() - watcher.HAND_OVER_SECONDS - 1
+    files.write_step_down(files.StepDown("0.9.1", "/opt/later/cc_ghostty", asked_at))
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(calls) == 2
+    assert files.read_step_down() is None
+    assert files.events(1)[0].endswith("watcher stopped")
+
+
+def test_a_second_caller_leaves_the_taking_over_to_the_first(
+    monkeypatch: pytest.MonkeyPatch, started: list[list[str]], fake_clock: Any
+) -> None:
+    monkeypatch.setattr(watcher, "__version__", "0.9.0")
+    with watcher._watch_lock():
+        _running("0.8.1")
+
+        watcher.ensure_watching()
+        watcher.ensure_watching()
+        assert len(started) == 1
+
+        fake_clock.sleep(watcher.HAND_OVER_SECONDS + 1)
+        watcher.ensure_watching()
+
+    assert len(started) == 2
+    asked = files.read_step_down()
+    assert asked is not None
+    assert (asked.version, asked.package) == ("0.9.0", str(selfcmd.PACKAGE))
+
+
+def test_a_later_caller_asks_over_an_earlier_request(
+    monkeypatch: pytest.MonkeyPatch, started: list[list[str]], fake_clock: Any
+) -> None:
+    with watcher._watch_lock():
+        _running("0.8.1")
+        monkeypatch.setattr(watcher, "__version__", "0.9.0")
+        watcher.ensure_watching()
+
+        monkeypatch.setattr(watcher, "__version__", "0.9.1")
+        watcher.ensure_watching()
+
+    assert len(started) == 2
+    asked = files.read_step_down()
+    assert asked is not None
+    assert asked.version == "0.9.1"
+
+
+def test_a_watcher_of_this_version_whose_folder_is_gone_is_replaced(
+    started: list[list[str]], tmp_path: Path
+) -> None:
+    kept = tmp_path / "kept" / "cc_ghostty"
+    kept.mkdir(parents=True)
+    with watcher._watch_lock():
+        _running(watcher.__version__, str(kept))
+        watcher.ensure_watching()
+        assert started == []
+
+        _running(watcher.__version__, str(tmp_path / "removed" / "cc_ghostty"))
+        watcher.ensure_watching()
+
+    assert len(started) == 1
+    assert files.read_step_down() is not None
+
+
+def test_a_watcher_whose_code_is_gone_stops(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    stamps = iter([1.0, 0.0])
+    monkeypatch.setattr(watcher, "_code_stamp", lambda: next(stamps))
+    _ticks(monkeypatch, *[True] * 10)
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert files.events(1)[0].endswith("watcher stopped: its code is gone")
+    assert not watcher.is_watching()
+
+
+# What every watcher up to 0.8.0 runs as.
+WATCHER_0_8_0 = (
+    "python3 -c import sys; sys.path.insert(0, '/opt/earlier'); "
+    "from cc_ghostty.cli import main; sys.exit(main(['watch']))"
+)
+
+
+def test_the_watchers_started_now_are_told_from_those_that_record_nothing() -> None:
+    assert watcher._UNRECORDED_WATCHER in WATCHER_0_8_0
+    assert not any(watcher._UNRECORDED_WATCHER in word for word in watcher._command())
+
+
+def test_the_user_s_processes_are_found_by_their_command_line_on_linux(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(procs, "LINUX", True)
+    monkeypatch.setattr(procs, "PROC", tmp_path)
+    lines = {
+        "41": WATCHER_0_8_0.replace(" ", "\0", 2),
+        "42": "python3\0-c\0main(['watch', '--wait', '10'])",
+        str(os.getpid()): WATCHER_0_8_0,
+        "self": WATCHER_0_8_0,
+    }
+    for name, line in lines.items():
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "cmdline").write_text(line)
+    (tmp_path / "43").mkdir()
+
+    assert procs.commands_holding(watcher._UNRECORDED_WATCHER) == [41]
+
+
+def test_the_user_s_processes_are_found_by_their_command_line_off_linux(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[tuple[str, ...]] = []
+    table = "\n".join(
+        [
+            f"   41 {WATCHER_0_8_0}",
+            "   42 python3 -c main(['watch', '--wait', '10'])",
+            f"{os.getpid():>5} {WATCHER_0_8_0}",
+        ]
+    )
+    monkeypatch.setattr(procs, "LINUX", False)
+    monkeypatch.setattr(procs, "_run_ps", lambda *args: asked.append(args) or table)
+
+    assert procs.commands_holding(watcher._UNRECORDED_WATCHER) == [41]
+    assert asked == [("-xww", "-o", "pid=,command=")]
+
+
+def test_a_record_of_the_running_watcher_that_cannot_be_read_is_none() -> None:
+    path = files.state_dir() / "watcher.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    path.write_text('{"version": 1, "package": "/opt", "pid": "soon", "start": null}')
+    assert files.read_running() is None
+
+    path.write_text('{"version": "0.9.0"}')
+    assert files.read_running() is None
+
+    path.write_text('{"version": 1, "package": "/opt", "pid": "12", "start": null}')
+    assert files.read_running() == files.Running("1", "/opt", 12, None)
+
+
+def test_a_watcher_that_records_nothing_is_ended_for_the_one_started(
+    monkeypatch: pytest.MonkeyPatch, started: list[list[str]]
+) -> None:
+    asked: list[str] = []
+    monkeypatch.setattr(
+        procs, "commands_holding", lambda text: asked.append(text) or [4242, 4243]
+    )
+    monkeypatch.setattr(
+        procs,
+        "environ_var",
+        lambda pid, name: os.environ.get(name) if pid == 4242 else "/elsewhere",
+    )
+    signals: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "kill", lambda pid, signum: signals.append((pid, signum)))
+    with watcher._watch_lock():
+        watcher.ensure_watching()
+
+    assert asked == [watcher._UNRECORDED_WATCHER]
+    assert signals == [(4242, signal.SIGTERM)]
+    assert len(started) == 1
+
+
+def test_a_lock_held_without_a_record_nor_such_a_watcher_starts_nothing(
+    monkeypatch: pytest.MonkeyPatch, started: list[list[str]]
+) -> None:
+    monkeypatch.setattr(os, "kill", lambda pid, signum: pytest.fail("a signal sent"))
+    with watcher._watch_lock():
+        watcher.ensure_watching()
+
+        files.write_running(files.Running("0.8.1", "/opt/earlier", 2**22 + 1, "gone"))
+        watcher.ensure_watching()
+
+    assert started == []
+    assert files.read_step_down() is None
+
+
+def test_asking_whether_a_watcher_runs_keeps_no_one_from_asking() -> None:
+    with watcher._watch_lock(shared=True) as free:
+        assert free
+        assert not watcher.is_watching()
+
+    with watcher._watch_lock() as mine:
+        assert mine
+        assert watcher.is_watching()
