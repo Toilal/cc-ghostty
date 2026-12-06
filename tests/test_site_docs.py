@@ -552,6 +552,7 @@ def test_every_document_of_the_list_has_its_page(real_pages: dict[str, str]) -> 
         "docs/cli.html",
         "docs/configuration.html",
         "docs/how-it-works.html",
+        "docs/privacy.html",
         "docs/troubleshooting.html",
     ]
     assert sorted(real_pages) == sorted(d.page for d in site_docs.DOCUMENTS)

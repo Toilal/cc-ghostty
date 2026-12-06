@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "cc-ghostty",
-  "description": "Claude Code integration for the Ghostty terminal.",
+  "description": "Claude Code integration for the Ghostty terminal (unofficial, not affiliated with the Ghostty project).",
   "owner": {
     "name": "Toilal",
     "url": "https://github.com/Toilal"
@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "ghostty",
-      "description": "Your Claude Code sessions, at home in Ghostty: all of them listed under your prompt, the one that needs you one key away; one session per repository; tabs, panes and dev servers from one prompt; back after a crash, the next morning or on Monday. Unofficial: not affiliated with the Ghostty project.",
+      "description": "Unofficial, not affiliated with the Ghostty project. Every Claude Code session in Ghostty listed under your prompt, the one waiting for you one key away; tabs, panes and dev servers opened from a prompt; work on another repository handed to its own session; sessions reopened after a crash or a reboot.",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/Toilal/cc-ghostty.git",

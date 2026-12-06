@@ -1,22 +1,26 @@
 {
   "name": "ghostty",
   "version": "0.10.0",
-  "description": "Your Claude Code sessions, at home in Ghostty: all of them listed under your prompt, the one that needs you one key away; one session per repository; tabs, panes and dev servers from one prompt; back after a crash, the next morning or on Monday. Unofficial: not affiliated with the Ghostty project.",
+  "description": "Unofficial, not affiliated with the Ghostty project. Every Claude Code session in Ghostty listed under your prompt, the one waiting for you one key away; tabs, panes and dev servers opened from a prompt; work on another repository handed to its own session; sessions reopened after a crash or a reboot.",
   "author": {
     "name": "Toilal",
     "url": "https://github.com/Toilal"
   },
   "homepage": "https://toilal.github.io/cc-ghostty/",
+  "documentationUrl": "https://toilal.github.io/cc-ghostty/docs/configuration.html",
+  "supportUrl": "https://github.com/Toilal/cc-ghostty/issues",
+  "privacyPolicyUrl": "https://toilal.github.io/cc-ghostty/docs/privacy.html",
   "repository": "https://github.com/Toilal/cc-ghostty",
   "license": "MIT",
+  "icon": "./icon.png",
   "keywords": [
     "ghostty",
     "terminal",
-    "session",
-    "agents",
-    "navigation",
-    "restore",
-    "tabs"
+    "tabs",
+    "panes",
+    "multi-session",
+    "session-restore",
+    "notifications"
   ],
   "types": "./types/ghostty.d.ts",
   "userConfig": {

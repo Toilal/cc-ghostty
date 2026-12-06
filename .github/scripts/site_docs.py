@@ -88,6 +88,13 @@ DOCUMENTS = (
         "tabs and panes, restore them after a crash, check the setup.",
     ),
     Document(
+        "docs/privacy.md",
+        "docs/privacy.html",
+        "Privacy",
+        "cc-ghostty collects no data and makes no network request: what it reads and "
+        "stores on your machine, for how long, and how to delete it.",
+    ),
+    Document(
         "CHANGELOG.md",
         "docs/changelog.html",
         "Changelog",
