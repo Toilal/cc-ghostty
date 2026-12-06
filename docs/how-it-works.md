@@ -31,7 +31,8 @@
   conversation Claude Code moved to a background job resumes that job's
   conversation, not the one it was left showing; the job gets no tab of its own.
   cc-ghostty notes which tab each moved conversation belongs to while both run,
-  since a crash leaves no trace of it in Claude Code's files.
+  since a crash leaves no trace of it in Claude Code's files, and drops the note at
+  the tab's next turn once Claude Code no longer names a job for it.
 
 ### Tabs cc-ghostty opens
 

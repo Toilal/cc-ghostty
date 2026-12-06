@@ -15,7 +15,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from cc_ghostty import __version__, procs, state
+from cc_ghostty import __version__, claude, procs, state
 
 # The one SessionEnd reason that leaves a session restorable: "other" covers signals
 # (SIGHUP, SIGTERM), until Ghostty turns out to have outlived it
@@ -213,10 +213,22 @@ def record_start(hook_input: dict[str, Any]) -> SessionRecord | None:
     return record
 
 
+def _conversation_back(record: SessionRecord) -> bool:
+    """Whether the tab's entry in Claude's registry names no background job any
+    more: Claude Code clears it when the conversation comes back."""
+    own = [
+        entry
+        for entry in claude.live_sessions([record.config_dir])
+        if entry.session_id == record.session_id
+    ]
+    return bool(own) and not any(entry.parked_job_id for entry in own)
+
+
 def record_turn(hook_input: dict[str, Any]) -> None:
-    """Keep up with options changed during the session (`/plugin configure`) and the
-    plugin updated under it (`/reload-plugins`), and record a session the plugin was
-    loaded into after it started (no start hook)."""
+    """Keep up with options changed during the session (`/plugin configure`), the
+    plugin updated under it (`/reload-plugins`) and a conversation back from the
+    background job it was moved to, and record a session the plugin was loaded into
+    after it started (no start hook)."""
     session_id = hook_input.get("session_id")
     if not session_id:
         return
@@ -225,14 +237,20 @@ def record_turn(hook_input: dict[str, Any]) -> None:
         record_start(hook_input)
         return
     options = plugin_options()
+    back = record.parked_into is not None and _conversation_back(record)
 
     def keep_up(record: SessionRecord | None) -> SessionRecord | None:
-        if record is None or (
+        if record is None:
+            return None
+        up_to_date = (
             record.plugin_options == options and record.plugin_version == __version__
-        ):
+        )
+        if up_to_date and not (back and record.parked_into):
             return None
         record.plugin_options = options
         record.plugin_version = __version__
+        if back:
+            record.parked_into = None
         return record
 
     _update(session_id, keep_up)

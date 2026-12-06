@@ -91,6 +91,52 @@ def test_prune_removes_old_finished_records():
     assert [r.session_id for r in registry.all_records()] == ["new"]
 
 
+def _live_entry(home, session_id, **entry):
+    sessions = home / ".claude" / "sessions"
+    sessions.mkdir(parents=True, exist_ok=True)
+    pid = os.getpid()
+    entry = {
+        "pid": pid,
+        "sessionId": session_id,
+        "procStart": procs.proc_start(pid),
+        **entry,
+    }
+    (sessions / f"{session_id}.json").write_text(json.dumps(entry))
+
+
+def test_a_conversation_back_from_the_background_is_no_longer_noted_as_parked(
+    isolated_home,
+):
+    registry.SessionRecord(session_id="tab", cwd="/repo", parked_into="job").save()
+    _live_entry(isolated_home, "tab")
+
+    registry.record_turn({"session_id": "tab", "cwd": "/repo"})
+
+    assert registry.get("tab").parked_into is None
+
+
+@pytest.mark.parametrize("entry", [{"parkedJobId": "job1"}, None])
+def test_a_conversation_still_in_the_background_stays_noted_as_parked(
+    isolated_home, entry
+):
+    registry.SessionRecord(session_id="tab", cwd="/repo", parked_into="job").save()
+    if entry is not None:
+        _live_entry(isolated_home, "tab", **entry)
+
+    registry.record_turn({"session_id": "tab", "cwd": "/repo"})
+
+    assert registry.get("tab").parked_into == "job"
+
+
+def test_a_turn_of_a_session_never_parked_reads_no_entry_of_claude(monkeypatch):
+    from cc_ghostty import claude
+
+    registry.SessionRecord(session_id="s1", cwd="/repo").save()
+    monkeypatch.setattr(claude, "live_sessions", lambda dirs: pytest.fail("read"))
+
+    registry.record_turn({"session_id": "s1", "cwd": "/repo"})
+
+
 def test_a_session_start_indexes_its_config_dir_once(monkeypatch):
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/work")
     registry.record_start({"session_id": "s1", "cwd": "/repo"})
