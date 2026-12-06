@@ -8,6 +8,7 @@ the last keystroke the mods note (`keyboard`) and the watcher's log (`events.log
 
 from __future__ import annotations
 
+import itertools
 import time
 import traceback
 from dataclasses import asdict, dataclass
@@ -236,12 +237,18 @@ def write_error_log(error: BaseException) -> None:
     )
 
 
+_logged = itertools.count(1)
+
+
 def log_event(text: str) -> None:
-    """What the watcher decided and why, for `cc-ghostty waiting log`."""
+    """What the watcher decided and why, for `cc-ghostty waiting log`: the last
+    EVENTS_KEPT events, the file trimmed each time a process added as many."""
     path = _events_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as log:
         log.write(f"{datetime.now():%H:%M:%S} {text}\n")
+    if next(_logged) % EVENTS_KEPT == 0:
+        trim_events()
 
 
 def events(count: int) -> list[str]:

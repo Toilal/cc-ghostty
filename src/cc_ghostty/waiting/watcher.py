@@ -216,6 +216,7 @@ class Watcher:
         """Every read of one look at the desktop: the sessions and their states, the
         user's input, the terminal with the keyboard, the round's trail and the
         pause."""
+        began = time.monotonic()
         live = self.live(now)
         states = attention.all_recorded()
         alive = {s.session_id for s in live}
@@ -228,7 +229,11 @@ class Watcher:
         )
         if not self.needs_idle:
             self.activity = idle.Activity()
-        self.idle_known = self.needs_idle and self.sample(now)
+        # The idle time counts back from the moment it is read: taken as read at
+        # `now`, after reads that took a while, one input would be placed too early,
+        # and seen again, later, by the next sample.
+        sampled_at = now + (time.monotonic() - began)
+        self.idle_known = self.needs_idle and self.sample(sampled_at)
         title = self.backend.focused_title()
         current = roster.focused_session(title, live)
         on_disk = files.read_trail()
@@ -238,7 +243,7 @@ class Watcher:
             live=live,
             states=states,
             idle_known=self.idle_known,
-            idle_for=self.activity.idle_for(now),
+            idle_for=self.activity.idle_for(sampled_at),
             last_input=self.activity.last_input,
             title=title,
             current=current,
@@ -538,6 +543,8 @@ def watch(backend: Backend) -> None:
     with _watch_lock() as mine:
         if not mine:
             return
+        # Left by a watcher killed during a countdown.
+        files.write_pending(None)
         files.trim_events()
         files.log_event("watcher started")
         watcher = Watcher(backend)

@@ -60,6 +60,12 @@ def waiting_first() -> None:
     roster.set_order("waiting")
 
 
+@pytest.fixture(autouse=True)
+def steady_clock(monkeypatch: pytest.MonkeyPatch, fake_clock: Any) -> None:
+    """Reads that take no time unless a test sleeps."""
+    monkeypatch.setattr(fake_clock, "monotonic", lambda: fake_clock.slept)
+
+
 @pytest.fixture
 def live(monkeypatch: pytest.MonkeyPatch) -> list[sessions.Session]:
     found = [_session("api"), _session("web"), _session("docs")]
@@ -1261,3 +1267,59 @@ def test_the_watcher_ticks_once_a_second_while_idle_time_is_unknown(
 
     assert sleeps == [watcher.TICK_SECONDS] * 19
     assert len(asked) == 1
+
+
+def test_a_watcher_starting_removes_the_switch_a_killed_one_left(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    files.write_pending(
+        files.Pending("id-api", "id-web", "web", attention.DONE, T0, T0 + 5)
+    )
+    found: list[files.Pending | None] = []
+
+    def tick(self: watcher.Watcher, now: float) -> bool:
+        found.append(files.read_pending())
+        return False
+
+    monkeypatch.setattr(watcher.Watcher, "tick", tick)
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert found == [None]
+
+
+def test_the_log_stays_bounded_while_one_watcher_logs() -> None:
+    for event in range(1000):
+        files.log_event(f"event {event}")
+
+    logged = files.events(5000)
+    assert len(logged) <= 2 * files.EVENTS_KEPT
+    assert logged[-1].endswith("event 999")
+
+
+def test_one_input_seen_by_a_tick_whose_reads_took_a_while_is_a_lone_input(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, fake_clock: Any
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watching = _watcher(desktop)
+    _run(watching, desktop, [(0, 5)])
+    read = attention.all_recorded
+
+    def read_slowly() -> dict[str, attention.Attention]:
+        fake_clock.sleep(0.2)
+        return read()
+
+    # One input at T0 + 0.9, seen by the tick 0.2 s after it started, then by the
+    # next sample.
+    monkeypatch.setattr(attention, "all_recorded", read_slowly)
+    _run(watching, desktop, [(1, 0.3)])
+    monkeypatch.setattr(attention, "all_recorded", read)
+    desktop.idle = 0.55
+    assert watching.sample(T0 + 1.45)
+
+    _run(watching, desktop, [(3, 2.1)])
+
+    pending = files.read_pending()
+    assert pending is not None
+    assert pending.announced_at == T0 + 3
