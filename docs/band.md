@@ -1,24 +1,26 @@
 # The band of your sessions
 
-Once a second Claude session is open in Ghostty, every session shows the band: at the
-right end of the line under the prompt, where Claude Code shows its modes, the
-sessions before and after this one; on the row below, the sessions at work, the
-questions waiting and a dot per session.
+Once a second Claude session is open in Ghostty, every session shows the band, the
+list of your sessions: at the right end of the line under the prompt, where Claude
+Code shows its modes, the sessions before and after this one; on the row below, the
+sessions at work, the questions waiting and a dot per session. Walking the band is
+going from session to session with its keys.
 
 <img src="media/band.svg" alt="The band under the prompt: the sessions before and after this one, 3 sessions working, a question from api, a dot per session" width="760">
 
 ## What it shows
 
-- **A dot per session**, the full one the session you are in: a heavy orange `⭘` asks
+- **A dot per session**, the full `●` the session shown: a heavy orange `⭘` asks
   you something (a question, a permission), a dotted green `◌` finished its turn and
-  waits for a prompt, a heavy red `⭘` is at work. Past a few sessions, the band counts
-  them instead.
+  waits for a prompt, a heavy red `⭘` is at work, a grey `○` has not told its state
+  yet. Past 20 sessions, the band counts them instead: `3/25`.
 - **The session picked and its neighbours**: the name of the session shown, between
   the ones before and after it, with the keys that reach them.
-- **The questions waiting**, in orange: `? api, web (Ctrl ↑)`, the oldest first, three
-  named at most, then `+N`.
-- **How many sessions are at work**, from two: `3 sessions working (Ctrl ↓)`, a
-  session asking a question counting as at work.
+- **The questions waiting** in the other sessions, in orange: `? api, web (Ctrl ↑)`,
+  the oldest first, three named at most, then `+N`.
+- **How many sessions are at work**: `3 sessions working (Ctrl ↓)`, the session shown
+  included, a session asking a question counting as at work. A single one shows only
+  when it is another session: `1 session working (Ctrl ↓)`.
 - **The countdown of an automatic switch** (`auto_switch`), by the session it goes to.
 
 ## Keys
@@ -52,6 +54,10 @@ Typed at the prompt, with the keys the `keyboard` plugin option picks: with a mo
   (`keybind = shift+arrow_left=unbind`, …).
 - Ctrl+Alt with the arrows never reaches Claude Code: Ghostty moves between panes with
   it, GNOME between workspaces.
+- macOS binds Ctrl with the arrows to Mission Control and Spaces by default: the
+  default `ctrl-arrow` may never reach Claude Code there. Turn those shortcuts off in
+  System Settings > Keyboard > Keyboard Shortcuts > Mission Control, or pick
+  `alt-arrow`. Not yet verified on a Mac.
 
 Unbind them, or pick another `keyboard` choice.
 
@@ -63,7 +69,7 @@ Unbind them, or pick another `keyboard` choice.
   at work); by start (`oldest`, `newest`).
 - **`band`**: at the right end of the line under the prompt, keys only (`hint`, the
   default); on a line of its own above every prompt, with buttons to click (`above`:
-  `[ghostty] ○●○ (Ctrl ←) ◀ api  web  docs ▶ (Ctrl →)`); above the prompt only around
+  `[ghostty] ○●○ (Ctrl ←) ◀ api web docs ▶ (Ctrl →)`); above the prompt only around
   automatic switches (`switches`).
 - **`keyboard`**: the keys above.
 
@@ -72,9 +78,10 @@ Unbind them, or pick another `keyboard` choice.
 Turn on `auto_switch` (`all`, or `questions` for questions and permissions only; `off`
 by default) and, once you have touched neither keyboard nor mouse for a few seconds
 (`auto_switch_delay`, 3), the band counts down 5 seconds to the next session waiting
-for you, then takes you there:
+for you, then takes you there. With `band` at `above`, in `api`, `web` asking a
+question and `docs` done:
 
-> [ghostty] ●○ (Ctrl ←) ◀ Back  api  **web ▶ (Ctrl →)** ⠋ 5s &nbsp;&nbsp; *web waits for your answer · any key stays*
+> [ghostty] ●⭘◌ (Ctrl ←) ◀ docs api **web ▶ (Ctrl →) ⠋ 5s** ? web (Ctrl ↑) &nbsp;&nbsp; *web waits for your answer · any key stays*
 
 - Any key or a mouse move calls it off, and a draft in the prompt keeps you where you
   are. A key pressed always counts as being at work; the mouse only when it really
@@ -82,13 +89,16 @@ for you, then takes you there:
 - It never leaves a session that asks you something, never switches while another
   application has the focus, and switches once per idle spell: the next waits until
   you have done something and stopped again.
-- Once none is left, it brings you back where the round started. Do nothing in the
+- Once none is left, it brings you back to the session the first switch took you
+  from. Do nothing in the
   session it took you to for 30 seconds and it takes you back to the one you were in:
   you did not see it, so it rings again and waits for you.
-- Walking the band yourself pauses the switches for 10 minutes after your last
-  step, which the band says (`switches paused`): **(5) ↻ Auto** (or its key) switches
-  again sooner. Not now? `cc-ghostty waiting pause 1h`.
+- Walking the band yourself pauses the switches, which the band says (`switches
+  paused`). The pause ends by itself 10 minutes after your last step; to switch
+  again sooner, press the band's **↻ Auto** (above the prompt), the keypad's `5`
+  (with a `pad` layout) or run `cc-ghostty waiting resume`. Not now? `cc-ghostty
+  waiting pause 1h`.
 - The switches need GNOME on Linux (or macOS) to tell that you are idle.
 
 How the band and the switches work underneath (the watcher, the queue, the files the
-mod reads): [How it works](how-it-works.md).
+mod reads): [How it works](how-it-works.md#sessions-waiting-for-you).
