@@ -398,6 +398,7 @@ def test_every_call_has_a_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(linux.subprocess, "run", run)
     monkeypatch.setattr(linux.dbus, "call_uint", no_bus)
+    monkeypatch.setattr(linux, "_caller_surface", lambda: None)
     backend = linux.LinuxBackend()
 
     linux._gdbus_activate("/w/1", "split-down")
