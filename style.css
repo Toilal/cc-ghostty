@@ -40,7 +40,7 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; scroll-padding-top: 5.5rem; }
+html { scroll-behavior: smooth; scroll-padding-top: 8.5rem; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
 body {
@@ -73,20 +73,24 @@ p code, dd code, li code { color: var(--chalk); background: var(--raised); paddi
   overflow: clip;
 }
 
+/* The bar: the site's places (the home page, the documents), then, below, the place's
+   own: the home page's sections, or the documents. */
 .tabbar {
   position: sticky;
   top: 0;
   z-index: 5;
+  background: var(--pane);
+  border-bottom: var(--stroke) solid var(--frame);
+}
+.bar {
   display: flex;
   align-items: center;
   gap: 1rem;
   padding: 0.9rem clamp(0.9rem, 2.5vw, 1.6rem);
-  background: var(--pane);
-  border-bottom: var(--stroke) solid var(--frame);
 }
-.tabbar nav { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.bar nav { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .tabbar ul { display: flex; gap: 0.6rem; margin: 0; padding: 2px; list-style: none; }
-.tabbar nav a {
+.bar nav a {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -99,9 +103,28 @@ p code, dd code, li code { color: var(--chalk); background: var(--raised); paddi
   font-weight: 500;
   text-decoration: none;
 }
-.tabbar nav a:hover { border-color: var(--coral); color: var(--chalk); }
-.tabbar nav a[aria-current="true"] { background: var(--coral); border-color: var(--coral); color: var(--pane); }
-.tabbar nav img { border-radius: 4px; }
+.bar nav a:hover { border-color: var(--coral); color: var(--chalk); }
+.bar nav a[aria-current] { background: var(--coral); border-color: var(--coral); color: var(--pane); }
+.bar nav img { border-radius: 4px; }
+.subbar {
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0 clamp(0.9rem, 2.5vw, 1.6rem);
+  border-top: 1px solid #2a2b31;
+}
+.subbar ul { gap: 1.5rem; padding: 0 2px; }
+.subbar a {
+  display: block;
+  padding: 0.65rem 0 0.55rem;
+  border-bottom: 2px solid transparent;
+  color: var(--dim);
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.subbar a:hover { color: var(--chalk); }
+.subbar a[aria-current] { color: var(--chalk); border-bottom-color: var(--coral); }
 .repo { flex: none; display: flex; align-items: center; gap: 0.45rem; font-size: 0.92rem; font-weight: 500; text-decoration: none; }
 .repo svg { flex: none; }
 
@@ -338,4 +361,9 @@ footer p { margin: 0; }
 }
 @media (max-width: 1679.98px) {
   .toc-side { display: none; }
+}
+/* The home page's sections are in the list beside the window, where it shows. */
+@media (min-width: 1680px) {
+  .subbar.sections { display: none; }
+  html:has(.subbar.sections) { scroll-padding-top: 5.5rem; }
 }

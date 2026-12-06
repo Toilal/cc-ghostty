@@ -15,7 +15,7 @@ for (const button of document.querySelectorAll('.copy')) {
 }
 
 const tabs = new Map(
-  [...document.querySelectorAll('.tabbar nav a')].map(a => [a.hash.slice(1), a]),
+  [...document.querySelectorAll('.subbar a')].map(a => [a.hash.slice(1), a]),
 )
 const showing = new Set()
 const select = id => {
@@ -31,7 +31,7 @@ const watcher = new IntersectionObserver(
       else showing.delete(entry.target.id)
     }
     const first = [...tabs.keys()].find(id => showing.has(id))
-    if (first) select(first)
+    select(first)
   },
   { rootMargin: '-30% 0px -60% 0px' },
 )
