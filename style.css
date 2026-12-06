@@ -308,3 +308,34 @@ footer p { margin: 0; }
   .mini-body { padding: 0.8rem; }
   .mini-foot .row { white-space: pre-wrap; }
 }
+
+/* On this page: the page's sections, beside the window where the page leaves room
+   for it, the one read marked. Fixed, it escapes the window's clip. */
+.toc ol { margin: 0; padding: 0; list-style: none; }
+.toc a {
+  display: block;
+  padding: 0.32rem 0 0.32rem 0.9rem;
+  border-left: 2px solid #2a2b31;
+  color: var(--dim);
+  font-size: 0.92rem;
+  line-height: 1.35;
+  text-decoration: none;
+}
+.toc a:hover, .toc a:focus-visible { color: var(--chalk); border-left-color: var(--coral); }
+.toc a[aria-current] { color: var(--chalk); border-left-color: var(--coral); }
+.toc .level-3 a { padding-left: 1.8rem; font-size: 0.88rem; }
+.toc-title, .toc summary { color: var(--dim); font-size: 0.8rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; }
+.toc-title { margin: 0 0 0.8rem; }
+.toc-side {
+  position: fixed;
+  top: 11rem;
+  left: calc(50% + 560px + 2.5rem);
+  width: min(15rem, calc(50% - 560px - 4.5rem));
+  max-height: calc(100vh - 13rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #4a4c56 transparent;
+}
+@media (max-width: 1679.98px) {
+  .toc-side { display: none; }
+}

@@ -5,6 +5,8 @@ this branch as is: no build step, no framework. The plugin's code lives on `deve
 and links to `main` only: a feature's site commit is pushed once the feature is released.
 
 - `index.html`, `style.css`, `main.js`: the page.
+- `toc.js`: the "On this page" list of the page and of the documents' pages, which
+  marks the section being read.
 - `docs/`: a page per document of the repository (`docs/band.md`, `docs/cli.md`,
   `docs/configuration.md`, `docs/troubleshooting.md`, `docs/how-it-works.md` and
   `CHANGELOG.md`), with the images they show. **Generated, never edited by hand**:
