@@ -216,7 +216,7 @@ $ cc-ghostty list --summary
 2026-12-05 18:47  3f2a9c1e-5b7d-4e21-9a0c-2d6f8e1b4c37  user@example.com  api  /work/api
     last active: 2026-12-05 18:47 (15 h ago)
     asked: add a retry to the upload client
-    replied: The upload client now retries three times, with a growing delay.
+    replied: The upload client retries three times, with a growing delay.
 2026-12-05 18:47  9b04d2aa-71c3-4f5e-b2d8-6a9e0c3f5d12  user@example.com  web  /work/web
     last active: 2026-12-05 17:02 (16 h ago)
     asked: why does the login test fail on CI?

@@ -64,7 +64,7 @@ is sending a task to the Claude session of the repository it is about.
   conversation, not the one it was left showing; the job gets no tab of its own.
   cc-ghostty notes which tab each moved conversation belongs to while both run,
   since a crash leaves no trace of it in Claude Code's files, and drops the note at
-  the tab's next turn once Claude Code no longer names a job for it.
+  the tab's next turn once Claude Code names no job for it.
 
 ### Tabs cc-ghostty opens
 
@@ -269,7 +269,9 @@ as text, sits at the right end of the line under the prompt, before Claude Code'
 mode labels (`SessionMode`), its dots, questions and sessions at work on the row
 below. Both rows keep to the width Claude Code's footer leaves them: the pause is
 said in fewer words first, then the neighbours' names are cut, then left out, and the
-questions' names give way to their count (`? 2`). With `band` at `above`, every
+questions' names give way to their count (`? 2`).
+
+With `band` at `above`, every
 session draws the band on a line of its own above the prompt (`AbovePrompt`), with
 buttons to click: ◀ and ▶ go to the session before or after, round the list. With
 `switches`, the band shows above the prompt only while a switch is announced, and in
@@ -285,9 +287,10 @@ picks the keys: the arrows with Ctrl (the default), Shift or Alt, or the keypad'
 `4`, `6`, `7`, `9`, `0`, `1` and `5`, alone or with a modifier. Every key:
 [the band](band.md#keys).
 
-The band's pick moves at each key, and its tab comes to the front once the keys rest
-for 0.6 seconds (`cc-ghostty waiting to`): longer than a held key takes to repeat,
-since a tab switch would stop the repeat. A button of the band moves at once.
+Each key moves the session the band shows (the pick), and that session's tab comes
+to the front once the keys rest for 0.6 seconds (`cc-ghostty waiting to`): longer
+than a held key takes to repeat, since a tab switch would stop the repeat. A button
+of the band moves at once.
 
 The mod decides on each key without awaiting anything: a key's hooks have 50 ms,
 past which the key lands in the prompt box. A keypad digit that still reaches the
@@ -460,24 +463,27 @@ only in sessions running in Ghostty; `ask`, the default, asks in every session.
 
 ## Commands to watch or answer
 
-Inside Ghostty, the mod also adds a `run_in_terminal` tool, whose description says when
-to use it:
-before running a command that keeps running (a dev server, a watcher, `tail -f`), that
-you will want to watch (a long build, a deploy), or that needs you (a login, a
-password, an interactive tool), Claude asks where it should run: **Run it here**
-first (what Claude Code does without the plugin), **Pane on the right**, **Pane below**
-or **New tab** (each remembered and restored like any tab cc-ghostty opens). A guard on
-`Bash` asks the same when Claude runs a typical such command directly (`npm run dev`,
-`docker compose up`, `tail -f`, `ssh host`, `gh auth login`, `make dev`, `tsc
---watch`…). It reads each command of the line (after `&&`, `;`, a newline, inside
-`( )`, `$( )` or backticks, after `then`), past `VAR=value` and wrappers (`env`, `sudo`,
-`nice`, `uv run`, `npx`…), its program by name whatever its path; text in quotes,
-heredocs and comments do not count, nor does a `--watch` among the words `grep`, `echo`
-or `git` are given, or after a bare `--` (but for `npm`, `pnpm`, `yarn`, `bun` and their
-kin, which hand these words on). A command that ends by itself is let through: `--help`
-or `--version`, `--watch=false`, anything under `timeout`,
-`ssh host cmd`, `docker compose up -d`, `tail -f log | grep -m1 ready`, a login reading
-its secret from stdin. "Run it here" is remembered for that command in this session.
+Inside Ghostty, the mod also adds a `run_in_terminal` tool, whose description says
+when to use it: before running a command that keeps running (a dev server, a
+watcher, `tail -f`), that you will want to watch (a long build, a deploy), or that
+needs you (a login, a password, an interactive tool), Claude asks where it should
+run: **Run it here** first (what Claude Code does without the plugin), **Pane on the
+right**, **Pane below** or **New tab** (each remembered and restored like any tab
+cc-ghostty opens).
+
+A guard on `Bash` asks the same when Claude runs a typical such command directly
+(`npm run dev`, `docker compose up`, `tail -f`, `ssh host`, `gh auth login`,
+`make dev`, `tsc --watch`…). It reads each command of the line (after `&&`, `;`, a
+newline, inside `( )`, `$( )` or backticks, after `then`), past `VAR=value` and
+wrappers (`env`, `sudo`, `nice`, `uv run`, `npx`…), its program by name whatever its
+path. Text in quotes, heredocs and comments do not count, nor does a `--watch` among
+the words `grep`, `echo` or `git` are given, or after a bare `--` (but for `npm`,
+`pnpm`, `yarn`, `bun` and their kin, which hand these words on).
+
+A command that ends by itself is let through: `--help` or `--version`,
+`--watch=false`, anything under `timeout`, `ssh host cmd`, `docker compose up -d`,
+`tail -f log | grep -m1 ready`, a login reading its secret from stdin. "Run it here"
+is remembered for that command in this session.
 
 Two more options adjust the commands the guard knows, each entry the first words of a
 command, compared word by word past the wrappers: `run_commands_also` adds some
