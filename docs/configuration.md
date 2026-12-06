@@ -47,6 +47,7 @@ Set by cc-ghostty for the processes it starts, not meant to be set by hand:
 | `CC_GHOSTTY_RUN_ID` | the record of a tab or pane cc-ghostty opened, for its [launcher](how-it-works.md#tabs-cc-ghostty-opens); the mod leaves the session there unnamed |
 | `CC_GHOSTTY_HANDED_OVER_BY` | the session that handed over the task a new tab was opened for: the one its reports go to |
 | `CC_GHOSTTY_COMMAND` | a tab's command line, handed to `/bin/sh` by a login shell that is not sh-like (fish…), and unset before the command runs |
+| `CC_GHOSTTY_PANE` | the script a new pane runs, handed to `/bin/sh` the same way on Linux |
 | `CC_GHOSTTY_HISTORY` | the command a stopped tab's shell puts in its history |
 | `CC_GHOSTTY_ZDOTDIR` | the user's `ZDOTDIR`, kept while that shell (zsh) loads cc-ghostty's rc files |
 

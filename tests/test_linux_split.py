@@ -548,6 +548,51 @@ def test_the_dispatcher_runs_a_fresh_pane_once(pane_shell: Path) -> None:
     assert not list(linux.registry.state_dir().glob("pane-pending*"))
 
 
+def _login_shell(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, body: str
+) -> None:
+    shell = tmp_path / "bin" / name
+    shell.parent.mkdir(exist_ok=True)
+    shell.write_text(f'#!/bin/sh\n[ "$1" = "-l" ] && shift\n{body}')
+    shell.chmod(0o700)
+    monkeypatch.setenv("SHELL", str(shell))
+
+
+@pytest.mark.spawns
+def test_an_sh_like_login_shell_runs_the_pane_itself(
+    pane_shell: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _login_shell(
+        tmp_path, monkeypatch, "bash", 'echo "bash $1" >> "$OUT"\nexec /bin/sh "$@"\n'
+    )
+    _pending(time.time() + 60)
+
+    _new_terminal()
+
+    lines = pane_shell.read_text().splitlines()
+    assert lines[0].startswith(f"bash {linux.pending_pane()}.")
+    assert lines[1:] == ["pane"]
+
+
+@pytest.mark.spawns
+def test_a_login_shell_of_another_kind_hands_the_pane_to_sh(
+    pane_shell: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Like fish: it reads no sh file, and runs a command line it is given.
+    _login_shell(
+        tmp_path,
+        monkeypatch,
+        "fish",
+        '[ "$1" = "-c" ] || { echo refused >> "$OUT"; exit 1; }\nexec /bin/sh "$@"\n',
+    )
+    _pending(time.time() + 60)
+
+    _new_terminal()
+
+    assert pane_shell.read_text().splitlines() == ["pane"]
+    assert not list(linux.registry.state_dir().glob("pane-pending*"))
+
+
 @pytest.mark.spawns
 def test_the_dispatcher_gives_a_login_shell_past_the_deadline(
     pane_shell: Path,
