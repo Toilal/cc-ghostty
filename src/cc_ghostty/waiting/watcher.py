@@ -38,6 +38,11 @@ IDLE_RETRY_SECONDS = 60.0
 FAILURES_BEFORE_GIVING_UP = 10
 LONGEST_BACKOFF_SECONDS = 30.0
 ANSWER_REACH_SECONDS = 10.0
+# After a question is answered, the user is taken on once no input was seen for
+# this long: keys still being typed must not land in the next session.
+ANSWER_QUIET_SECONDS = 1.0
+# Still at the keyboard this long after answering, the user stays.
+ANSWER_STAY_SECONDS = 10.0
 
 
 def _lock_path() -> Path:
@@ -88,6 +93,7 @@ class Watcher:
         self.backend = backend
         self.home: str | None = None
         self.pending: files.Pending | None = None
+        self.answered: tuple[str, float] | None = None
         self.activity = idle.Activity()
         self.idle_spell: float | None = None
         self.switched_while_idle = False
@@ -141,16 +147,12 @@ class Watcher:
         self.pending = pending
         files.write_pending(pending)
 
-    def _back_from_answer(
-        self,
-        current: str | None,
-        states: dict[str, attention.Attention],
-        by_id: dict[str, sessions.Session],
-        now: float,
-    ) -> None:
+    def _back_from_answer(self, seen: Seen) -> None:
         answering = files.read_answering()
         if answering is None:
+            self.answered = None
             return
+        current, states, by_id, now = seen.current, seen.states, seen.by_id, seen.now
         if answering.target not in by_id or answering.origin not in by_id:
             files.write_answering(None)
             return
@@ -167,14 +169,25 @@ class Watcher:
             return
         state = states.get(answering.target)
         if state is not None and state.state == attention.WAITING:
+            self.answered = None
+            return
+        asked = by_id[answering.target]
+        if self.answered is None or self.answered[0] != answering.target:
+            if state is None or state.state != attention.WORKING:
+                # Dismissed (Esc, "Chat about this"): the chain stops here, the user
+                # stays to talk it over.
+                files.write_answering(None)
+                files.log_event(f"{asked.name}'s question dismissed: no way back")
+                return
+            self.answered = (answering.target, now)
+        answered_at = self.answered[1]
+        if now - answered_at > ANSWER_STAY_SECONDS:
+            files.write_answering(None)
+            files.log_event(f"still typing after answering {asked.name}: no way back")
+            return
+        if not _quiet(seen, answered_at):
             return
         files.write_answering(None)
-        asked = by_id[answering.target]
-        if state is None or state.state != attention.WORKING:
-            # Dismissed (Esc, "Chat about this"): the chain stops here, the user
-            # stays to talk it over.
-            files.log_event(f"{asked.name}'s question dismissed: no way back")
-            return
         others = [
             (s.at, sid)
             for sid, s in states.items()
@@ -220,12 +233,17 @@ class Watcher:
         live = self.live(now)
         states = attention.all_recorded()
         alive = {s.session_id for s in live}
-        # The user's input matters only to automatic switches: without any, the
-        # desktop is not asked for it.
-        self.needs_idle = self.pending is not None or any(
-            state.auto_switch != attention.SETTING_OFF
-            for sid, state in states.items()
-            if sid in alive
+        answering = files.read_answering() is not None
+        # The user's input matters only to automatic switches and to the move that
+        # follows an answer: without any, the desktop is not asked for it.
+        self.needs_idle = (
+            self.pending is not None
+            or answering
+            or any(
+                state.auto_switch != attention.SETTING_OFF
+                for sid, state in states.items()
+                if sid in alive
+            )
         )
         if not self.needs_idle:
             self.activity = idle.Activity()
@@ -298,7 +316,7 @@ class Watcher:
         if self.home and (self.home not in seen.by_id or seen.current == self.home):
             self.home = None
         listed = self.publish(seen)
-        self._back_from_answer(seen.current, seen.states, seen.by_id, now)
+        self._back_from_answer(seen)
         settled = not seen.waiting and self.home is None and self.pending is None
         if settled and seen.trail is not None:
             files.write_trail(None)
@@ -357,6 +375,17 @@ class Watcher:
             )
             if left is not None:
                 attention.ring(left.pid)
+
+
+def _quiet(seen: Seen, since: float) -> bool:
+    """No input for ANSWER_QUIET_SECONDS. Where the desktop cannot tell the user's
+    input, the keys the sessions' mods note stand for it, counted from `since` at
+    the earliest."""
+    known = [seen.last_input, files.last_keystroke()]
+    if not seen.idle_known:
+        known.append(since)
+    last = max((t for t in known if t is not None), default=since)
+    return seen.now - last >= ANSWER_QUIET_SECONDS
 
 
 def decide(

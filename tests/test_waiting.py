@@ -81,6 +81,8 @@ def desktop(monkeypatch: pytest.MonkeyPatch, live: list[sessions.Session]) -> De
 
 
 DELAY = 8.0
+# Idle for long enough to be taken on after an answer, not for a switch.
+AT_REST = 5.0
 
 
 def _record(name: str, state: str, at: float, **options: object) -> None:
@@ -935,6 +937,7 @@ def test_a_session_changing_state_shows_in_the_list_at_once(desktop: Desktop) ->
 def test_a_question_answered_takes_the_user_back(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
     watching = _watcher(desktop)
+    desktop.idle = AT_REST
     assert moves.go(desktop, "id-web", "id-api", answer=True) == "web"
     watching.tick(T0)
     assert desktop.focused_sessions == ["web"]
@@ -949,6 +952,7 @@ def test_a_question_answered_takes_the_user_back(desktop: Desktop) -> None:
 def test_no_way_back_once_the_user_went_elsewhere(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
     watching = _watcher(desktop)
+    desktop.idle = AT_REST
     moves.go(desktop, "id-web", "id-api", answer=True)
     watching.tick(T0)
     desktop.focused = "docs"
@@ -963,6 +967,7 @@ def test_no_way_back_once_the_user_went_elsewhere(desktop: Desktop) -> None:
 def test_walking_to_a_session_brings_nobody_back(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
     watching = _watcher(desktop)
+    desktop.idle = AT_REST
     moves.go(desktop, "id-web", "id-api")
     watching.tick(T0)
 
@@ -975,6 +980,7 @@ def test_walking_to_a_session_brings_nobody_back(desktop: Desktop) -> None:
 def test_a_question_dismissed_keeps_the_user_there(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
     watching = _watcher(desktop)
+    desktop.idle = AT_REST
     moves.go(desktop, "id-web", "id-api", answer=True)
     watching.tick(T0)
 
@@ -990,6 +996,7 @@ def test_answered_questions_chain_the_oldest_first_then_back(desktop: Desktop) -
     _record("docs", attention.WAITING, at=2)
     _record("web", attention.WAITING, at=1)
     watching = _watcher(desktop)
+    desktop.idle = AT_REST
     moves.go(desktop, "id-web", "id-api", answer=True)
     watching.tick(T0)
 
@@ -1008,6 +1015,7 @@ def test_a_question_dismissed_in_the_chain_ends_it_there(desktop: Desktop) -> No
     _record("docs", attention.WAITING, at=2)
     _record("web", attention.WAITING, at=1)
     watching = _watcher(desktop)
+    desktop.idle = AT_REST
     moves.go(desktop, "id-web", "id-api", answer=True)
     watching.tick(T0)
     _record("web", attention.WORKING, at=3)
@@ -1392,3 +1400,115 @@ def test_next_leaves_out_the_session_it_is_run_from(
     assert main(["next"]) == 0
 
     assert desktop.focused_sessions == ["web"]
+
+
+def test_the_move_after_an_answer_waits_for_the_keys_to_rest(desktop: Desktop) -> None:
+    _record("web", attention.WAITING, at=0)
+    watching = _watcher(desktop)
+    desktop.idle = AT_REST
+    moves.go(desktop, "id-web", "id-api", answer=True)
+    watching.tick(T0)
+
+    _record("web", attention.WORKING, at=1)
+    _run(watching, desktop, [(1, 0.3)])
+    assert desktop.focused_sessions == ["web"]
+    assert files.read_answering() is not None
+
+    _run(watching, desktop, [(2, 0.4)])
+    assert desktop.focused_sessions == ["web"]
+
+    _run(watching, desktop, [(3, 1.4)])
+    assert desktop.focused_sessions == ["web", "api"]
+    assert files.read_answering() is None
+
+
+def test_focusing_another_tab_calls_the_move_after_an_answer_off(
+    desktop: Desktop,
+) -> None:
+    _record("web", attention.WAITING, at=0)
+    watching = _watcher(desktop)
+    desktop.idle = AT_REST
+    moves.go(desktop, "id-web", "id-api", answer=True)
+    watching.tick(T0)
+    _record("web", attention.WORKING, at=1)
+    _run(watching, desktop, [(1, 0.3)])
+
+    desktop.focused = "docs"
+    _run(watching, desktop, [(2, 1.3), (3, 2.3), (4, 3.3)])
+
+    assert desktop.focused_sessions == ["web"]
+    assert files.read_answering() is None
+
+
+def test_a_user_still_typing_long_after_answering_stays(desktop: Desktop) -> None:
+    _record("web", attention.WAITING, at=0)
+    watching = _watcher(desktop)
+    desktop.idle = AT_REST
+    moves.go(desktop, "id-web", "id-api", answer=True)
+    watching.tick(T0)
+    _record("web", attention.WORKING, at=1)
+
+    stay = int(watcher.ANSWER_STAY_SECONDS)
+    _run(watching, desktop, [(second, 0.2) for second in range(1, stay + 3)])
+    _run(watching, desktop, [(stay + 3, 1.2), (stay + 4, 2.2)])
+
+    assert desktop.focused_sessions == ["web"]
+    assert files.read_answering() is None
+
+
+def test_a_session_asking_again_keeps_the_user_until_that_answer(
+    desktop: Desktop,
+) -> None:
+    _record("web", attention.WAITING, at=0)
+    watching = _watcher(desktop)
+    desktop.idle = AT_REST
+    moves.go(desktop, "id-web", "id-api", answer=True)
+    watching.tick(T0)
+    _record("web", attention.WORKING, at=1)
+    _run(watching, desktop, [(1, 0.3)])
+
+    _record("web", attention.WAITING, at=2)
+    _run(watching, desktop, [(2, 1.3), (3, 2.3)])
+    assert desktop.focused_sessions == ["web"]
+
+    _record("web", attention.WORKING, at=3)
+    _run(watching, desktop, [(4, 3.3)])
+    assert desktop.focused_sessions == ["web", "api"]
+
+
+def test_where_input_cannot_be_told_the_move_after_an_answer_waits_a_second(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    monkeypatch.setattr(idle, "seconds", lambda: None)
+    _record("web", attention.WAITING, at=0, auto_switch=attention.SETTING_OFF)
+    watching = _watcher(desktop)
+    moves.go(desktop, "id-web", "id-api", answer=True)
+    watching.tick(T0)
+
+    _record("web", attention.WORKING, at=1, auto_switch=attention.SETTING_OFF)
+    watching.tick(T0 + 1)
+    assert desktop.focused_sessions == ["web"]
+
+    keyboard = files.state_dir() / "keyboard"
+    keyboard.write_text(str(T0 + 1.5))
+    watching.tick(T0 + 2)
+    assert desktop.focused_sessions == ["web"]
+
+    watching.tick(T0 + 3)
+    assert desktop.focused_sessions == ["web", "api"]
+
+
+def test_an_answer_under_way_has_the_desktop_asked_for_input(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    asked: list[float] = []
+    monkeypatch.setattr(idle, "seconds", lambda: asked.append(1) or AT_REST)
+    _record("web", attention.WAITING, at=0, auto_switch=attention.SETTING_OFF)
+    watching = _watcher(desktop)
+
+    watching.tick(T0)
+    assert asked == []
+
+    moves.go(desktop, "id-web", "id-api", answer=True)
+    watching.tick(T0 + 1)
+    assert len(asked) == 1
