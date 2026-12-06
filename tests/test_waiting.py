@@ -4,20 +4,27 @@ import json
 import os
 import re
 import shutil
+import signal
+import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, idle, layout, selfcmd, sessions, state
+from cc_ghostty import attention, idle, layout, procs, selfcmd, sessions, state
 from cc_ghostty import cli as cli_module
 from cc_ghostty.cli import main
 from cc_ghostty.commands.waiting import duration_seconds
 from cc_ghostty.ghostty import linux
 from cc_ghostty.waiting import files, moves, roster, watcher
+from tests.conftest import FakePs
 from tests.modes import open_to_others, umask
 
 T0 = 1_000_000.0
+# `isolated_home` stubs them: their own tests need the real ones.
+real_ensure_watching = watcher.ensure_watching
+real_environ_var = procs.environ_var
 
 
 def _session(name: str, in_ghostty: bool = True) -> sessions.Session:
@@ -62,6 +69,15 @@ def waiting_first() -> None:
     roster.set_order("waiting")
 
 
+@pytest.fixture(autouse=True)
+def as_on_linux(monkeypatch: pytest.MonkeyPatch, fake_clock: Any) -> None:
+    """The watcher's pace where no read costs a process, whatever the platform the
+    tests run on, and reads that take no time unless a test sleeps."""
+    monkeypatch.setattr(watcher, "SAMPLES_PER_TICK", 4)
+    monkeypatch.setattr(watcher, "TITLE_REFRESH_SECONDS", 0.0)
+    monkeypatch.setattr(fake_clock, "monotonic", lambda: fake_clock.slept)
+
+
 @pytest.fixture
 def live(monkeypatch: pytest.MonkeyPatch) -> list[sessions.Session]:
     found = [_session("api"), _session("web"), _session("docs")]
@@ -77,10 +93,13 @@ def desktop(monkeypatch: pytest.MonkeyPatch, live: list[sessions.Session]) -> De
 
 
 DELAY = 8.0
+# Idle for long enough to be taken on after an answer, not for a switch.
+AT_REST = 5.0
 
 
 def _record(name: str, state: str, at: float, **options: object) -> None:
     options.setdefault("delay", DELAY)
+    options.setdefault("auto_switch", attention.SETTING_ALL)
     attention.record(f"id-{name}", state, **options)  # type: ignore[arg-type]
     found = attention.recorded(f"id-{name}")
     assert found is not None
@@ -349,6 +368,90 @@ def test_the_delay_is_the_session_option(desktop: Desktop) -> None:
 
     _run(watching, desktop, [(0, 8), (5, 13)])
     assert files.read_pending() is None
+    _run(watching, desktop, [(12, 20)])
+    assert files.read_pending() is not None
+
+
+def _start_with(session: str, *options: str) -> None:
+    assert main(["waiting", "start", "--session", f"id-{session}", *options]) == 0
+
+
+def test_options_given_at_a_load_leave_the_state_its_date_and_the_visit_alone(
+    live: list[sessions.Session],
+) -> None:
+    _record("web", attention.DONE, at=T0 - 60)
+    attention.mark_served("id-web")
+
+    _start_with("web", "--auto-switch", "questions", "--delay", "9")
+
+    assert attention.recorded("id-web") == attention.Attention(
+        attention.DONE,
+        at=T0 - 60,
+        auto_switch=attention.SETTING_QUESTIONS,
+        delay=9.0,
+        served=True,
+    )
+
+
+def test_options_given_for_a_session_that_recorded_no_state_record_none(
+    live: list[sessions.Session],
+) -> None:
+    _start_with("web", "--auto-switch", "all", "--delay", "9")
+
+    assert attention.recorded("id-web") is None
+
+
+def test_an_option_left_out_at_a_load_keeps_the_one_recorded(
+    live: list[sessions.Session],
+) -> None:
+    _record("web", attention.DONE, at=T0 - 60, delay=20.0)
+
+    _start_with("web", "--auto-switch", "off")
+    assert main(["waiting", "start", "--order", "tabs"]) == 0
+
+    found = attention.recorded("id-web")
+    assert found is not None
+    assert (found.auto_switch, found.delay) == (attention.SETTING_OFF, 20.0)
+
+
+def test_after_a_load_with_auto_switch_off_a_session_still_done_is_not_switched_to(
+    desktop: Desktop,
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watching = _watcher(desktop)
+
+    _start_with("web", "--auto-switch", "off", "--delay", "8")
+    _run(watching, desktop, [(0, 8), (5, 13), (10, 18)])
+
+    assert files.read_pending() is None
+    assert desktop.focused_sessions == []
+
+
+def test_after_a_load_with_auto_switch_off_the_session_is_not_switched_from(
+    desktop: Desktop,
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watching = _watcher(desktop)
+
+    _start_with("api", "--auto-switch", "off", "--delay", "8")
+    _run(watching, desktop, [(0, 8), (5, 13)])
+
+    assert files.read_pending() is None
+
+
+def test_after_a_load_with_a_new_delay_the_next_switch_waits_for_it(
+    desktop: Desktop,
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watching = _watcher(desktop)
+
+    _start_with("api", "--auto-switch", "all", "--delay", "20")
+    _run(watching, desktop, [(0, 8), (5, 13)])
+    assert files.read_pending() is None
+
     _run(watching, desktop, [(12, 20)])
     assert files.read_pending() is not None
 
@@ -821,7 +924,76 @@ def test_the_watcher_drops_the_sessions_gone_from_the_trail(desktop: Desktop) ->
     assert files.read_trail() is None
 
 
-def test_walking_the_round_pauses_the_switches_until_resumed(
+def _walked_ago(seconds: float) -> None:
+    """The last step of the walk by hand, moved back in time."""
+    path = files.state_dir() / "by-hand"
+    at = path.stat().st_mtime - seconds
+    os.utime(path, (at, at))
+
+
+def test_a_walk_pauses_the_switches_for_ten_minutes_and_no_longer(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    _record("docs", attention.DONE, at=2)
+    assert main(["waiting", "to", "id-api", "--from", "id-web", "--pause"]) == 0
+    watching = _watcher(desktop)
+
+    _walked_ago(files.BY_HAND_SECONDS - 5)
+    _run(watching, desktop, [(0, 8), (5, 13)])
+    assert files.read_pending() is None
+
+    _walked_ago(10)
+    _run(watching, desktop, [(6, 14)])
+    assert files.read_pending() is not None
+
+
+def test_each_step_of_a_walk_restarts_its_ten_minutes(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    assert main(["waiting", "forward", "id-api", "--pause"]) == 0
+    _walked_ago(files.BY_HAND_SECONDS - 5)
+
+    assert main(["waiting", "forward", "id-web", "--pause"]) == 0
+    _walked_ago(10)
+
+    until = files.by_hand_until()
+    assert until is not None
+    assert until - files.time.time() == pytest.approx(files.BY_HAND_SECONDS - 10, abs=2)
+    _walked_ago(files.BY_HAND_SECONDS)
+    assert files.by_hand_until() is None
+
+
+def test_status_tells_when_the_pause_of_a_walk_ends(
+    monkeypatch: pytest.MonkeyPatch,
+    desktop: Desktop,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    assert main(["waiting", "back", "id-web", "--pause"]) == 0
+    until = files.by_hand_until()
+    assert until is not None
+    capsys.readouterr()
+
+    assert main(["waiting"]) == 0
+
+    out = capsys.readouterr().out
+    assert f"Paused until {datetime.fromtimestamp(until):%H:%M}: you walked" in out
+    _walked_ago(files.BY_HAND_SECONDS)
+    assert main(["waiting"]) == 0
+    assert "Paused" not in capsys.readouterr().out
+
+
+def test_resume_lifts_the_pause_of_a_walk_at_once(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
     from cc_ghostty import ghostty
@@ -894,7 +1066,7 @@ def test_walking_without_pause_keeps_the_switches(
 
     assert main(["waiting", "back", "id-web"]) == 0
 
-    assert not files.by_hand()
+    assert files.by_hand_until() is None
 
 
 def test_the_round_is_over_once_nothing_waits(desktop: Desktop) -> None:
@@ -1030,6 +1202,7 @@ def test_a_session_changing_state_shows_in_the_list_at_once(desktop: Desktop) ->
 def test_a_question_answered_takes_the_user_back(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
     watching = _watcher(desktop)
+    desktop.idle = AT_REST
     assert moves.go(desktop, "id-web", "id-api", answer=True) == "web"
     watching.tick(T0)
     assert desktop.focused_sessions == ["web"]
@@ -1044,6 +1217,7 @@ def test_a_question_answered_takes_the_user_back(desktop: Desktop) -> None:
 def test_no_way_back_once_the_user_went_elsewhere(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
     watching = _watcher(desktop)
+    desktop.idle = AT_REST
     moves.go(desktop, "id-web", "id-api", answer=True)
     watching.tick(T0)
     desktop.focused = "docs"
@@ -1058,6 +1232,7 @@ def test_no_way_back_once_the_user_went_elsewhere(desktop: Desktop) -> None:
 def test_walking_to_a_session_brings_nobody_back(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
     watching = _watcher(desktop)
+    desktop.idle = AT_REST
     moves.go(desktop, "id-web", "id-api")
     watching.tick(T0)
 
@@ -1070,6 +1245,7 @@ def test_walking_to_a_session_brings_nobody_back(desktop: Desktop) -> None:
 def test_a_question_dismissed_keeps_the_user_there(desktop: Desktop) -> None:
     _record("web", attention.WAITING, at=0)
     watching = _watcher(desktop)
+    desktop.idle = AT_REST
     moves.go(desktop, "id-web", "id-api", answer=True)
     watching.tick(T0)
 
@@ -1085,6 +1261,7 @@ def test_answered_questions_chain_the_oldest_first_then_back(desktop: Desktop) -
     _record("docs", attention.WAITING, at=2)
     _record("web", attention.WAITING, at=1)
     watching = _watcher(desktop)
+    desktop.idle = AT_REST
     moves.go(desktop, "id-web", "id-api", answer=True)
     watching.tick(T0)
 
@@ -1103,6 +1280,7 @@ def test_a_question_dismissed_in_the_chain_ends_it_there(desktop: Desktop) -> No
     _record("docs", attention.WAITING, at=2)
     _record("web", attention.WAITING, at=1)
     watching = _watcher(desktop)
+    desktop.idle = AT_REST
     moves.go(desktop, "id-web", "id-api", answer=True)
     watching.tick(T0)
     _record("web", attention.WORKING, at=3)
@@ -1307,7 +1485,7 @@ def test_keyboard_interrupt_still_ends_the_watcher(
 def test_what_escapes_the_watcher_goes_to_its_error_log(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def broken(backend: object) -> None:
+    def broken(backend: object, wait: float = 0.0) -> None:
         raise ValueError("unexpected reply")
 
     monkeypatch.setattr(watcher, "watch", broken)
@@ -1362,3 +1540,750 @@ def test_the_watcher_ticks_once_a_second_while_idle_time_is_unknown(
 
     assert sleeps == [watcher.TICK_SECONDS] * 19
     assert len(asked) == 1
+
+
+def test_a_watcher_starting_removes_the_switch_a_killed_one_left(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    files.write_pending(
+        files.Pending("id-api", "id-web", "web", attention.DONE, T0, T0 + 5)
+    )
+    found: list[files.Pending | None] = []
+
+    def tick(self: watcher.Watcher, now: float) -> bool:
+        found.append(files.read_pending())
+        return False
+
+    monkeypatch.setattr(watcher.Watcher, "tick", tick)
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert found == [None]
+
+
+def test_the_log_stays_bounded_while_one_watcher_logs() -> None:
+    for event in range(1000):
+        files.log_event(f"event {event}")
+
+    logged = files.events(5000)
+    assert len(logged) <= 2 * files.EVENTS_KEPT
+    assert logged[-1].endswith("event 999")
+
+
+def test_one_input_seen_by_a_tick_whose_reads_took_a_while_is_a_lone_input(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, fake_clock: Any
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watching = _watcher(desktop)
+    _run(watching, desktop, [(0, 5)])
+    read = attention.all_recorded
+
+    def read_slowly() -> dict[str, attention.Attention]:
+        fake_clock.sleep(0.2)
+        return read()
+
+    # One input at T0 + 0.9, seen by the tick 0.2 s after it started, then by the
+    # next sample.
+    monkeypatch.setattr(attention, "all_recorded", read_slowly)
+    _run(watching, desktop, [(1, 0.3)])
+    monkeypatch.setattr(attention, "all_recorded", read)
+    desktop.idle = 0.55
+    assert watching.sample(T0 + 1.45)
+
+    _run(watching, desktop, [(3, 2.1)])
+
+    pending = files.read_pending()
+    assert pending is not None
+    assert pending.announced_at == T0 + 3
+
+
+def test_next_goes_through_the_queue_one_session_a_call(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    desktop: Desktop,
+    live: list[sessions.Session],
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.DONE, at=1)
+    _record("web", attention.DONE, at=2)
+    _record("docs", attention.DONE, at=3)
+
+    for _ in range(4):
+        assert main(["next"]) == 0
+
+    assert desktop.focused_sessions == ["api", "web", "docs"]
+    assert capsys.readouterr().out.splitlines()[-1] == "No session is waiting for you."
+
+
+def test_next_leaves_out_a_session_visited_and_unchanged_since(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, live: list[sessions.Session]
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.DONE, at=1)
+    _record("web", attention.DONE, at=2)
+    attention.mark_served("id-api")
+
+    assert main(["next"]) == 0
+    assert desktop.focused_sessions == ["web"]
+
+    _record("api", attention.WAITING, at=3)
+    assert main(["next"]) == 0
+    assert desktop.focused_sessions == ["web", "api"]
+
+
+def test_next_takes_a_question_before_an_older_finished_turn(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, live: list[sessions.Session]
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.DONE, at=1)
+    _record("web", attention.WAITING, at=2)
+
+    assert main(["next"]) == 0
+    assert main(["next"]) == 0
+
+    assert desktop.focused_sessions == ["web", "api"]
+
+
+def test_next_leaves_out_the_session_it_is_run_from(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, live: list[sessions.Session]
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(procs, "find_claude_pid", lambda: 77)
+    live[0].pid = 77
+    _record("api", attention.DONE, at=1)
+    _record("web", attention.DONE, at=2)
+
+    assert main(["next"]) == 0
+
+    assert desktop.focused_sessions == ["web"]
+
+
+def test_the_move_after_an_answer_waits_for_the_keys_to_rest(desktop: Desktop) -> None:
+    _record("web", attention.WAITING, at=0)
+    watching = _watcher(desktop)
+    desktop.idle = AT_REST
+    moves.go(desktop, "id-web", "id-api", answer=True)
+    watching.tick(T0)
+
+    _record("web", attention.WORKING, at=1)
+    _run(watching, desktop, [(1, 0.3)])
+    assert desktop.focused_sessions == ["web"]
+    assert files.read_answering() is not None
+
+    _run(watching, desktop, [(2, 0.4)])
+    assert desktop.focused_sessions == ["web"]
+
+    _run(watching, desktop, [(3, 1.4)])
+    assert desktop.focused_sessions == ["web", "api"]
+    assert files.read_answering() is None
+
+
+def test_focusing_another_tab_calls_the_move_after_an_answer_off(
+    desktop: Desktop,
+) -> None:
+    _record("web", attention.WAITING, at=0)
+    watching = _watcher(desktop)
+    desktop.idle = AT_REST
+    moves.go(desktop, "id-web", "id-api", answer=True)
+    watching.tick(T0)
+    _record("web", attention.WORKING, at=1)
+    _run(watching, desktop, [(1, 0.3)])
+
+    desktop.focused = "docs"
+    _run(watching, desktop, [(2, 1.3), (3, 2.3), (4, 3.3)])
+
+    assert desktop.focused_sessions == ["web"]
+    assert files.read_answering() is None
+
+
+def test_a_user_still_typing_long_after_answering_stays(desktop: Desktop) -> None:
+    _record("web", attention.WAITING, at=0)
+    watching = _watcher(desktop)
+    desktop.idle = AT_REST
+    moves.go(desktop, "id-web", "id-api", answer=True)
+    watching.tick(T0)
+    _record("web", attention.WORKING, at=1)
+
+    stay = int(watcher.ANSWER_STAY_SECONDS)
+    _run(watching, desktop, [(second, 0.2) for second in range(1, stay + 3)])
+    _run(watching, desktop, [(stay + 3, 1.2), (stay + 4, 2.2)])
+
+    assert desktop.focused_sessions == ["web"]
+    assert files.read_answering() is None
+
+
+def test_a_session_asking_again_keeps_the_user_until_that_answer(
+    desktop: Desktop,
+) -> None:
+    _record("web", attention.WAITING, at=0)
+    watching = _watcher(desktop)
+    desktop.idle = AT_REST
+    moves.go(desktop, "id-web", "id-api", answer=True)
+    watching.tick(T0)
+    _record("web", attention.WORKING, at=1)
+    _run(watching, desktop, [(1, 0.3)])
+
+    _record("web", attention.WAITING, at=2)
+    _run(watching, desktop, [(2, 1.3), (3, 2.3)])
+    assert desktop.focused_sessions == ["web"]
+
+    _record("web", attention.WORKING, at=3)
+    _run(watching, desktop, [(4, 3.3)])
+    assert desktop.focused_sessions == ["web", "api"]
+
+
+def test_where_input_cannot_be_told_the_move_after_an_answer_waits_a_second(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    monkeypatch.setattr(idle, "seconds", lambda: None)
+    _record("web", attention.WAITING, at=0, auto_switch=attention.SETTING_OFF)
+    watching = _watcher(desktop)
+    moves.go(desktop, "id-web", "id-api", answer=True)
+    watching.tick(T0)
+
+    _record("web", attention.WORKING, at=1, auto_switch=attention.SETTING_OFF)
+    watching.tick(T0 + 1)
+    assert desktop.focused_sessions == ["web"]
+
+    keyboard = files.state_dir() / "keyboard"
+    keyboard.write_text(str(T0 + 1.5))
+    watching.tick(T0 + 2)
+    assert desktop.focused_sessions == ["web"]
+
+    watching.tick(T0 + 3)
+    assert desktop.focused_sessions == ["web", "api"]
+
+
+def test_an_answer_under_way_has_the_desktop_asked_for_input(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    asked: list[float] = []
+    monkeypatch.setattr(idle, "seconds", lambda: asked.append(1) or AT_REST)
+    _record("web", attention.WAITING, at=0, auto_switch=attention.SETTING_OFF)
+    watching = _watcher(desktop)
+
+    watching.tick(T0)
+    assert asked == []
+
+    moves.go(desktop, "id-web", "id-api", answer=True)
+    watching.tick(T0 + 1)
+    assert len(asked) == 1
+
+
+@pytest.fixture
+def started(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """The real `ensure_watching`, the watchers it starts listed in place of
+    started, on a machine where no watcher of 0.8.0 or before runs."""
+    commands: list[list[str]] = []
+    run = subprocess.Popen
+
+    def popen(argv: list[str], **options: Any) -> Any:
+        # `procs` asks `ps` off Linux.
+        if argv[0] == "ps":
+            return run(argv, **options)
+        assert options["start_new_session"]
+        commands.append(argv)
+        return None
+
+    monkeypatch.setattr(watcher, "ensure_watching", real_ensure_watching)
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    monkeypatch.setattr(procs, "commands_ending", lambda text: [])
+    return commands
+
+
+def _running(version: str, package: str = "/opt/earlier/cc_ghostty") -> None:
+    """A watcher of `version` holds the lock: this process, for its pid to be one
+    that runs."""
+    files.write_running(files.Running(version, package, os.getpid(), None))
+
+
+@pytest.mark.parametrize(
+    ("earlier", "later"),
+    [
+        ("0.8.0", "0.8.1"),
+        ("0.9.3", "0.10.0"),
+        ("0.99.99", "1.0.0"),
+        ("1.2.3", "1.2.10"),
+        ("", "0.0.1"),
+        ("unknown", "0.0.1"),
+    ],
+)
+def test_versions_are_ordered_by_their_numbers(earlier: str, later: str) -> None:
+    assert watcher.version_key(earlier) < watcher.version_key(later)
+    assert watcher.gives_way(earlier, "/a", later, "/b")
+    assert not watcher.gives_way(later, "/b", earlier, "/a")
+
+
+def test_no_watcher_running_starts_one(started: list[list[str]]) -> None:
+    watcher.ensure_watching()
+
+    assert len(started) == 1
+    assert "['watch', '--wait', '10']" in started[0][-1]
+    assert files.read_step_down() is None
+
+
+def test_a_watcher_of_this_version_is_left_alone(started: list[list[str]]) -> None:
+    with watcher._watch_lock():
+        _running(watcher.__version__, str(selfcmd.PACKAGE))
+
+        watcher.ensure_watching()
+
+    assert started == []
+    assert files.read_step_down() is None
+
+
+def test_a_watcher_of_a_later_version_keeps_running(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, started: list[list[str]]
+) -> None:
+    monkeypatch.setattr(watcher, "__version__", "0.9.0")
+    calls = _ticks(monkeypatch, True, True, False)
+    monkeypatch.setattr(watcher, "_code_stamp", lambda: 1.0)
+    real_turn = watcher._turn
+
+    def turn(watching: watcher.Watcher) -> bool:
+        # A session of an earlier version changes state.
+        monkeypatch.setattr(watcher, "__version__", "0.8.1")
+        watcher.ensure_watching()
+        monkeypatch.setattr(watcher, "__version__", "0.9.0")
+        return real_turn(watching)
+
+    monkeypatch.setattr(watcher, "_turn", turn)
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(calls) == 3
+    assert started == []
+    assert files.read_step_down() is None
+    assert files.events(1)[0].endswith("watcher stopped")
+
+
+def test_a_watcher_of_an_earlier_version_gives_way_to_the_one_started(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, started: list[list[str]]
+) -> None:
+    monkeypatch.setattr(watcher, "__version__", "0.8.1")
+    calls = _ticks(monkeypatch, True, True, True)
+    monkeypatch.setattr(watcher, "_code_stamp", lambda: 1.0)
+    real_turn = watcher._turn
+
+    def turn(watching: watcher.Watcher) -> bool:
+        going_on = real_turn(watching)
+        if len(calls) == 2:
+            # A session of a later version changes state, twice.
+            monkeypatch.setattr(watcher, "__version__", "0.9.0")
+            watcher.ensure_watching()
+            watcher.ensure_watching()
+            monkeypatch.setattr(watcher, "__version__", "0.8.1")
+        return going_on
+
+    monkeypatch.setattr(watcher, "_turn", turn)
+    roster.write_roster([])
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(calls) == 2
+    assert len(started) == 1
+    assert "['watch', '--wait', '10']" in started[0][-1]
+    assert files.events(1)[0].endswith("watcher stepped down for version 0.9.0")
+    assert files.read_running() is None
+    assert roster.roster_path().exists()
+    assert not watcher.is_watching()
+
+
+def test_the_watcher_started_takes_over_once_the_lock_is_free(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, fake_clock: Any
+) -> None:
+    monkeypatch.setattr(watcher, "__version__", "0.9.0")
+    files.write_step_down(
+        files.StepDown("0.9.0", str(selfcmd.PACKAGE), fake_clock.time())
+    )
+    running: list[files.Running | None] = []
+
+    def tick(self: watcher.Watcher, now: float) -> bool:
+        running.append(files.read_running())
+        return False
+
+    monkeypatch.setattr(watcher.Watcher, "tick", tick)
+
+    watcher.watch(desktop, wait=watcher.HAND_OVER_SECONDS)  # type: ignore[arg-type]
+
+    assert running == [
+        files.Running(
+            "0.9.0", str(selfcmd.PACKAGE), os.getpid(), procs.proc_start(os.getpid())
+        )
+    ]
+    assert files.read_step_down() is None
+    assert files.read_running() is None
+    assert not any("refused" in event for event in files.events(10))
+
+
+def test_two_watchers_started_at_once_leave_one(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, sleeps: list[float]
+) -> None:
+    ticked: list[watcher.Watcher] = []
+
+    def tick(self: watcher.Watcher, now: float) -> bool:
+        ticked.append(self)
+        # The other watcher, started as this one was, while this one has the lock.
+        watcher.watch(desktop, wait=watcher.HAND_OVER_SECONDS)  # type: ignore[arg-type]
+        return False
+
+    monkeypatch.setattr(watcher.Watcher, "tick", tick)
+
+    watcher.watch(desktop, wait=watcher.HAND_OVER_SECONDS)  # type: ignore[arg-type]
+
+    assert len(ticked) == 1
+    waited = sum(sleeps)
+    assert 0 <= waited - watcher.HAND_OVER_SECONDS <= 2 * watcher.LOCK_POLL_SECONDS
+    assert [e for e in files.events(10) if "started" in e] == [files.events(10)[0]]
+
+
+def test_a_watcher_refuses_to_step_down_for_an_earlier_version(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, fake_clock: Any
+) -> None:
+    monkeypatch.setattr(watcher, "__version__", "0.9.0")
+    monkeypatch.setattr(watcher, "_code_stamp", lambda: 1.0)
+    calls = _ticks(monkeypatch, True, False)
+    files.write_step_down(
+        files.StepDown("0.8.1", "/opt/earlier/cc_ghostty", fake_clock.time())
+    )
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(calls) == 2
+    assert files.read_step_down() is None
+    logged = files.events(10)
+    assert sum("asked to step down for version 0.8.1: refused" in e for e in logged)
+    assert logged[-1].endswith("watcher stopped")
+
+
+def test_a_request_to_step_down_no_watcher_waits_behind_is_dropped(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, fake_clock: Any
+) -> None:
+    monkeypatch.setattr(watcher, "__version__", "0.9.0")
+    monkeypatch.setattr(watcher, "_code_stamp", lambda: 1.0)
+    calls = _ticks(monkeypatch, True, False)
+    asked_at = fake_clock.time() - watcher.HAND_OVER_SECONDS - 1
+    files.write_step_down(files.StepDown("0.9.1", "/opt/later/cc_ghostty", asked_at))
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(calls) == 2
+    assert files.read_step_down() is None
+    assert files.events(1)[0].endswith("watcher stopped")
+
+
+def test_a_second_caller_leaves_the_taking_over_to_the_first(
+    monkeypatch: pytest.MonkeyPatch, started: list[list[str]], fake_clock: Any
+) -> None:
+    monkeypatch.setattr(watcher, "__version__", "0.9.0")
+    with watcher._watch_lock():
+        _running("0.8.1")
+
+        watcher.ensure_watching()
+        watcher.ensure_watching()
+        assert len(started) == 1
+
+        fake_clock.sleep(watcher.HAND_OVER_SECONDS + 1)
+        watcher.ensure_watching()
+
+    assert len(started) == 2
+    asked = files.read_step_down()
+    assert asked is not None
+    assert (asked.version, asked.package) == ("0.9.0", str(selfcmd.PACKAGE))
+
+
+def test_a_later_caller_asks_over_an_earlier_request(
+    monkeypatch: pytest.MonkeyPatch, started: list[list[str]], fake_clock: Any
+) -> None:
+    with watcher._watch_lock():
+        _running("0.8.1")
+        monkeypatch.setattr(watcher, "__version__", "0.9.0")
+        watcher.ensure_watching()
+
+        monkeypatch.setattr(watcher, "__version__", "0.9.1")
+        watcher.ensure_watching()
+
+    assert len(started) == 2
+    asked = files.read_step_down()
+    assert asked is not None
+    assert asked.version == "0.9.1"
+
+
+def test_a_watcher_of_this_version_whose_folder_is_gone_is_replaced(
+    started: list[list[str]], tmp_path: Path
+) -> None:
+    kept = tmp_path / "kept" / "cc_ghostty"
+    kept.mkdir(parents=True)
+    with watcher._watch_lock():
+        _running(watcher.__version__, str(kept))
+        watcher.ensure_watching()
+        assert started == []
+
+        _running(watcher.__version__, str(tmp_path / "removed" / "cc_ghostty"))
+        watcher.ensure_watching()
+
+    assert len(started) == 1
+    assert files.read_step_down() is not None
+
+
+def test_a_watcher_whose_code_is_gone_stops(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    stamps = iter([1.0, 0.0])
+    monkeypatch.setattr(watcher, "_code_stamp", lambda: next(stamps))
+    _ticks(monkeypatch, *[True] * 10)
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert files.events(1)[0].endswith("watcher stopped: its code is gone")
+    assert not watcher.is_watching()
+
+
+# What every watcher up to 0.8.0 runs as.
+WATCHER_0_8_0 = (
+    "python3 -c import sys; sys.path.insert(0, '/opt/earlier'); "
+    "from cc_ghostty.cli import main; sys.exit(main(['watch']))"
+)
+
+
+def test_the_watchers_started_now_are_told_from_those_that_record_nothing() -> None:
+    assert watcher._UNRECORDED_WATCHER in WATCHER_0_8_0
+    assert not any(watcher._UNRECORDED_WATCHER in word for word in watcher._command())
+
+
+def test_the_user_s_processes_are_found_by_their_command_line_on_linux(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(procs, "LINUX", True)
+    monkeypatch.setattr(procs, "PROC", tmp_path)
+    lines = {
+        "41": WATCHER_0_8_0.replace(" ", "\0", 2),
+        "42": "python3\0-c\0main(['watch', '--wait', '10'])",
+        "44": f"grep\0-rn\0{watcher._UNRECORDED_WATCHER}\0src",
+        str(os.getpid()): WATCHER_0_8_0,
+        "self": WATCHER_0_8_0,
+    }
+    for name, line in lines.items():
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "cmdline").write_text(line)
+    (tmp_path / "43").mkdir()
+
+    assert procs.commands_ending(watcher._UNRECORDED_WATCHER) == [41]
+
+
+def test_the_user_s_processes_are_found_by_their_command_line_off_linux(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[tuple[str, ...]] = []
+    table = "\n".join(
+        [
+            f"   41 {WATCHER_0_8_0}",
+            "   42 python3 -c main(['watch', '--wait', '10'])",
+            f"   44 grep -rn {watcher._UNRECORDED_WATCHER} src",
+            f"{os.getpid():>5} {WATCHER_0_8_0}",
+        ]
+    )
+    monkeypatch.setattr(procs, "LINUX", False)
+    monkeypatch.setattr(procs, "_run_ps", lambda *args: asked.append(args) or table)
+
+    assert procs.commands_ending(watcher._UNRECORDED_WATCHER) == [41]
+    assert asked == [("-xww", "-o", "pid=,command=")]
+
+
+def test_a_record_of_the_running_watcher_that_cannot_be_read_is_none() -> None:
+    path = files.state_dir() / "watcher.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    path.write_text('{"version": 1, "package": "/opt", "pid": "soon", "start": null}')
+    assert files.read_running() is None
+
+    path.write_text('{"version": "0.9.0"}')
+    assert files.read_running() is None
+
+    path.write_text('{"version": 1, "package": "/opt", "pid": "12", "start": null}')
+    assert files.read_running() == files.Running("1", "/opt", 12, None)
+
+
+def test_a_watcher_that_records_nothing_is_ended_for_the_one_started(
+    monkeypatch: pytest.MonkeyPatch, started: list[list[str]]
+) -> None:
+    asked: list[str] = []
+    monkeypatch.setattr(
+        procs, "commands_ending", lambda text: asked.append(text) or [4242, 4243]
+    )
+    monkeypatch.setattr(
+        procs,
+        "environ_var",
+        lambda pid, name: os.environ.get(name) if pid == 4242 else "/elsewhere",
+    )
+    signals: list[tuple[int, int]] = []
+    monkeypatch.setattr(os, "kill", lambda pid, signum: signals.append((pid, signum)))
+    with watcher._watch_lock():
+        watcher.ensure_watching()
+
+    assert asked == [watcher._UNRECORDED_WATCHER]
+    assert signals == [(4242, signal.SIGTERM)]
+    assert len(started) == 1
+
+
+def test_a_lock_held_without_a_record_nor_such_a_watcher_starts_nothing(
+    monkeypatch: pytest.MonkeyPatch, started: list[list[str]]
+) -> None:
+    monkeypatch.setattr(os, "kill", lambda pid, signum: pytest.fail("a signal sent"))
+    with watcher._watch_lock():
+        watcher.ensure_watching()
+
+        files.write_running(files.Running("0.8.1", "/opt/earlier", 2**22 + 1, "gone"))
+        watcher.ensure_watching()
+
+    assert started == []
+    assert files.read_step_down() is None
+
+
+def test_asking_whether_a_watcher_runs_keeps_no_one_from_asking() -> None:
+    with watcher._watch_lock(shared=True) as free:
+        assert free
+        assert not watcher.is_watching()
+
+    with watcher._watch_lock() as mine:
+        assert mine
+        assert watcher.is_watching()
+
+
+def _claude_sessions(fake_ps: FakePs, home: Path, count: int) -> None:
+    directory = home / ".claude" / "sessions"
+    directory.mkdir(parents=True)
+    for index in range(count):
+        pid = 2000 + index
+        fake_ps.processes[pid] = (1, "04:00", "/usr/local/bin/claude")
+        entry = {"pid": pid, "sessionId": f"s{index}", "cwd": "/work/api"}
+        (directory / f"{pid}.json").write_text(json.dumps(entry))
+
+
+def test_off_linux_a_session_s_environment_is_asked_once(
+    monkeypatch: pytest.MonkeyPatch, fake_ps: FakePs, isolated_home: Path
+) -> None:
+    _claude_sessions(fake_ps, isolated_home, 5)
+    asked: list[int] = []
+
+    def ps_e(pid: int) -> str:
+        asked.append(pid)
+        return "claude HOME=/home/user TERM_PROGRAM=ghostty"
+
+    monkeypatch.setattr(procs, "environ_var", real_environ_var)
+    monkeypatch.setattr(procs, "_ps_e", ps_e)
+    monkeypatch.setattr(procs, "_environments", {})
+    monkeypatch.setattr(idle, "seconds", lambda: 0.0)
+    watching = watcher.Watcher(Desktop(focused=None))  # type: ignore[arg-type]
+
+    for tick in range(10):
+        watching.tick(T0 + tick * watcher.LIVE_REFRESH_SECONDS)
+
+    assert len(watching._live) == 5
+    assert all(session.in_ghostty for session in watching._live)
+    assert sorted(asked) == [2000, 2001, 2002, 2003, 2004]
+
+    fake_ps.processes[2000] = (1, "00:01", "/usr/local/bin/claude")
+    monkeypatch.setattr(FakePs, "LSTART", "Wed Dec  2 11:30:00 2026")
+    procs.environ_var(2000, "TERM_PROGRAM")
+    with procs.snapshot():
+        procs.environ_var(2000, "TERM_PROGRAM")
+        procs.environ_var(2000, "GHOSTTY_SURFACE_ID")
+    assert asked.count(2000) == 3
+
+
+class CountingDesktop(Desktop):
+    def __init__(self, focused: str | None) -> None:
+        super().__init__(focused)
+        self.title_reads = 0
+
+    def focused_title(self) -> str | None:
+        self.title_reads += 1
+        return super().focused_title()
+
+
+def test_where_the_title_costs_a_process_it_is_read_at_every_tick_only_while_one_waits(
+    monkeypatch: pytest.MonkeyPatch, live: list[sessions.Session]
+) -> None:
+    monkeypatch.setattr(watcher, "TITLE_REFRESH_SECONDS", 5.0)
+    monkeypatch.setattr(idle, "seconds", lambda: pytest.fail("idle time asked"))
+    desktop = CountingDesktop(focused="api")
+    for name in ("api", "web", "docs"):
+        _record(name, attention.WORKING, at=0, auto_switch=attention.SETTING_OFF)
+    watching = _watcher(desktop)
+
+    for second in range(10):
+        watching.tick(T0 + second)
+    assert desktop.title_reads == 2
+
+    _record("web", attention.WAITING, at=1, auto_switch=attention.SETTING_OFF)
+    for second in range(10, 15):
+        watching.tick(T0 + second)
+    assert desktop.title_reads == 2 + 5
+
+    desktop.focused = "web"
+    for second in range(15, 20):
+        watching.tick(T0 + second)
+    assert attention.recorded("id-web").served  # type: ignore[union-attr]
+    assert desktop.title_reads == 2 + 5 + 1
+
+
+def test_where_the_idle_time_costs_a_process_it_is_read_once_a_tick(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, sleeps: list[float]
+) -> None:
+    monkeypatch.setattr(watcher, "SAMPLES_PER_TICK", 1)
+    monkeypatch.setattr(watcher, "_code_stamp", lambda: 1.0)
+    asked: list[float] = []
+    monkeypatch.setattr(idle, "seconds", lambda: asked.append(1) or 0.0)
+    _record("api", attention.WORKING, at=0)
+    real_tick = watcher.Watcher.tick
+    turns = iter(range(6))
+
+    def tick(self: watcher.Watcher, now: float) -> bool:
+        return next(turns) < 5 and real_tick(self, now)
+
+    monkeypatch.setattr(watcher.Watcher, "tick", tick)
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(asked) == 5
+    assert sleeps == [watcher.TICK_SECONDS] * 5
+
+
+def test_input_seen_by_two_ticks_in_a_row_ends_the_idle_spell_read_once_a_tick(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    monkeypatch.setattr(watcher, "SAMPLES_PER_TICK", 1)
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watching = _watcher(desktop)
+
+    _run(watching, desktop, [(0, 5), (1, 0.6), (2, 0.2), (4, 2.2)])
+    assert files.read_pending() is None
+
+    _run(watching, desktop, [(9.8, 8)])
+    assert files.read_pending() is not None
+
+
+def test_a_lone_input_stays_one_where_the_idle_time_is_read_once_a_tick(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    monkeypatch.setattr(watcher, "SAMPLES_PER_TICK", 1)
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watching = _watcher(desktop)
+
+    _run(watching, desktop, [(0, 5), (1, 0.6), (2, 1.6), (3, 2.6)])
+
+    pending = files.read_pending()
+    assert pending is not None
+    assert pending.announced_at == T0 + 3

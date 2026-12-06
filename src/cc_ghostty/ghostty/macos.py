@@ -21,7 +21,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from cc_ghostty import procs, sessions
+from cc_ghostty import layout, procs, sessions
 from cc_ghostty.ghostty import (
     Beside,
     Error,
@@ -218,16 +218,7 @@ class Terminal:
 
     @property
     def title(self) -> str:
-        return _bare(self.name)
-
-
-def _bare(name: str) -> str:
-    """A name without the glyph in front: Claude Code's status (✳, ◐…) or a command
-    tab's ▶."""
-    return name.lstrip().lstrip(_GLYPHS).strip()
-
-
-_GLYPHS = "✳◐◓◑◒·✻✽✶✢*⠂⠐▶ "
+        return layout.title_key(self.name)
 
 
 FOCUSED_TITLE = _script(
@@ -293,7 +284,7 @@ def find_terminal(terminals: Sequence[Terminal], session: Session) -> Terminal |
     """The terminal showing `session`: by its name in the title, else the only
     terminal in its directory."""
     if session.name:
-        named = [t for t in terminals if t.title == _bare(session.name)]
+        named = [t for t in terminals if t.title == layout.title_key(session.name)]
         if len(named) == 1:
             return named[0]
     in_dir = [t for t in terminals if _same_dir(t.working_directory, session.cwd)]
@@ -372,7 +363,7 @@ class MacOSBackend:
         return osascript(ON_TERMINAL_ACTION, terminal.id, "equalize_splits") == "ok"
 
     def _titled(self, title: str) -> Terminal | None:
-        found = [t for t in self.terminals() if t.title == title]
+        found = [t for t in self.terminals() if t.title == layout.title_key(title)]
         return found[0] if len(found) == 1 else None
 
     def _caller(self) -> Session | None:

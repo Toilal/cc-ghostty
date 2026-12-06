@@ -1,12 +1,14 @@
 """The watcher (`cc-ghostty watch`): one per machine, under a lock, looking at the
-desktop every second while sessions run in Ghostty, and restarting itself on new
-code.
+desktop every second while sessions run in Ghostty, restarting itself on new code
+and giving way to a later version of cc-ghostty.
 """
 
 from __future__ import annotations
 
 import fcntl
 import os
+import re
+import signal
 import subprocess
 import time
 import traceback
@@ -16,7 +18,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from cc_ghostty import attention, idle, layout, selfcmd, sessions, state
+from cc_ghostty import (
+    __version__,
+    attention,
+    idle,
+    layout,
+    procs,
+    selfcmd,
+    sessions,
+    state,
+)
 from cc_ghostty.waiting import files, moves, roster
 
 if TYPE_CHECKING:
@@ -26,7 +37,12 @@ COUNTDOWN_SECONDS = 5.0
 RETURN_SECONDS = 30.0
 CODE_CHECK_SECONDS = 5.0
 TICK_SECONDS = 1.0
-SAMPLES_PER_TICK = 4
+# Reading the idle time is a call on a kept D-Bus connection on Linux, a process
+# elsewhere.
+SAMPLES_PER_TICK = 4 if procs.LINUX else 1
+# Off Linux the focused title costs a process: read at this pace while no session
+# waits and no switch is under way, at every tick otherwise.
+TITLE_REFRESH_SECONDS = 0.0 if procs.LINUX else 5.0
 LIVE_REFRESH_SECONDS = 5.0
 # Ghostty's tabs are walked again when the sessions or the focused terminal change
 # (a tab opened or closed, the user moving between tabs and panes), else at this
@@ -38,6 +54,19 @@ IDLE_RETRY_SECONDS = 60.0
 FAILURES_BEFORE_GIVING_UP = 10
 LONGEST_BACKOFF_SECONDS = 30.0
 ANSWER_REACH_SECONDS = 10.0
+# After a question is answered, the user is taken on once no input was seen for
+# this long: keys still being typed must not land in the next session.
+ANSWER_QUIET_SECONDS = 1.0
+# Still at the keyboard this long after answering, the user stays.
+ANSWER_STAY_SECONDS = 10.0
+# How long a watcher started to take over waits for the lock, and a request to
+# step down stands.
+HAND_OVER_SECONDS = 10.0
+LOCK_POLL_SECONDS = 0.1
+# What ends the command line of the watchers up to 0.8.0, which record nothing of
+# themselves and heed no request to step down.
+_UNRECORDED_WATCHER = "from cc_ghostty.cli import main; sys.exit(main(['watch']))"
+_VERSION = re.compile(r"\d+(?:\.\d+)*")
 
 
 def _lock_path() -> Path:
@@ -115,7 +144,8 @@ class Watcher:
         self.unmatched_title = UnmatchedTitle()
         self.home: str | None = None
         self.pending: files.Pending | None = None
-        self.activity = idle.Activity()
+        self.answered: tuple[str, float] | None = None
+        self.activity = _activity()
         self.idle_spell: float | None = None
         self.switched_while_idle = False
         self.empty_ticks = 0
@@ -128,6 +158,8 @@ class Watcher:
         self.needs_idle = True
         self.idle_known = True
         self._idle_retry_at: float | None = None
+        self._title: str | None = None
+        self._title_at = float("-inf")
 
     def live(self, now: float) -> list[sessions.Session]:
         if now - self._live_at >= LIVE_REFRESH_SECONDS:
@@ -168,16 +200,12 @@ class Watcher:
         self.pending = pending
         files.write_pending(pending)
 
-    def _back_from_answer(
-        self,
-        current: str | None,
-        states: dict[str, attention.Attention],
-        by_id: dict[str, sessions.Session],
-        now: float,
-    ) -> None:
+    def _back_from_answer(self, seen: Seen) -> None:
         answering = files.read_answering()
         if answering is None:
+            self.answered = None
             return
+        current, states, by_id, now = seen.current, seen.states, seen.by_id, seen.now
         if answering.target not in by_id or answering.origin not in by_id:
             files.write_answering(None)
             return
@@ -194,14 +222,25 @@ class Watcher:
             return
         state = states.get(answering.target)
         if state is not None and state.state == attention.WAITING:
+            self.answered = None
+            return
+        asked = by_id[answering.target]
+        if self.answered is None or self.answered[0] != answering.target:
+            if state is None or state.state != attention.WORKING:
+                # Dismissed (Esc, "Chat about this"): the chain stops here, the user
+                # stays to talk it over.
+                files.write_answering(None)
+                files.log_event(f"{asked.name}'s question dismissed: no way back")
+                return
+            self.answered = (answering.target, now)
+        answered_at = self.answered[1]
+        if now - answered_at > ANSWER_STAY_SECONDS:
+            files.write_answering(None)
+            files.log_event(f"still typing after answering {asked.name}: no way back")
+            return
+        if not _quiet(seen, answered_at):
             return
         files.write_answering(None)
-        asked = by_id[answering.target]
-        if state is None or state.state != attention.WORKING:
-            # Dismissed (Esc, "Chat about this"): the chain stops here, the user
-            # stays to talk it over.
-            files.log_event(f"{asked.name}'s question dismissed: no way back")
-            return
         others = [
             (s.at, sid)
             for sid, s in states.items()
@@ -239,40 +278,65 @@ class Watcher:
         self.activity.observe(now, raw, files.last_keystroke())
         return True
 
+    def _focused_title(self, now: float, at_once: bool) -> str | None:
+        if at_once or now - self._title_at >= TITLE_REFRESH_SECONDS:
+            self._title, self._title_at = self.backend.focused_title(), now
+        return self._title
+
     def observe(self, now: float) -> Seen:
         """Every read of one look at the desktop: the sessions and their states, the
         user's input, the terminal with the keyboard, the round's trail and the
         pause."""
+        began = time.monotonic()
         live = self.live(now)
         states = attention.all_recorded()
         alive = {s.session_id for s in live}
-        # The user's input matters only to automatic switches: without any, the
-        # desktop is not asked for it.
-        self.needs_idle = self.pending is not None or any(
-            state.auto_switch != attention.SETTING_OFF
-            for sid, state in states.items()
-            if sid in alive
+        answering = files.read_answering() is not None
+        # The user's input matters only to automatic switches and to the move that
+        # follows an answer: without any, the desktop is not asked for it.
+        self.needs_idle = (
+            self.pending is not None
+            or answering
+            or any(
+                state.auto_switch != attention.SETTING_OFF
+                for sid, state in states.items()
+                if sid in alive
+            )
         )
         if not self.needs_idle:
-            self.activity = idle.Activity()
-        self.idle_known = self.needs_idle and self.sample(now)
-        title = self.backend.focused_title()
-        current = roster.focused_session(title, live)
+            self.activity = _activity()
+        # The idle time counts back from the moment it is read: taken as read at
+        # `now`, after reads that took a while, one input would be placed too early,
+        # and seen again, later, by the next sample.
+        sampled_at = now + (time.monotonic() - began)
+        self.idle_known = self.needs_idle and self.sample(sampled_at)
         on_disk = files.read_trail()
         trail = files.without_gone(on_disk, live) if on_disk is not None else None
+        # Where the user is matters at once while a session waits for a visit or a
+        # move is under way.
+        title = self._focused_title(
+            now,
+            at_once=self.pending is not None
+            or self.home is not None
+            or answering
+            or on_disk is not None
+            or bool(roster.queue(live, states)),
+        )
+        current = roster.focused_session(title, live)
         return Seen(
             now=now,
             live=live,
             states=states,
             idle_known=self.idle_known,
-            idle_for=self.activity.idle_for(now),
+            idle_for=self.activity.idle_for(sampled_at),
             last_input=self.activity.last_input,
             title=title,
             current=current,
             waiting=roster.queue(live, states, leaving_out=current),
             trail=trail,
             gone_from_trail=trail is not on_disk,
-            paused=files.paused_until() is not None or files.by_hand(),
+            paused=files.paused_until() is not None
+            or files.by_hand_until() is not None,
         )
 
     def _heed_input(self, seen: Seen) -> None:
@@ -321,7 +385,7 @@ class Watcher:
         if self.home and (self.home not in seen.by_id or seen.current == self.home):
             self.home = None
         listed = self.publish(seen)
-        self._back_from_answer(seen.current, seen.states, seen.by_id, now)
+        self._back_from_answer(seen)
         settled = not seen.waiting and self.home is None and self.pending is None
         if settled and seen.trail is not None:
             files.write_trail(None)
@@ -380,6 +444,23 @@ class Watcher:
             )
             if left is not None:
                 attention.ring(left.pid)
+
+
+def _activity() -> idle.Activity:
+    """The user's input as this watcher samples it: input seen by two samples in a
+    row counts as one burst however far apart the samples are."""
+    return idle.Activity(max(idle.BURST_SECONDS, 2 * TICK_SECONDS / SAMPLES_PER_TICK))
+
+
+def _quiet(seen: Seen, since: float) -> bool:
+    """No input for ANSWER_QUIET_SECONDS. Where the desktop cannot tell the user's
+    input, the keys the sessions' mods note stand for it, counted from `since` at
+    the earliest."""
+    known = [seen.last_input, files.last_keystroke()]
+    if not seen.idle_known:
+        known.append(since)
+    last = max((t for t in known if t is not None), default=since)
+    return seen.now - last >= ANSWER_QUIET_SECONDS
 
 
 def decide(
@@ -483,13 +564,21 @@ def _return_due(seen: Seen) -> files.Pending | None:
 
 
 @contextmanager
-def _watch_lock() -> Iterator[bool]:
+def _watch_lock(wait: float = 0.0, shared: bool = False) -> Iterator[bool]:
+    """The watcher's lock, tried for `wait` seconds; `shared` to ask whether a
+    watcher holds it, which keeps no other process from asking the same."""
+    how = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+    deadline = time.monotonic() + wait
     with state.open_append(_lock_path()) as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            yield False
-            return
+        while True:
+            try:
+                fcntl.flock(lock, how | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    yield False
+                    return
+                time.sleep(LOCK_POLL_SECONDS)
         try:
             yield True
         finally:
@@ -497,8 +586,41 @@ def _watch_lock() -> Iterator[bool]:
 
 
 def is_watching() -> bool:
-    with _watch_lock() as free:
+    with _watch_lock(shared=True) as free:
         return not free
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    """A version's numbers, to tell which of two releases is the later (`0.10.0`
+    after `0.9.3`); none for a text that starts with no number, which sorts first."""
+    found = _VERSION.match(version)
+    return tuple(int(n) for n in found.group().split(".")) if found else ()
+
+
+def gives_way(version: str, package: str, to_version: str, to_package: str) -> bool:
+    """Whether a watcher of `version`, run from the folder `package`, gives way to
+    cc-ghostty `to_version` in `to_package`: to a later version, and to its own
+    version once its folder is gone (a plugin's version removed from the cache)."""
+    mine, theirs = version_key(version), version_key(to_version)
+    if mine != theirs:
+        return mine < theirs
+    return package != to_package and not Path(package).exists()
+
+
+def _successor(now: float) -> str | None:
+    """The version this watcher was asked to step down for, and does: a later one,
+    asked recently enough for its own watcher to be waiting for the lock still. Any
+    other request is dropped."""
+    asked = files.read_step_down()
+    if asked is None:
+        return None
+    if now - asked.at <= HAND_OVER_SECONDS:
+        if gives_way(__version__, str(selfcmd.PACKAGE), asked.version, asked.package):
+            return asked.version
+        if version_key(asked.version) < version_key(__version__):
+            files.log_event(f"asked to step down for version {asked.version}: refused")
+    files.write_step_down(None)
+    return None
 
 
 def _code_stamp() -> float:
@@ -557,26 +679,50 @@ def _turn(watcher: Watcher) -> bool:
     return True
 
 
-def watch(backend: Backend) -> None:
-    """Run the watcher until the queue is empty; returns at once when another runs.
-    New code on disk (an update, a change while developing) restarts it."""
-    stamp, renewed = _code_stamp(), False
-    with _watch_lock() as mine:
+def watch(backend: Backend, wait: float = 0.0) -> None:
+    """Run the watcher until the queue is empty or a later version asks for its
+    place; returns when another runs, after waiting `wait` seconds for its lock.
+    New code on disk (a change while developing) restarts it."""
+    stamp = _code_stamp()
+    renewed, ended = False, "stopped"
+    with _watch_lock(wait) as mine:
         if not mine:
             return
+        files.write_running(
+            files.Running(
+                __version__,
+                str(selfcmd.PACKAGE),
+                os.getpid(),
+                procs.proc_start(os.getpid()),
+            )
+        )
+        # Left by a watcher killed during a countdown.
+        files.write_pending(None)
         files.trim_events()
-        files.log_event("watcher started")
+        files.log_event(f"watcher {__version__} started")
         watcher = Watcher(backend)
         failures = _Failures()
         checked = time.time()
+        successor = None
         try:
             while True:
                 try:
+                    if successor := _successor(time.time()):
+                        ended = f"stepped down for version {successor}"
+                        break
                     if not _turn(watcher):
                         break
                     if time.time() - checked >= CODE_CHECK_SECONDS:
                         checked = time.time()
-                        if renewed := _code_stamp() != stamp:
+                        found = _code_stamp()
+                        if found != stamp:
+                            # No file left: the folder of a plugin's version removed.
+                            renewed = found > 0
+                            ended = (
+                                "restarted on new code"
+                                if renewed
+                                else "stopped: its code is gone"
+                            )
                             break
                 except Exception as error:
                     with suppress(Exception):
@@ -590,23 +736,79 @@ def watch(backend: Backend) -> None:
                 failures.clear()
         finally:
             files.write_pending(None)
-            roster.write_roster(None)
-            files.log_event(
-                "watcher restarted on new code" if renewed else "watcher stopped"
-            )
+            # The watcher taking over lists the sessions at its first look: the
+            # bands keep the list meanwhile.
+            if successor is None:
+                roster.write_roster(None)
+            files.write_running(None)
+            files.log_event(f"watcher {ended}")
     if renewed:
-        command = selfcmd.argv("watch")
+        command = _command()
         os.execv(command[0], command)
 
 
-def ensure_watching() -> None:
-    """Start the watcher in the background unless one runs."""
-    if is_watching():
-        return
+def _command() -> list[str]:
+    return selfcmd.argv("watch", "--wait", f"{HAND_OVER_SECONDS:g}")
+
+
+def _start() -> None:
     subprocess.Popen(
-        selfcmd.argv("watch"),
+        _command(),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
+
+
+def _same_state_dir(pid: int) -> bool:
+    """Whether a process keeps its state where this one does (`state.state_dir`):
+    one that does not holds another lock."""
+    name = "XDG_STATE_HOME"
+    if not (os.environ.get(name) or procs.environ_var(pid, name)):
+        name = "HOME"
+    return procs.environ_var(pid, name) == os.environ.get(name)
+
+
+def _end_unrecorded() -> bool:
+    """Ends the watchers that record nothing of themselves (0.8.0 and before, which
+    heed no request), found by their command line; whether there was one."""
+    ended = False
+    for pid in procs.commands_ending(_UNRECORDED_WATCHER):
+        if not _same_state_dir(pid):
+            continue
+        with suppress(OSError):
+            os.kill(pid, signal.SIGTERM)
+            ended = True
+    return ended
+
+
+def ensure_watching() -> None:
+    """Start the watcher in the background unless one runs. One of an earlier
+    version, or of this version in a folder since removed, is replaced: asked to
+    step down while the one started here waits for its lock, so that at no time two
+    run. A later one is left alone. Never waits."""
+    if not is_watching():
+        _start()
+        return
+    running = files.read_running()
+    if running is None or not procs.is_alive(running.pid, running.start):
+        # The lock is held by a watcher without a record: one of a version that
+        # wrote none, else one that is about to write its own.
+        if _end_unrecorded():
+            _start()
+        return
+    here = str(selfcmd.PACKAGE)
+    if not gives_way(running.version, running.package, __version__, here):
+        return
+    now = time.time()
+    asked = files.read_step_down()
+    if (
+        asked is not None
+        and now - asked.at <= HAND_OVER_SECONDS
+        and not gives_way(asked.version, asked.package, __version__, here)
+    ):
+        # A watcher of this version or a later one is already waiting for the lock.
+        return
+    files.write_step_down(files.StepDown(__version__, here, now))
+    _start()

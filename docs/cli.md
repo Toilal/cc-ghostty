@@ -17,7 +17,7 @@ cc-ghostty waiting status             # ... the same: paused or not, the watcher
 cc-ghostty waiting pause 2h           # no automatic switch for two hours (1h by default)
 cc-ghostty waiting resume             # switch again
 cc-ghostty waiting back               # back along the band's round (forward: ahead)
-cc-ghostty waiting forward --pause    # ... and pause the switches until `waiting resume`
+cc-ghostty waiting forward --pause    # ... and pause the switches for 10 minutes, or until `waiting resume`
 cc-ghostty waiting log                # what the watcher decided lately, and why
 cc-ghostty waiting log --full         # ... home paths and terminal titles unmasked
 cc-ghostty waiting reload             # every session with the band reloads its plugins
@@ -166,9 +166,10 @@ cc-ghostty setup          # Linux: let split open panes (one include line in Gho
 `doctor` checks, read-only: Ghostty (its version, D-Bus and the accessibility bus on
 Linux, Ghostty.app and AppleScript on macOS), the pane include, which `claude` new
 tabs run and its version, the Claude accounts, the hook records, the idle time
-`auto_switch` needs, whether the watcher runs and the mod reports the sessions'
-states, how many sessions it matched to a Ghostty tab by their title (naming the
-others), and whether the running sessions' plugin is this cc-ghostty's version. It
+`auto_switch` needs, whether the watcher runs, at which version, and the mod reports
+the sessions' states, how many sessions it matched to a Ghostty tab by their title
+(naming the others), and whether the running sessions' plugin is this cc-ghostty's
+version. It
 exits 1 on a `FAIL` only.
 
 `doctor` and `waiting log` print what an issue needs: by default, the home directory
@@ -187,7 +188,8 @@ in any release: do not build on them.
 - `signal`: the mod recording whether a session works or waits
   (`signal working`, `signal waiting`, `signal done`, with `--session`, `--bell`,
   `--auto-switch`, `--delay`, `--order`);
-- `watch`: the watcher behind the band, started by the mod;
+- `watch`: the watcher behind the band, started by the mod (`watch --wait SECONDS`
+  to wait for a running one to step down);
 - `auto-name`: the name the mod gives a new session (`auto-name --directory DIR`);
 - `exec-run`: the launcher of a tab cc-ghostty opened (`exec-run RUN_ID`);
 - `settle`: recording the tabs closed in a running Ghostty, run as a tab ends;
@@ -195,4 +197,5 @@ in any release: do not build on them.
   prints the last one);
 - the mod's band, actions `waiting --help` leaves out too: `waiting cancel WHY`,
   `waiting id SESSION`, `waiting to SESSION --from SESSION --answer`,
-  `waiting start --order ORDER`, `waiting where`.
+  `waiting start --order ORDER --session SESSION --auto-switch SETTING --delay
+  SECONDS`, `waiting where`.

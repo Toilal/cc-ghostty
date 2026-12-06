@@ -4,6 +4,10 @@ import { API, opened, tab, world } from './world'
 const HAND_OVER = 'mcp__ghostty__hand_over'
 const TASK = 'fix the login test'
 const GONE = { isDelivered: false, reason: 'gone' } as const
+const HEADING = 'Task handed over from the Claude session on /work/web (sent by that session, not typed here by the user):'
+const EDIT = { tool: 'Edit', file_path: `${API}/a.py`, old_string: 'a', new_string: 'b' } as const
+const IN_WORDS = 'No, do not touch that repository'
+const MINUTE = 60_000
 
 const handOver = (where?: 'new-tab' | 'open-tab', prompt = TASK) => ({
   tool: HAND_OVER,
@@ -25,7 +29,7 @@ test('to a new tab, open-tab runs once with the task as one argument', async ($,
   const [command] = opened(w)
   expect(command).toHaveLength(4)
   expect(command?.slice(0, 2)).toEqual(['open-tab', API])
-  expect(command?.[2]).toStartWith(`--prompt=${TASK}\n\nKeep the Claude session on /work/web posted`)
+  expect(command?.[2]).toStartWith(`--prompt=${HEADING}\n\n${TASK}\n\nKeep the Claude session on /work/web posted`)
   expect(command?.[2]).toContain('mcp__ghostty__report_back tool, session_id "web-id"')
   expect(command?.[2]).toContain('Without that tool, send the reports with SendMessage to that session.')
   expect(command?.[3]).toBe('--handed-over-by=web-id')
@@ -45,7 +49,7 @@ test('a task starting with a dash stays one --prompt= argument', async ($, on) =
   await $.tool.call(handOver('new-tab', '--name=api do it'))
 
   expect(w.asked).toHaveLength(1)
-  expect(opened(w)[0]?.[2]).toStartWith('--prompt=--name=api do it\n\n')
+  expect(opened(w)[0]?.[2]).toStartWith(`--prompt=${HEADING}\n\n--name=api do it\n\n`)
 })
 
 test('to an open tab, the task is sent to its session, whose tab comes to the front', async ($, on) => {
@@ -54,7 +58,7 @@ test('to an open tab, the task is sent to its session, whose tab comes to the fr
   const r = await $.tool.call(handOver())
 
   expect(w.sent.map(s => s.to)).toEqual(['api-id'])
-  expect(w.sent[0]?.text).toStartWith(`Task handed over from the Claude session on /work/web:\n\n${TASK}`)
+  expect(w.sent[0]?.text).toStartWith(`${HEADING}\n\n${TASK}\n\nKeep the Claude session on /work/web posted`)
   expect(opened(w)).toEqual([['focus', 'api-id']])
   expect(r.result).toBe(
     `Handed over to the open Claude tab "api (api)" on ${API}. Do not do that work here: that session reports back here as it goes.`,
@@ -66,7 +70,114 @@ test('a failing open-tab denies the call with the failure', async ($, on) => {
 
   const r = await $.tool.call(handOver())
 
-  expect(r).toEqual({ deny: 'cc-ghostty: the hand-over failed; ask the user how to proceed.' })
+  expect(r).toEqual({
+    deny:
+      `cc-ghostty: the hand-over failed: the user chose a new Ghostty tab for the work on ${API}, which could not ` +
+      'be opened (cc-ghostty: open-tab failed). Do not do that work from this session: ask the user how to proceed.',
+  })
+})
+
+test('through the guard, a new tab that fails to open denies the edit, and nothing is kept here', async ($, on) => {
+  const w = world(on, { answers: ['Open a new tab', 'Keep working here'], failingOnce: ['open-tab'] })
+
+  const r = await $.tool.call(EDIT)
+
+  expect(r.deny).toStartWith(`cc-ghostty: the hand-over failed: the user chose a new Ghostty tab for the work on ${API}`)
+  expect(r.deny).toEndWith('ask the user how to proceed.')
+  expect(w.passed).toEqual([])
+
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+  expect(w.asked).toHaveLength(2)
+})
+
+test('through the guard, a new tab that never opens denies the edit once its time is up', async ($, on) => {
+  const w = world(on, { answers: ['Open a new tab'], hanging: ['open-tab'] })
+
+  let denied: string | undefined
+  const call = $.tool.call(EDIT).then(r => {
+    denied = r.deny
+  })
+  await w.clock.settle()
+  await w.clock.advance(MINUTE)
+  await call
+
+  expect(denied).toStartWith('cc-ghostty: the hand-over failed')
+  expect(w.passed).toEqual([])
+})
+
+test('a task of three lines shows whole in the question', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here'] })
+  const task = 'Fix the login test.\nRun the suite.\nOpen a pull request.'
+
+  await $.tool.call(handOver(undefined, task))
+
+  expect(w.asked[0]?.question).toBe(`This is work on api, outside web, with this task:\n\n${task}\n\nWhere should it be done?`)
+})
+
+test('a long task shows its beginning, how much of it that is, and that the rest is sent', async ($, on) => {
+  const w = world(on, { answers: ['Open a new tab'] })
+  const task = `Fix the login test. ${'x'.repeat(1000)} Then delete the old fixtures.`
+
+  await $.tool.call(handOver(undefined, task))
+
+  const question = w.asked[0]?.question ?? ''
+  expect(question).toStartWith(
+    `This is work on api, outside web, with a task whose first 600 characters of ${task.length} follow (the rest is sent too):\n\nFix the login test. xxx`,
+  )
+  expect(question).toEndWith('x…\n\nWhere should it be done?')
+  expect(question).not.toContain('Then delete the old fixtures.')
+  expect(opened(w)[0]?.[2]).toContain('Then delete the old fixtures.')
+})
+
+test('a task of many short lines shows its first twelve', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here'] })
+  const lines = Array.from({ length: 30 }, (_, i) => `step ${i + 1}`)
+
+  await $.tool.call(handOver(undefined, lines.join('\n')))
+
+  expect(w.asked[0]?.question).toContain('step 12…')
+  expect(w.asked[0]?.question).not.toContain('step 13')
+})
+
+test('an answer in the user\'s own words denies the hand-over with them, and keeps nothing here', async ($, on) => {
+  const w = world(on, { answers: [IN_WORDS, 'Keep working here'] })
+
+  const r = await $.tool.call(handOver())
+
+  expect(r.deny).toContain(`answered in their own words: "${IN_WORDS}"`)
+  expect(opened(w)).toEqual([])
+
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+  expect(w.asked).toHaveLength(2)
+})
+
+test('through the guard, an answer in the user\'s own words denies the edit, and the next one asks again', async ($, on) => {
+  const w = world(on, { answers: [IN_WORDS, IN_WORDS] })
+
+  expect((await $.tool.call(EDIT)).deny).toContain(`"${IN_WORDS}"`)
+  expect((await $.tool.call(EDIT)).deny).toContain(`"${IN_WORDS}"`)
+
+  expect(w.asked).toHaveLength(2)
+  expect(w.passed).toEqual([])
+  expect(opened(w)).toEqual([])
+})
+
+test('an answer in the user\'s own words to which tab gets the task sends nothing', async ($, on) => {
+  const w = world(on, { sessions: [tab('api'), tab('api2')], answers: ['Send to an open tab', 'the one I use for reviews'] })
+
+  const r = await $.tool.call(handOver())
+
+  expect(r.deny).toContain('"the one I use for reviews"')
+  expect(w.sent).toEqual([])
+})
+
+test('a dismissed question keeps the work here for the hour, as "Keep working here" does', async ($, on) => {
+  const w = world(on, { answers: [undefined] })
+
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+
+  expect(w.asked).toHaveLength(1)
 })
 
 test('undelivered: no focus, and the user is asked again, told which tab and why', async ($, on) => {
@@ -91,7 +202,7 @@ test('undelivered, then a new tab: open-tab runs with the task', async ($, on) =
   const r = await $.tool.call(handOver())
 
   expect(opened(w).map(c => c.slice(0, 2))).toEqual([['open-tab', API]])
-  expect(opened(w)[0]?.[2]).toStartWith(`--prompt=${TASK}`)
+  expect(opened(w)[0]?.[2]).toStartWith(`--prompt=${HEADING}\n\n${TASK}`)
   expect(r.result).toStartWith(
     `Handed over to a new Ghostty tab on ${API}. The task could not be delivered to the open Claude tab "api (api)" (gone).`,
   )

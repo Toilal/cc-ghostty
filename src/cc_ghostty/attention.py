@@ -29,6 +29,7 @@ SETTING_ALL = "all"
 SETTING_QUESTIONS = "questions"
 SETTING_OFF = "off"
 SETTINGS = (SETTING_ALL, SETTING_QUESTIONS, SETTING_OFF)
+DEFAULT_AUTO_SWITCH = SETTING_OFF
 
 DEFAULT_DELAY_SECONDS = 3.0
 
@@ -37,7 +38,7 @@ DEFAULT_DELAY_SECONDS = 3.0
 class Attention:
     state: str
     at: float = field(default_factory=time.time)
-    auto_switch: str = SETTING_ALL
+    auto_switch: str = DEFAULT_AUTO_SWITCH
     delay: float = DEFAULT_DELAY_SECONDS
     served: bool = False
     other: dict[str, Any] = field(default_factory=dict, repr=False)
@@ -62,7 +63,7 @@ def _parse(path: Path, data: Any) -> Attention | None:
         return Attention(
             state=str(data["state"]),
             at=float(data["at"]),
-            auto_switch=setting(str(data.get("auto_switch", ""))),
+            auto_switch=auto_switch_setting(str(data.get("auto_switch", ""))),
             delay=float(data.get("delay", DEFAULT_DELAY_SECONDS)),
             served=bool(data.get("served", False)),
             other=state.other_keys(Attention, data),
@@ -75,7 +76,7 @@ def _parse(path: Path, data: Any) -> Attention | None:
 def record(
     session_id: str,
     state: str,
-    auto_switch: str = SETTING_ALL,
+    auto_switch: str = DEFAULT_AUTO_SWITCH,
     delay: float = DEFAULT_DELAY_SECONDS,
 ) -> Attention:
     attention = Attention(state, auto_switch=auto_switch, delay=delay)
@@ -104,6 +105,33 @@ def mark_served(
     state.update(path, serve)
 
 
+def set_options(
+    session_id: str, auto_switch: str | None = None, delay: float | None = None
+) -> None:
+    """The session's `auto_switch` option and its delay as its mod has them now,
+    set in the record of its state, which keeps its state, its date and its
+    visited mark. A session that recorded no state gets none."""
+    if not state.is_id(session_id):
+        return
+    path = _path(session_id)
+
+    def change(data: Any) -> Any:
+        found = _parse(path, data)
+        if found is None:
+            return None
+        before = (found.auto_switch, found.delay)
+        if auto_switch is not None:
+            found.auto_switch = auto_switch
+        if delay is not None:
+            found.delay = delay
+        if (found.auto_switch, found.delay) == before:
+            return None
+        return state.as_data(found)
+
+    if path.exists():
+        state.update(path, change)
+
+
 def forget(session_id: str) -> None:
     if state.is_id(session_id):
         _path(session_id).unlink(missing_ok=True)
@@ -126,9 +154,10 @@ def all_recorded() -> dict[str, Attention]:
     return found
 
 
-def setting(value: str) -> str:
-    """A `notify` or `auto_switch` option's value, `all` when unset or unknown."""
-    return value if value in SETTINGS else SETTING_ALL
+def auto_switch_setting(value: str) -> str:
+    """An `auto_switch` option's value, `off` when unset or unknown: a session
+    whose option did not reach its record is never switched to or from."""
+    return value if value in SETTINGS else DEFAULT_AUTO_SWITCH
 
 
 def applies(state: str, value: str) -> bool:
@@ -168,7 +197,7 @@ def signal(
     state: str,
     *,
     bell: bool,
-    auto_switch: str = SETTING_ALL,
+    auto_switch: str = DEFAULT_AUTO_SWITCH,
     delay: float = DEFAULT_DELAY_SECONDS,
     claude_pid: int | None = None,
 ) -> Attention:

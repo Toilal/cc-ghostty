@@ -204,9 +204,14 @@ def build_parser() -> argparse.ArgumentParser:
     waiting.add_argument(
         "--pause",
         action="store_true",
-        help="back, forward: also pause the switches until `resume` (the band shown "
-        "all the time walks so)",
+        help="back, forward, to: also pause the switches for 10 minutes, or until "
+        "`resume` (the band shown all the time walks so)",
     )
+    waiting.add_argument("--session", help=argparse.SUPPRESS)
+    waiting.add_argument(
+        "--auto-switch", choices=["all", "questions", "off"], help=argparse.SUPPRESS
+    )
+    waiting.add_argument("--delay", type=float, help=argparse.SUPPRESS)
 
     _add_command(
         sub,
@@ -353,12 +358,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     signal.add_argument("--order", choices=ORDERS, help="the band's order option")
 
-    _add_command(
+    watch = _add_command(
         sub,
         "watch",
         "bring the sessions waiting for you to the front in turn, once you are idle "
         "(started by the mod)",
         internal=True,
+    )
+    watch.add_argument(
+        "--wait",
+        type=float,
+        default=0.0,
+        metavar="SECONDS",
+        help="how long to wait for a running watcher to step down (default 0)",
     )
 
     auto_name = _add_command(

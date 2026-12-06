@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import socket
 import struct
+from pathlib import Path
 from typing import Any
 
 TIMEOUT = 2.0
@@ -241,10 +242,14 @@ _connections: dict[str, Connection] = {}
 
 
 def session_address() -> str:
-    address = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
-    if not address:
-        raise Error("no session bus")
-    return address
+    """The session bus's address: the environment's, else the socket systemd keeps
+    at `$XDG_RUNTIME_DIR/bus`."""
+    if address := os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        return address
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime and (bus := Path(runtime) / "bus").is_socket():
+        return f"unix:path={bus}"
+    raise Error("no session bus")
 
 
 def call(

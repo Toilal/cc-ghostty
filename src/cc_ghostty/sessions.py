@@ -32,26 +32,28 @@ def live() -> list[Session]:
     """Interactive sessions held by a running Claude process."""
     with procs.snapshot():
         entries = claude.live_sessions(known_config_dirs())
-    found: dict[str, Session] = {}
-    for entry in entries:
-        if entry.kind not in (None, "interactive") or entry.session_id in found:
-            continue
-        root = repos.repo_root(entry.cwd) if entry.cwd else None
-        surface = procs.environ_var(entry.pid, "GHOSTTY_SURFACE_ID")
-        terminal = procs.environ_var(entry.pid, "TERM_PROGRAM")
-        in_ghostty = procs.in_ghostty(surface, terminal)
-        found[entry.session_id] = Session(
-            session_id=entry.session_id,
-            pid=entry.pid,
-            cwd=entry.cwd,
-            name=entry.name,
-            account=claude.account_email(entry.config_dir),
-            config_dir=entry.config_dir,
-            repo=str(root) if root else None,
-            ghostty_surface_id=surface if in_ghostty else None,
-            in_ghostty=in_ghostty,
-            started_at=entry.started_at or 0.0,
-        )
+        found: dict[str, Session] = {}
+        # Within the snapshot: off Linux it tells each process's start, by which
+        # its environment is kept from one call to the next.
+        for entry in entries:
+            if entry.kind not in (None, "interactive") or entry.session_id in found:
+                continue
+            root = repos.repo_root(entry.cwd) if entry.cwd else None
+            surface = procs.environ_var(entry.pid, "GHOSTTY_SURFACE_ID")
+            terminal = procs.environ_var(entry.pid, "TERM_PROGRAM")
+            in_ghostty = procs.in_ghostty(surface, terminal)
+            found[entry.session_id] = Session(
+                session_id=entry.session_id,
+                pid=entry.pid,
+                cwd=entry.cwd,
+                name=entry.name,
+                account=claude.account_email(entry.config_dir),
+                config_dir=entry.config_dir,
+                repo=str(root) if root else None,
+                ghostty_surface_id=surface if in_ghostty else None,
+                in_ghostty=in_ghostty,
+                started_at=entry.started_at or 0.0,
+            )
     return sorted(found.values(), key=lambda s: (s.repo or s.cwd, s.name or ""))
 
 

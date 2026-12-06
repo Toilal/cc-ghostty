@@ -37,7 +37,8 @@ Typed at the prompt, with the keys the `keyboard` plugin option picks: with a mo
   band names the keys of the option's choice; the others type as ever.
 - Hold a key down to run along the list, the session picked shown between the
   arrows: its tab comes to the front once you let go. A key typed as the band goes
-  away is dropped, not typed.
+  away is dropped, not typed. While no band shows (this session the only one, no
+  switch announced), the keys are not the band's: they do what they do without it.
 - Answer the question Ctrl+↑ took you to and you go on to the next one waiting, then
   back where you were once none is left; a question you dismiss, or chat about, keeps
   you there.
@@ -84,8 +85,9 @@ for you, then takes you there:
 - Once none is left, it brings you back where the round started. Do nothing in the
   session it took you to for 30 seconds and it takes you back to the one you were in:
   you did not see it, so it rings again and waits for you.
-- Walking the band yourself pauses the switches: while a session waits, **(5) ↻ Auto**
-  (or its key) switches again. Not now? `cc-ghostty waiting pause 1h`.
+- Walking the band yourself pauses the switches for 10 minutes after your last
+  step, which the band says (`switches paused`): **(5) ↻ Auto** (or its key) switches
+  again sooner. Not now? `cc-ghostty waiting pause 1h`.
 - The switches need GNOME on Linux (or macOS) to tell that you are idle.
 
 How the band and the switches work underneath (the watcher, the queue, the files the

@@ -54,10 +54,11 @@ def seconds() -> float | None:
 class Activity:
     """The user's input, from samples of the desktop's idle time (keyboard and mouse
     alike) and the keystrokes Claude sessions note. A key always ends an idle spell;
-    other input only when seen again within BURST_SECONDS (a move, a scroll), so a
+    other input only when seen again within `burst` seconds (a move, a scroll), so a
     mouse nudged or a desk bumped does not."""
 
-    def __init__(self) -> None:
+    def __init__(self, burst: float = BURST_SECONDS) -> None:
+        self.burst = burst
         self.last_input: float | None = None
         self.idle_since: float | None = None
         self.last_keystroke: float | None = None
@@ -78,7 +79,7 @@ class Activity:
         if last <= self.last_input + 0.05:
             return
         self.last_input = last
-        self._recent = [t for t in self._recent if last - t <= BURST_SECONDS] + [last]
+        self._recent = [t for t in self._recent if last - t <= self.burst] + [last]
         if len(self._recent) >= 2:
             self.idle_since = last
 

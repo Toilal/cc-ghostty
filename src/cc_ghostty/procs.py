@@ -262,10 +262,35 @@ def find_claude_pid() -> int | None:
     return None
 
 
+ENVIRONMENTS_KEPT = 256
+_environments: dict[tuple[int, str], str] = {}
+
+
+def _environment(pid: int) -> str | None:
+    """`ps -E`'s line for a process: the environment it started with, which never
+    changes. Within a snapshot, which tells the process's start for free, it is
+    asked once per process (pid and start) and kept."""
+    if _snapshot.table is None:
+        return _ps_e(pid)
+    found = _snapshot.table.get(pid)
+    if found is None:
+        return None
+    key = (pid, found.start)
+    line = _environments.get(key)
+    if line is None:
+        line = _ps_e(pid)
+        if line is None:
+            return None
+        if len(_environments) >= ENVIRONMENTS_KEPT:
+            _environments.clear()
+        _environments[key] = line
+    return line
+
+
 def _ps_environ_var(pid: int, name: str) -> str | None:
     # macOS `ps -E` appends the environment to the command line: best effort, a
     # value holding spaces is cut at the first one.
-    line = _ps_e(pid)
+    line = _environment(pid)
     if line is None:
         return None
     prefix = f"{name}="
@@ -310,6 +335,34 @@ def in_ghostty(surface_id: str | None, term_program: str | None) -> bool:
     if term_program:
         return term_program == "ghostty"
     return bool(surface_id)
+
+
+def commands_ending(text: str) -> list[int]:
+    """The user's other processes whose command line ends with `text`."""
+    lines: dict[int, str] = {}
+    if LINUX:
+        for entry in PROC.iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                if entry.stat().st_uid != os.getuid():
+                    continue
+                raw = (entry / "cmdline").read_bytes()
+            except OSError:
+                continue
+            lines[int(entry.name)] = raw.replace(b"\0", b" ").decode(errors="replace")
+    else:
+        for line in (_run_ps("-xww", "-o", _columns("pid", "command")) or "").split(
+            "\n"
+        ):
+            pid, _, command = line.strip().partition(" ")
+            if pid.isdigit():
+                lines[int(pid)] = command
+    return [
+        pid
+        for pid, line in lines.items()
+        if line.rstrip().endswith(text) and pid != os.getpid()
+    ]
 
 
 def terminal_of(pid: int, terminal: str = "ghostty") -> tuple[int, str] | None:

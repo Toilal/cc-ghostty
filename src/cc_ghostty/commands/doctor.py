@@ -22,7 +22,7 @@ from cc_ghostty import (
     runs,
     sessions,
 )
-from cc_ghostty.waiting import watcher
+from cc_ghostty.waiting import files, watcher
 
 OK, WARN, FAIL = "ok", "warn", "FAIL"
 MACOS_MIN_VERSION = (1, 3)
@@ -248,11 +248,30 @@ def _idle_time(options: dict[str, str]) -> Check:
     return Check(OK, "idle time", "unknown: only `auto_switch` needs it")
 
 
+def _running_watcher() -> Check:
+    running = files.read_running()
+    if running is not None and running.version == __version__:
+        return Check(OK, "watcher", f"running, version {running.version}")
+    if running is None:
+        which, older = "a version that does not tell its own (0.8.0 or before)", True
+    else:
+        which = f"version {running.version}"
+        older = watcher.version_key(running.version) < watcher.version_key(__version__)
+    then = (
+        "replaced once a session of this version changes state"
+        if older
+        else "the later one stays"
+    )
+    return Check(
+        WARN, "watcher", f"running, {which}; this cc-ghostty is {__version__}: {then}"
+    )
+
+
 def _watcher(
     in_ghostty: list[sessions.Session], options: dict[str, str], watching: bool
 ) -> Check:
     if watching:
-        return Check(OK, "watcher", "running")
+        return _running_watcher()
     if not in_ghostty:
         return Check(OK, "watcher", "not running: no session in Ghostty")
     # The mod starts it only for the band shown all the time or the automatic switches.
