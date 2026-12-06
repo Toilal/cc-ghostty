@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
+import { loadedFromCheckout } from '../../hooks/watcher'
 import { inGhostty, WAITING_DIR, WATCHED } from './world'
 import type { World } from './world'
 
@@ -240,6 +241,12 @@ test('a reload asked for after the mod started reloads the plugins, once', async
   await w.clock.advance(3 * SECOND)
 
   expect(w.commands.filter(c => c === 'reload-plugins')).toEqual(['reload-plugins'])
+})
+
+test('only a plugin loaded from a checkout reloads on request, never an installed one', () => {
+  expect(loadedFromCheckout('/home/user/cc-ghostty/plugin')).toBe(true)
+  expect(loadedFromCheckout('/home/user/.claude/plugins/cache/cc-ghostty/ghostty/0.11.1')).toBe(false)
+  expect(loadedFromCheckout('C:\\Users\\user\\.claude\\plugins\\cache\\cc-ghostty\\ghostty')).toBe(false)
 })
 
 test('a reload asked for before the mod started is not its own', async ($, on) => {

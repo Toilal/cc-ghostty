@@ -201,7 +201,8 @@ reports a type error as a warning, and any warning is a failure: the CI runs it 
 `--strict`.
 Dev install: symlink the repo's `plugin/` to `<claude config dir>/skills/cc-ghostty`; Claude Code
 loads it as `ghostty@skills-dir` (the name comes from `plugin.json`, not from the link's name) and reloads it on save.
-`cc-ghostty waiting reload` has every session with the band run `/reload-plugins`;
+`cc-ghostty waiting reload` has every session with the band run `/reload-plugins`, a
+plugin loaded from a checkout only (not from `plugins/cache/`);
 the watcher restarts itself on new code.
 
 Commit messages follow Conventional Commits (checked by commitizen in `commit-msg` and

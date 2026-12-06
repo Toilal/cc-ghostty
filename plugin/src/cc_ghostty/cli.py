@@ -175,7 +175,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="{" + ",".join(WAITING_ACTIONS) + "}",
         help="status (default); pause [DURATION]: 30m, 2h… (1 h by default); resume; "
         "back, forward: along the band's list; log: what the watcher decided lately, "
-        "and why; reload: have every session reload its plugins",
+        "and why; reload: have every session reload a plugin run from a checkout",
     )
     waiting.add_argument(
         "value",

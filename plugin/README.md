@@ -82,7 +82,8 @@ nothing anywhere.
     let the keypad's digits type: from the box's edits, and one read of the box as
     the mod loads, without keeping what it says;
   - writes the time of your last keystroke in the prompt box to its state directory,
-    which the watcher counts as input, as it does any key, and runs
+    which the watcher counts as input, as it does any key; a plugin loaded from a
+    checkout (a development install, not one from a marketplace) runs
     `/reload-plugins` in each session when you run `cc-ghostty waiting reload`;
   - runs `scripts/cc-ghostty` for the machine work (finding sessions, opening tabs, panes).
 - **The watcher** (`cc-ghostty watch`, one per machine) runs in the background while

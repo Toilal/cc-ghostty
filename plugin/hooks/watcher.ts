@@ -205,7 +205,7 @@ export async function followWatcher(
   s.shownAnnounced = announced
   const shown = trail && { ...trail, index: pickedIndex(trail, s.picked) }
   if (JSON.stringify(await read($, TRAIL)) !== JSON.stringify(shown)) await update($, TRAIL, () => shown)
-  const reload = await readWatched<number>($, s, dir, files, 'reload')
+  const reload = loadedFromCheckout($.plugin.root) ? await readWatched<number>($, s, dir, files, 'reload') : null
   if (reload !== null && reload * 1000 > s.startedAt && !s.reloading) {
     s.reloading = true
     await $.command.run({ command: 'reload-plugins' })
@@ -251,6 +251,12 @@ export async function tellWatcher($: EngineInterface, o: Options): Promise<void>
 
 /** Follows the watcher for the band from now on, starting it if needed: its files
  * looked at again and again, as often as `followWatcher` says. */
+/** Whether the plugin runs from a checkout (a dev install), not from Claude Code's
+ * plugin cache: only then does `cc-ghostty waiting reload` reload it. */
+export function loadedFromCheckout(root: string): boolean {
+  return !root.replace(/\\/g, '/').includes('/plugins/cache/')
+}
+
 /** Whether the prompt box holds a draft as the mod loads (a reload finds it as the
  * user left it): read once, the box's edits telling the rest. */
 async function noteDraftAtLoad($: EngineInterface, s: Session): Promise<void> {

@@ -56,7 +56,7 @@ cc-ghostty waiting forward api        # to the session after api
 cc-ghostty waiting forward --pause    # ... and pause the switches, as a walk does
 cc-ghostty waiting log                # what the watcher decided lately, and why
 cc-ghostty waiting log --full         # ... home paths and terminal titles unmasked
-cc-ghostty waiting reload             # every session with the band reloads its plugins
+cc-ghostty waiting reload             # every session with the band reloads its plugins (development install)
 ```
 
 ```
