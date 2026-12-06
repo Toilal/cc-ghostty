@@ -3,17 +3,19 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, idle, layout, selfcmd, sessions
+from cc_ghostty import attention, idle, layout, selfcmd, sessions, state
 from cc_ghostty import cli as cli_module
 from cc_ghostty.cli import main
 from cc_ghostty.commands.waiting import duration_seconds
 from cc_ghostty.ghostty import linux
 from cc_ghostty.waiting import files, moves, roster, watcher
+from tests.modes import open_to_others, umask
 
 T0 = 1_000_000.0
 
@@ -236,6 +238,36 @@ def test_a_lone_input_during_the_countdown_stays(desktop: Desktop) -> None:
     assert desktop.focused_sessions == []
 
 
+def test_a_waiting_file_holding_a_key_of_a_later_version_is_read() -> None:
+    directory = files.state_dir()
+    state.make_dir(directory)
+    trail = {"sessions": ["a", "b"], "names": ["api", "web"], "index": 1}
+    trail.update({"moved_at": T0, "auto": True, "added": "later"})
+    (directory / "trail.json").write_text(json.dumps(trail))
+    pending = {"from_session": "a", "to_session": "b", "to_name": "web"}
+    pending.update({"kind": "done", "announced_at": T0, "deadline": T0 + 3})
+    (directory / "pending.json").write_text(json.dumps({**pending, "added": 1}))
+    answering = {"target": "b", "origin": "a", "at": T0, "added": ["later"]}
+    (directory / "answering.json").write_text(json.dumps(answering))
+
+    assert files.read_trail() == files.Trail(["a", "b"], ["api", "web"], 1, T0, True)
+    assert files.read_pending() == files.Pending("a", "b", "web", "done", T0, T0 + 3)
+    assert files.read_answering() == files.Answering("b", "a", T0)
+    assert not state.rejected_log().exists()
+
+
+def test_a_waiting_file_that_holds_no_object_reads_as_absent() -> None:
+    directory = files.state_dir()
+    state.make_dir(directory)
+    for name in ("trail.json", "pending.json", "answering.json"):
+        (directory / name).write_text('["a", "list"]')
+
+    assert files.read_trail() is None
+    assert files.read_pending() is None
+    assert files.read_answering() is None
+    assert len(state.rejected_log().read_text().splitlines()) == 3
+
+
 def test_stay_calls_the_switch_off_for_this_idle_period(desktop: Desktop) -> None:
     _record("api", attention.DONE, at=0)
     _record("web", attention.DONE, at=1)
@@ -394,6 +426,43 @@ def test_it_never_switches_where_idle_time_cannot_be_told(
 
     assert files.read_pending() is None
     assert roster.roster_path().exists()
+
+
+def test_what_the_watcher_writes_is_for_its_owner_only_whatever_the_umask(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    root = state.state_dir()
+    shutil.rmtree(root)
+    real_tick = watcher.Watcher.tick
+    idle_for = iter([5.0, 13.0, 20.0])
+
+    def tick(self: watcher.Watcher, now: float) -> bool:
+        desktop.idle = next(idle_for, None)
+        return desktop.idle is not None and real_tick(self, now)
+
+    monkeypatch.setattr(watcher.Watcher, "tick", tick)
+    monkeypatch.setattr(watcher.Watcher, "sample", lambda self, now: True)
+    desktop.tabs = [["api", "web"], ["docs"]]
+
+    with umask(0o002):
+        roster.set_order("tabs")
+        _record("api", attention.WORKING, at=0)
+        _record("web", attention.DONE, at=1)
+        files.take_over()
+        files.resume()
+        files.take_over()
+        watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert open_to_others(root) == {}
+    written = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+    assert {
+        "waiting/events.log",
+        "waiting/watch.lock",
+        "waiting/by-hand",
+        "waiting/tabs.json",
+        "attention/id-web.json",
+    } <= written
+    assert any(name.startswith("layouts/") for name in written)
 
 
 def test_one_watcher_at_a_time(desktop: Desktop) -> None:

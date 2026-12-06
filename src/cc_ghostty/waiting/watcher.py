@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from cc_ghostty import attention, idle, layout, selfcmd, sessions
+from cc_ghostty import attention, idle, layout, selfcmd, sessions, state
 from cc_ghostty.waiting import files, moves, roster
 
 if TYPE_CHECKING:
@@ -484,9 +484,7 @@ def _return_due(seen: Seen) -> files.Pending | None:
 
 @contextmanager
 def _watch_lock() -> Iterator[bool]:
-    path = _lock_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as lock:
+    with state.open_append(_lock_path()) as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import fcntl
+import os
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 POLL_SECONDS = 0.1
@@ -18,10 +20,11 @@ class Held(TimeoutError):
 @contextmanager
 def exclusive(path: Path, timeout: float, poll: float = POLL_SECONDS) -> Iterator[None]:
     """Hold `path`'s lock, waiting for it up to `timeout` seconds (0: one try),
-    trying again every `poll` seconds."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    trying again every `poll` seconds. The lock file, and its directory when it
+    is missing, are made for their owner only."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     deadline = time.monotonic() + timeout
-    with path.open("a") as handle:
+    with open(path, "a", opener=partial(os.open, mode=0o600)) as handle:
         while True:
             try:
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)

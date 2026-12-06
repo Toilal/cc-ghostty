@@ -31,7 +31,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from cc_ghostty import dbus, layout, locks, procs, registry, runs, sessions
+from cc_ghostty import dbus, layout, locks, procs, registry, runs, sessions, state
 from cc_ghostty.ghostty import (
     Beside,
     Error,
@@ -90,10 +90,7 @@ exec "${{SHELL:-/bin/sh}}" -l
 
 
 def _write_pane_dispatcher() -> None:
-    path = pane_dispatcher()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(dispatcher_script())
-    path.chmod(0o700)
+    state.write_text(pane_dispatcher(), dispatcher_script(), mode=state.SCRIPT_MODE)
 
 
 def pane_config_left_set() -> bool:
@@ -131,8 +128,7 @@ def include_pane_config() -> Path:
     existing = [p for p in ghostty_config_files() if p.exists()]
     path = existing[0] if existing else ghostty_config_files()[-1]
     path.parent.mkdir(parents=True, exist_ok=True)
-    pane_config().parent.mkdir(parents=True, exist_ok=True)
-    pane_config().write_text(PANE_CONFIG_IDLE)
+    state.write_text(pane_config(), PANE_CONFIG_IDLE)
     _write_pane_dispatcher()
     if not pane_config_included():
         text = path.read_text() if path.exists() else ""
@@ -278,7 +274,7 @@ def repair_pane_config() -> bool:
         with _pane_lock(timeout=0):
             if not pane_config_left_set():
                 return False
-            pane_config().write_text(PANE_CONFIG_IDLE)
+            state.write_text(pane_config(), PANE_CONFIG_IDLE)
             pending_pane().unlink(missing_ok=True)
     except Error:
         return False
@@ -368,7 +364,7 @@ def bootstrap_script(commands: Sequence[str], done: Path | None = None) -> str:
         tab_argv = " ".join(shlex.quote(a) for a in _shell_argv(command))
         lines += [f"ghostty +new-tab -e {tab_argv}", f"sleep {TAB_START_DELAY}"]
     if done is not None:
-        lines.append(f": > {shlex.quote(str(done))}")
+        lines.append(f"(umask 077; : > {shlex.quote(str(done))})")
     lines += [present_surface_command(), f"exec {shlex.join(_shell_argv(first))}", ""]
     return "\n".join(lines)
 
@@ -396,12 +392,11 @@ class LinuxBackend:
                 self._new_tab(command)
                 time.sleep(TAB_START_DELAY)
             return
-        plans = registry.state_dir() / "plans"
-        plans.mkdir(parents=True, exist_ok=True)
-        stem = plans / f"restore-{time.time_ns()}"
+        stem = registry.state_dir() / "plans" / f"restore-{time.time_ns()}"
         script, done = stem.with_suffix(".sh"), stem.with_suffix(".done")
-        script.write_text(bootstrap_script(commands, done))
-        script.chmod(0o700)
+        state.write_text(
+            script, bootstrap_script(commands, done), mode=state.SCRIPT_MODE
+        )
         _run(
             ["ghostty", "+new-window", "-e", "bash", str(script)],
             GHOSTTY_TIMEOUT,
@@ -434,9 +429,9 @@ class LinuxBackend:
             # A second past the wait, whatever the rounding: a terminal taking the
             # script as the wait ends still runs it.
             until = int(time.time() + PANE_START_TIMEOUT) + 1
-            pending.write_text(f'# until {until}\nrm -f -- "$0"\n{command}\n')
+            state.write_text(pending, f'# until {until}\nrm -f -- "$0"\n{command}\n')
             dispatch = shlex.join(["/bin/sh", str(pane_dispatcher())])
-            pane_config().write_text(f"{PANE_CONFIG_IDLE}command = {dispatch}\n")
+            state.write_text(pane_config(), f"{PANE_CONFIG_IDLE}command = {dispatch}\n")
             try:
                 _gdbus_activate(DBUS_PATH, "reload-config")
                 # A split goes to the window's focused tab: bring this session's back,
@@ -455,7 +450,7 @@ class LinuxBackend:
                     self.present_surface(previous)
             finally:
                 pending.unlink(missing_ok=True)
-                pane_config().write_text(PANE_CONFIG_IDLE)
+                state.write_text(pane_config(), PANE_CONFIG_IDLE)
                 # The split's own error, if any, is the one to tell.
                 with suppress(Error):
                     _gdbus_activate(DBUS_PATH, "reload-config")

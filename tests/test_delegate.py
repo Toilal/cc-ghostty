@@ -56,6 +56,103 @@ def test_repo_root_of_worktree_is_main_repo(isolated_home: Path) -> None:
     assert repos.repo_root(worktree) == repo.resolve()
 
 
+def _make_bare(path: Path) -> Path:
+    path.mkdir(parents=True)
+    (path / "HEAD").write_text("ref: refs/heads/main\n")
+    return path
+
+
+def _make_bare_worktree(bare: Path, path: Path, name: str) -> Path:
+    gitdir = bare / "worktrees" / name
+    gitdir.mkdir(parents=True)
+    (gitdir / "commondir").write_text("../..\n")
+    path.mkdir(parents=True)
+    (path / ".git").write_text(f"gitdir: {gitdir}\n")
+    return path
+
+
+def test_the_worktrees_of_a_bare_repository_have_one_root(isolated_home: Path) -> None:
+    bare = _make_bare(isolated_home / "api.git")
+    main = _make_bare_worktree(bare, isolated_home / "api-main", "api-main")
+    feature = _make_bare_worktree(bare, isolated_home / "api-feature", "api-feature")
+    (feature / "src").mkdir()
+
+    assert repos.repo_root(main) == bare.resolve()
+    assert repos.repo_root(feature / "src" / "new_file.py") == bare.resolve()
+
+
+def test_the_worktrees_beside_a_hidden_bare_repository_have_one_root(
+    isolated_home: Path,
+) -> None:
+    bare = _make_bare(isolated_home / "api" / ".bare")
+    main = _make_bare_worktree(bare, isolated_home / "api" / "main", "main")
+    feature = _make_bare_worktree(bare, isolated_home / "api" / "feature", "feature")
+
+    assert repos.repo_root(main) == repos.repo_root(feature) == bare.resolve()
+
+
+def test_a_submodule_is_its_own_repository(isolated_home: Path) -> None:
+    repo = _make_repo(isolated_home / "repo")
+    gitdir = repo / ".git" / "modules" / "lib"
+    gitdir.mkdir(parents=True)
+    submodule = repo / "lib"
+    submodule.mkdir()
+    (submodule / ".git").write_text("gitdir: ../.git/modules/lib\n")
+
+    assert repos.repo_root(submodule) == submodule.resolve()
+    assert repos.session_directory(submodule) == submodule.resolve()
+
+
+def test_a_session_on_a_repository_starts_at_its_root_or_in_a_bare_one_s_worktree(
+    isolated_home: Path,
+) -> None:
+    repo = _make_repo(isolated_home / "repo")
+    linked = _make_worktree(repo, isolated_home / "repo-wt", "wt")
+    bare = _make_bare(isolated_home / "api.git")
+    feature = _make_bare_worktree(bare, isolated_home / "api-feature", "api-feature")
+    (feature / "src").mkdir()
+
+    assert repos.session_directory(repo / "src") == repo.resolve()
+    assert repos.session_directory(linked) == repo.resolve()
+    assert repos.session_directory(feature / "src" / "a.py") == feature.resolve()
+    assert repos.session_directory(isolated_home) is None
+
+
+def test_a_repository_is_called_by_its_directory_a_bare_one_without_its_suffix(
+    isolated_home: Path,
+) -> None:
+    repo = _make_repo(isolated_home / "repo")
+    hidden_repo = _make_repo(isolated_home / ".dotfiles")
+    suffixed = _make_bare(isolated_home / "api.git")
+    feature = _make_bare_worktree(suffixed, isolated_home / "api-feature", "feature")
+    hidden = _make_bare(isolated_home / "web" / ".bare")
+    main = _make_bare_worktree(hidden, isolated_home / "web" / "main", "main")
+    plain = isolated_home / ".config"
+    plain.mkdir()
+
+    assert repos.name_for(repo / "src") == "repo"
+    assert repos.name_for(hidden_repo) == ".dotfiles"
+    assert repos.name_for(feature) == "api"
+    assert repos.name_for(main) == "web"
+    assert repos.name_for(plain) == ".config"
+    assert delegate.session_name_for(main) == "web"
+
+
+def test_route_lists_the_sessions_on_the_other_worktrees_of_a_bare_repository(
+    isolated_home: Path,
+) -> None:
+    bare = _make_bare(isolated_home / "api.git")
+    main = _make_bare_worktree(bare, isolated_home / "api-main", "api-main")
+    feature = _make_bare_worktree(bare, isolated_home / "api-feature", "api-feature")
+    _write_live_session(isolated_home / ".claude", "on-main", main, name="api")
+
+    found = delegate.route(str(feature / "src" / "a.py"))
+
+    assert found.root == str(bare.resolve())
+    assert found.directory == str(feature.resolve())
+    assert [s.session_id for s in found.sessions] == ["on-main"]
+
+
 def test_repo_root_outside_repo(isolated_home: Path) -> None:
     assert repos.repo_root(isolated_home) is None
 
@@ -81,7 +178,7 @@ def test_route_lists_sessions_of_the_repo(isolated_home: Path) -> None:
 
     found = delegate.route(str(repo / "src"))
 
-    assert found.root == str(repo.resolve())
+    assert found.root == found.directory == str(repo.resolve())
     assert {s.session_id for s in found.sessions} == {"in-repo", "in-worktree"}
     assert delegate.session_name_for(repo) == "repo3"
 
@@ -151,6 +248,29 @@ def test_auto_name_leaves_a_session_in_a_tab_cc_ghostty_opened(
     assert suggested_name() is None
 
 
+@pytest.mark.parametrize(
+    ("surface_id", "term_program", "inside"),
+    [("0x1a", "vscode", False), (None, "ghostty", True), ("0x1a", None, True)],
+)
+def test_a_live_session_is_in_ghostty_by_the_one_rule(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_home: Path,
+    surface_id: str | None,
+    term_program: str | None,
+    inside: bool,
+) -> None:
+    from cc_ghostty import sessions
+
+    _write_live_session(isolated_home / ".claude", "s1", isolated_home)
+    environment = {"GHOSTTY_SURFACE_ID": surface_id, "TERM_PROGRAM": term_program}
+    monkeypatch.setattr(procs, "environ_var", lambda pid, name: environment.get(name))
+
+    (session,) = sessions.live()
+
+    assert session.in_ghostty is inside
+    assert session.ghostty_surface_id == (surface_id if inside else None)
+
+
 def test_auto_name_can_be_turned_off(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
@@ -186,9 +306,10 @@ def test_a_new_session_starts_without_this_account(
 
 @pytest.mark.parametrize("prompt", ["- fix the build", "--name=x do it", "hi"])
 def test_the_prompt_comes_after_a_double_dash(prompt: str) -> None:
-    command = delegate.claude_command(Path("/repo/api"), "api", prompt)
+    command = delegate.claude_command(Path("/repo/api"), "api")
+    record = runs.create("claude", "/repo/api", command, "api", prompt=prompt)
 
-    assert shlex.split(command) == ["claude", "--name", "api", "--", prompt]
+    assert shlex.split(record.command_line) == ["claude", "--name", "api", "--", prompt]
 
 
 def test_a_new_session_can_keep_this_account(monkeypatch: pytest.MonkeyPatch) -> None:

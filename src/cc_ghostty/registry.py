@@ -6,27 +6,25 @@ so the plugin keeps an independent record that survives the process.
 
 from __future__ import annotations
 
-import contextlib
 import functools
 import os
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from cc_ghostty import __version__, procs, state
+from cc_ghostty import __version__, claude, procs, state
 
-# SessionEnd reasons meaning the user chose to leave, plus `cc-ghostty close` and a tab
-# or window closed in Ghostty. "other" covers signals (SIGHUP, SIGTERM): restorable
-# until Ghostty turns out to have outlived it (`settle_closed_tabs`).
+# The one SessionEnd reason that leaves a session restorable: "other" covers signals
+# (SIGHUP, SIGTERM), until Ghostty turns out to have outlived it
+# (`settle_closed_tabs`). Under any other reason its user chose to leave: `clear`,
+# `resume`, `logout`, `prompt_input_exit`, one a later Claude Code adds, and
+# cc-ghostty's own, for `cc-ghostty close` and a tab or window closed in Ghostty.
 SIGNALLED = "other"
 CLOSED = "closed"
 TAB_CLOSED = "tab-closed"
 CLOSED_END_REASONS = frozenset({CLOSED, TAB_CLOSED})
-DELIBERATE_END_REASONS = frozenset(
-    {"clear", "logout", "prompt_input_exit", *CLOSED_END_REASONS}
-)
 # Ghostty must outlive a signalled end by this much for it to count as a closed tab: a
 # shutdown signals Claude and Ghostty at about the same time.
 SETTLE_DELAY_SECONDS = 10.0
@@ -43,7 +41,7 @@ def sessions_dir() -> Path:
 
 
 def _path(session_id: str) -> Path:
-    return sessions_dir() / f"{session_id}.json"
+    return state.record_path(sessions_dir(), session_id)
 
 
 @dataclass
@@ -66,6 +64,9 @@ class SessionRecord:
     # The session of the background job Claude moved this conversation to, the tab
     # left showing it.
     parked_into: str | None = None
+    # When its process went, for one found gone with no end recorded.
+    lost_at: float | None = None
+    other: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @property
     def running(self) -> bool:
@@ -77,10 +78,15 @@ class SessionRecord:
 
     @property
     def deliberately_ended(self) -> bool:
-        return self.end_reason in DELIBERATE_END_REASONS
+        return self.end_reason not in (None, SIGNALLED)
+
+    @property
+    def gone_at(self) -> float | None:
+        """When it ended, as recorded: by its end hook, else once found gone."""
+        return self.ended_at or self.lost_at
 
     def save(self) -> None:
-        state.write_json(_path(self.session_id), asdict(self), indent=2)
+        state.write_json(_path(self.session_id), state.as_data(self), indent=2)
 
     @classmethod
     def load(cls, path: Path) -> SessionRecord | None:
@@ -93,15 +99,20 @@ class SessionRecord:
         if not isinstance(data, dict):
             state.rejected(path, "not an object")
             return None
-        known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         try:
-            return cls(**known)
+            record = cls(**state.record_arguments(cls, data))
         except TypeError as error:
             state.rejected(path, str(error))
             return None
+        if not state.is_id(record.session_id):
+            state.rejected(path, f"not an id: {record.session_id!r}")
+            return None
+        return record
 
 
 def get(session_id: str) -> SessionRecord | None:
+    if not state.is_id(session_id):
+        return None
     return SessionRecord.load(_path(session_id))
 
 
@@ -118,7 +129,7 @@ def _update(
         record = SessionRecord.from_data(data, path)
         changed = change(record)
         after[0] = changed or record
-        return None if changed is None else asdict(changed)
+        return None if changed is None else state.as_data(changed)
 
     state.update(path, apply, indent=2)
     return after[0]
@@ -134,6 +145,21 @@ def note_parked(tab_session: str, job_session: str) -> None:
     _update(tab_session, park)
 
 
+def note_lost(session_id: str, lost_at: float | None) -> None:
+    """When the session, found gone with no end recorded, went; None for one that
+    turns out to run."""
+
+    def lose(record: SessionRecord | None) -> SessionRecord | None:
+        if record is None or record.ended_at is not None:
+            return None
+        if (record.lost_at is None) == (lost_at is None):
+            return None
+        record.lost_at = lost_at
+        return record
+
+    _update(session_id, lose)
+
+
 def all_records() -> list[SessionRecord]:
     directory = sessions_dir()
     if not directory.is_dir():
@@ -146,24 +172,44 @@ def _config_dirs_path() -> Path:
     return state_dir() / "config-dirs.json"
 
 
-def _write_config_dirs(dirs: list[str]) -> None:
-    state.write_json(_config_dirs_path(), dirs)
-
-
 def _config_dirs_of(records: list[SessionRecord]) -> list[str]:
     return list(dict.fromkeys(r.config_dir for r in records if r.config_dir))
+
+
+def _indexed(dirs: Any) -> list[str] | None:
+    """The index's content, None when it is missing or not a list of directories."""
+    if isinstance(dirs, list) and all(isinstance(d, str) for d in dirs):
+        return dirs
+    return None
+
+
+def _index_config_dirs(*added: str) -> list[str]:
+    """The index with `added` in it, rebuilt from the records when it cannot be
+    read; changed under its lock: of two sessions starting at once, neither loses
+    the other's directory."""
+
+    def index(found: Any) -> list[str] | None:
+        dirs = _indexed(found)
+        if dirs is None:
+            dirs = _config_dirs_of(all_records())
+        elif all(d in dirs for d in added):
+            return None
+        return list(dict.fromkeys([*dirs, *added]))
+
+    dirs: list[str] = state.update(_config_dirs_path(), index)
+    return dirs
 
 
 def config_dirs() -> list[str]:
     """The `CLAUDE_CONFIG_DIR`s of the records, from an index kept beside them:
     asked at each state change of each session, it reads no record."""
-    dirs = state.read_json(_config_dirs_path())
-    if isinstance(dirs, list) and all(isinstance(d, str) for d in dirs):
+    dirs = _indexed(state.read_json(_config_dirs_path()))
+    if dirs is not None:
         return dirs
-    dirs = _config_dirs_of(all_records())
-    with contextlib.suppress(OSError):
-        _write_config_dirs(dirs)
-    return dirs
+    try:
+        return _index_config_dirs()
+    except OSError:
+        return _config_dirs_of(all_records())
 
 
 def is_interactive_session() -> bool:
@@ -208,16 +254,27 @@ def record_start(hook_input: dict[str, Any]) -> SessionRecord | None:
         plugin_version=__version__,
     )
     record.save()
-    known = config_dirs()
-    if record.config_dir and record.config_dir not in known:
-        _write_config_dirs([*known, record.config_dir])
+    if record.config_dir:
+        _index_config_dirs(record.config_dir)
     return record
 
 
+def _conversation_back(record: SessionRecord) -> bool:
+    """Whether the tab's entry in Claude's registry names no background job any
+    more: Claude Code clears it when the conversation comes back."""
+    own = [
+        entry
+        for entry in claude.live_sessions([record.config_dir])
+        if entry.session_id == record.session_id
+    ]
+    return bool(own) and not any(entry.parked_job_id for entry in own)
+
+
 def record_turn(hook_input: dict[str, Any]) -> None:
-    """Keep up with options changed during the session (`/plugin configure`) and the
-    plugin updated under it (`/reload-plugins`), and record a session the plugin was
-    loaded into after it started (no start hook)."""
+    """Keep up with options changed during the session (`/plugin configure`), the
+    plugin updated under it (`/reload-plugins`) and a conversation back from the
+    background job it was moved to, and record a session the plugin was loaded into
+    after it started (no start hook)."""
     session_id = hook_input.get("session_id")
     if not session_id:
         return
@@ -226,14 +283,20 @@ def record_turn(hook_input: dict[str, Any]) -> None:
         record_start(hook_input)
         return
     options = plugin_options()
+    back = record.parked_into is not None and _conversation_back(record)
 
     def keep_up(record: SessionRecord | None) -> SessionRecord | None:
-        if record is None or (
+        if record is None:
+            return None
+        up_to_date = (
             record.plugin_options == options and record.plugin_version == __version__
-        ):
+        )
+        if up_to_date and not (back and record.parked_into):
             return None
         record.plugin_options = options
         record.plugin_version = __version__
+        if back:
+            record.parked_into = None
         return record
 
     _update(session_id, keep_up)
@@ -323,15 +386,15 @@ def mark_closed(
 
 def prune(max_age_seconds: float) -> int:
     cutoff = time.time() - max_age_seconds
-    kept = []
+    state.drop_unreadable(sessions_dir(), SessionRecord.load, cutoff)
     removed = 0
     for record in all_records():
-        last_seen = record.ended_at or record.started_at
-        if last_seen < cutoff and not record.running:
+        # One with no end yet runs, or waits to be found gone and dated.
+        gone_at = record.gone_at
+        if gone_at is not None and gone_at < cutoff and not record.running:
             _path(record.session_id).unlink(missing_ok=True)
             removed += 1
-        else:
-            kept.append(record)
-    # Also repairs a directory lost to two sessions starting at once.
-    _write_config_dirs(_config_dirs_of(kept))
+    # The records are read under the index's lock: a session starting meanwhile
+    # saves its record, then adds its directory under that lock.
+    state.update(_config_dirs_path(), lambda _: _config_dirs_of(all_records()))
     return removed

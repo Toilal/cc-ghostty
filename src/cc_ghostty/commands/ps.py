@@ -12,7 +12,7 @@ from cc_ghostty.commands._pick import as_session
 def _where(session: sessions.Session) -> str:
     if session.repo is None:
         return session.cwd
-    name = Path(session.repo).name
+    name = repos.repo_name(Path(session.repo))
     cwd = Path(session.cwd).resolve() if session.cwd else Path(session.repo)
     sub = cwd.relative_to(session.repo) if cwd.is_relative_to(session.repo) else cwd
     return name if sub == Path() else f"{name}/{sub}"

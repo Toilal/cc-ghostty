@@ -83,6 +83,28 @@ test('commands that drive Ghostty keep 60 s', async ($, on) => {
   expect(['focus', 'open-tab', 'split', 'route'].map(timeout)).toEqual([60 * SECOND, 60 * SECOND, 60 * SECOND, 10 * SECOND])
 })
 
+test('TERM_PROGRAM=ghostty without a surface id is inside Ghostty: a command that keeps running asks', async ($, on) => {
+  const w = world(on, { env: { TERM_PROGRAM: 'ghostty' }, answers: ['Run it here'] })
+
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm run dev' })).result).toBe('Bash ran')
+  expect(w.asked).toHaveLength(1)
+})
+
+test('a surface id inherited under TERM_PROGRAM=vscode is outside Ghostty: the command asks nothing', async ($, on) => {
+  const w = world(on, { env: { ...IN_GHOSTTY, TERM_PROGRAM: 'vscode' } })
+
+  expect((await $.tool.call({ tool: 'Bash', command: 'npm run dev' })).result).toBe('Bash ran')
+  expect(w.asked).toEqual([])
+})
+
+test('a surface id with TERM_PROGRAM=ghostty is inside Ghostty', async ($, on) => {
+  const w = world(on, { env: { ...IN_GHOSTTY, TERM_PROGRAM: 'ghostty' }, answers: ['Run it here'] })
+
+  await $.tool.call({ tool: 'Bash', command: 'npm run dev' })
+
+  expect(w.asked).toHaveLength(1)
+})
+
 const WALKED = { names: ['api', 'web', 'docs'], sessions: ['api-id', 'web-id', 'docs-id'], states: ['', '', ''], index: 1, movedAt: 1, byHand: false }
 
 test('the band moves keep 60 s', { options: { band: 'above' } }, async ($, on) => {

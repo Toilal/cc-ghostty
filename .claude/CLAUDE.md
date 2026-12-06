@@ -80,8 +80,9 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   - `registry.py` — the plugin's own session records (`sessions/`).
   - `claude.py` — read-only access to Claude Code's files (config dirs, accounts, live
     sessions, transcripts).
-  - `restore.py` — interrupted-session detection, batching, account, repository and
-    name filters, resume command.
+  - `restore.py` — interrupted-session detection, the dating of the ends nothing
+    recorded (`settle`), batching, account, repository and name filters, resume
+    command.
   - `attention.py` — whether a session works or waits for its user (`ps`, `next`),
     recorded by the mod (`signal`), and the bell rung on its terminal.
   - `waiting/` — the sessions waiting for the user and the automatic switches to
@@ -126,9 +127,11 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     new-tab command.
   - `accounts.py` — the account a new terminal would start `claude` on in a
     directory (`direnv exec`, else the user's `$SHELL -i`), which new tabs pin.
-  - `repos.py` — repository root of a path, linked worktrees mapped to their main repo.
+  - `repos.py` — repository root of a path, linked worktrees mapped to their main repo,
+    those of a bare repository to its directory.
   - `procs.py` — process helpers, `/proc` on Linux and `ps` (C locale) on macOS: pid
-    liveness with start time, environment variables, a tab's processes, Claude's pid.
+    liveness with start time, environment variables, a tab's processes, Claude's pid,
+    the boot time (`sysctl` on macOS).
   - `cli.py` — argparse: every command and its options, each pointing at its handler.
   - `commands/` — one module per command, exposing `run(args) -> int`.
 
@@ -291,8 +294,9 @@ Claude Code:
   `~/.claude`); with it, `<dir>/.claude.json`. Email: `oauthAccount.emailAddress`.
 - A killed process leaves its transcript `.jsonl` written at the kill instant: the
   basis of the hook-less `--scan` mode.
-- `SessionEnd` reasons `clear`, `logout`, `prompt_input_exit` are deliberate exits;
-  `other` covers signals and stays restorable.
+- `SessionEnd` reasons `clear`, `resume` (`/resume` to another conversation),
+  `logout`, `prompt_input_exit` are deliberate exits; `other` covers signals and
+  stays restorable, alone: any other reason counts as deliberate.
 - Live session entries also carry `name` (the `/rename` or `--name` value). `claude
   --name X` starts a named session. `/proc/<pid>/environ` of a session gives its
   `GHOSTTY_SURFACE_ID`, i.e. its tab.

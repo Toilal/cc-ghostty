@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import calendar
 import contextlib
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -46,7 +48,9 @@ def _run_ps(*args: str) -> str | None:
             capture_output=True,
             text=True,
             timeout=5,
-            env={**os.environ, "LC_ALL": "C"},
+            # A start time (`lstart`) is told in the caller's time zone and
+            # language: the same words for one process wherever it is asked.
+            env={**os.environ, "LC_ALL": "C", "TZ": "UTC"},
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -80,6 +84,26 @@ def etime_seconds(value: str) -> int | None:
 # LC_ALL=C), and `comm`, last, is the executable's path, its spaces kept.
 INFO_COLUMNS = ("ppid", "etime", "lstart", "comm")
 INFO_FIELDS = 8
+_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+_MONTHS = (
+    *("Jan", "Feb", "Mar", "Apr", "May", "Jun"),
+    *("Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+)
+
+
+def _in_local_time(start: str) -> str | None:
+    """A start time `ps` told in UTC, as it tells it in this process's time zone."""
+    words = start.split()
+    try:
+        clock = [int(part) for part in words[3].split(":")]
+        date = (int(words[4]), _MONTHS.index(words[1]) + 1, int(words[2]))
+        local = time.localtime(calendar.timegm((*date, *clock)))
+    except (IndexError, ValueError, OverflowError, OSError):
+        return None
+    return (
+        f"{_DAYS[local.tm_wday]} {_MONTHS[local.tm_mon - 1]} {local.tm_mday} "
+        f"{local.tm_hour:02}:{local.tm_min:02}:{local.tm_sec:02} {local.tm_year}"
+    )
 
 
 def _parse_info(fields: list[str], now: float) -> ProcInfo | None:
@@ -155,8 +179,15 @@ def proc_start(pid: int) -> str | None:
 
 
 def is_alive(pid: int, start: str | None) -> bool:
+    """Whether `pid` is the process that started at `start`, as `proc_start` told
+    it. Off Linux, `start` may be in local time: the versions of cc-ghostty that
+    ask `ps` in their caller's time zone share the state directory."""
     current = proc_start(pid)
-    return current is not None and (start is None or current == start)
+    if current is None:
+        return False
+    if start is None or current == start:
+        return True
+    return not LINUX and _in_local_time(current) == start
 
 
 def is_alive_per_claude(
@@ -174,6 +205,39 @@ def is_alive_per_claude(
         and found.started_at is not None
         and found.started_at <= written_at + START_TOLERANCE_SECONDS
     )
+
+
+def _linux_boot_time() -> float | None:
+    try:
+        lines = (PROC / "stat").read_text().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        name, _, value = line.partition(" ")
+        if name == "btime" and value.strip().isdigit():
+            return float(value)
+    return None
+
+
+def _sysctl_boot_time() -> float | None:
+    # `{ sec = 1796551200, usec = 123456 } Sun Dec  6 09:20:00 2026`
+    try:
+        done = subprocess.run(
+            ["sysctl", "-n", "kern.boottime"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    found = re.search(r"\bsec = (\d+)", done.stdout)
+    return float(found.group(1)) if done.returncode == 0 and found else None
+
+
+def boot_time() -> float | None:
+    """When the machine booted: nothing started before it still runs. None when
+    it cannot be told. A resume from sleep is no boot."""
+    return _linux_boot_time() if LINUX else _sysctl_boot_time()
 
 
 def _parent_pid(pid: int) -> int | None:
@@ -236,6 +300,16 @@ def environ_var(pid: int, name: str) -> str | None:
         if item.startswith(prefix):
             return item[len(prefix) :].decode(errors="replace")
     return None
+
+
+def in_ghostty(surface_id: str | None, term_program: str | None) -> bool:
+    """Whether a process whose environment holds these `GHOSTTY_SURFACE_ID` and
+    `TERM_PROGRAM` draws in a Ghostty terminal, which sets both. Another terminal
+    started from a Ghostty tab (an editor's, a multiplexer) inherits the surface
+    and names itself: the tab is not its own."""
+    if term_program:
+        return term_program == "ghostty"
+    return bool(surface_id)
 
 
 def terminal_of(pid: int, terminal: str = "ghostty") -> tuple[int, str] | None:

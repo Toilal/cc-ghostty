@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import layout, registry, restore, runs
+from cc_ghostty import layout, registry, restore, runs, selfcmd
 from cc_ghostty.cli import main
 from cc_ghostty.sessions import Session
 from tests.conftest import real_snapshot_soon
@@ -255,5 +255,4 @@ def test_snapshot_soon_is_rate_limited(
 
     assert layout.snapshot_soon()
     assert not layout.snapshot_soon()
-    assert len(spawned) == 1
-    assert spawned[0][-1].endswith("main(['snapshot']))")
+    assert spawned == [selfcmd.argv("snapshot")]

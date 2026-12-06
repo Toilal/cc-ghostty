@@ -8,9 +8,11 @@ from typing import Any
 
 import pytest
 
+from cc_ghostty import state
 from cc_ghostty.cli import main
 from cc_ghostty.ghostty import Error, Unresponsive, Unsupported, linux
 from cc_ghostty.sessions import Session
+from tests.modes import mode, open_to_others, umask
 
 
 @pytest.mark.skipif(sys.platform == "darwin", reason="setup is a no-op on macOS")
@@ -78,6 +80,51 @@ def test_split_sets_the_command_for_the_split_only(
     ]
     assert seen_config[0].endswith(f"\ncommand = /bin/sh {linux.pane_dispatcher()}\n")
     assert linux.pane_config().read_text() == linux.PANE_CONFIG_IDLE
+
+
+def test_what_a_split_writes_is_for_its_owner_only_whatever_the_umask(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    monkeypatch.setenv("GHOSTTY_SURFACE_ID", "0x10")
+    monkeypatch.setattr(linux, "active_window_path", lambda: "/w/2")
+    monkeypatch.setattr(linux, "_focused_known_surface", lambda: None)
+    during: list[dict[str, str]] = []
+    included: list[str] = []
+
+    def activate(path: str, action: str, parameter: str = "[]") -> None:
+        if action.startswith("split-"):
+            during.append(open_to_others(state.state_dir()))
+            assert mode(linux.pane_dispatcher()) == 0o700
+            assert mode(linux.pending_pane()) == 0o600
+            # Ghostty, run by the same user, includes the config as the split opens.
+            included.append(linux.pane_config().read_text())
+            linux.pending_pane().unlink()
+
+    monkeypatch.setattr(linux, "_gdbus_activate", activate)
+
+    with umask(0o002):
+        linux.include_pane_config()
+        linux.LinuxBackend().split("claude --name api", "down")
+
+    assert during == [{}]
+    assert included[0].endswith(f"\ncommand = /bin/sh {linux.pane_dispatcher()}\n")
+    assert open_to_others(state.state_dir()) == {}
+    assert mode(linux.pane_config()) == 0o600
+    assert linux.pane_config().read_text() == linux.PANE_CONFIG_IDLE
+
+
+def test_a_pane_config_left_set_is_put_back_for_its_owner_only(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    monkeypatch.setattr(linux, "ghostty_pid", lambda: None)
+    with umask(0o002):
+        linux.pane_config().parent.mkdir(parents=True)
+        linux.pane_config().write_text("command = /bin/sh /tmp/pane\n")
+
+        assert linux.repair_pane_config()
+
+    assert linux.pane_config().read_text() == linux.PANE_CONFIG_IDLE
+    assert open_to_others(state.state_dir()) == {}
 
 
 def test_active_window_is_found_through_accessibility(

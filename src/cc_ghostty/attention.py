@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import os
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +40,7 @@ class Attention:
     auto_switch: str = SETTING_ALL
     delay: float = DEFAULT_DELAY_SECONDS
     served: bool = False
+    other: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
 def _dir() -> Path:
@@ -47,11 +48,11 @@ def _dir() -> Path:
 
 
 def _path(session_id: str) -> Path:
-    return _dir() / f"{session_id}.json"
+    return state.record_path(_dir(), session_id)
 
 
 def _save(session_id: str, attention: Attention) -> None:
-    state.write_json(_path(session_id), asdict(attention))
+    state.write_json(_path(session_id), state.as_data(attention))
 
 
 def _parse(path: Path, data: Any) -> Attention | None:
@@ -64,6 +65,7 @@ def _parse(path: Path, data: Any) -> Attention | None:
             auto_switch=setting(str(data.get("auto_switch", ""))),
             delay=float(data.get("delay", DEFAULT_DELAY_SECONDS)),
             served=bool(data.get("served", False)),
+            other=state.other_keys(Attention, data),
         )
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         state.rejected(path, f"not a state: {error!r}")
@@ -86,6 +88,8 @@ def mark_served(
 ) -> None:
     """Mark the session visited (or not); with `seen`, only while the state recorded
     is still that one, so that a state recorded since is left for the user."""
+    if not state.is_id(session_id):
+        return
     path = _path(session_id)
 
     def serve(data: Any) -> Any:
@@ -95,18 +99,21 @@ def mark_served(
         if seen is not None and (found.state, found.at) != (seen.state, seen.at):
             return None
         found.served = served
-        return asdict(found)
+        return state.as_data(found)
 
     state.update(path, serve)
 
 
 def forget(session_id: str) -> None:
-    _path(session_id).unlink(missing_ok=True)
+    if state.is_id(session_id):
+        _path(session_id).unlink(missing_ok=True)
 
 
 def recorded(session_id: str) -> Attention | None:
     """The session's last state, None when it never recorded one (it started before
     the plugin was loaded)."""
+    if not state.is_id(session_id):
+        return None
     path = _path(session_id)
     return _parse(path, state.read_json(path))
 
@@ -133,8 +140,8 @@ def applies(state: str, value: str) -> bool:
 
 def in_ghostty() -> bool:
     """Whether this process, a hook or the mod's command, runs in a Ghostty tab."""
-    return bool(os.environ.get("GHOSTTY_SURFACE_ID")) or (
-        os.environ.get("TERM_PROGRAM") == "ghostty"
+    return procs.in_ghostty(
+        os.environ.get("GHOSTTY_SURFACE_ID"), os.environ.get("TERM_PROGRAM")
     )
 
 

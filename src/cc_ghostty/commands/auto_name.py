@@ -35,11 +35,11 @@ def suggested_name(cwd: str | None = None) -> str | None:
     if own is not None and own.name and not is_default_name(own.name, own.cwd):
         return None
     directory = Path(cwd or (own.cwd if own else "") or os.getcwd())
-    root = repos.repo_root(directory) or directory.resolve()
-    if not root.name:
+    name = repos.name_for(directory)
+    if not name:
         return None
     taken = (s.name for s in live if s.pid != own_pid)
-    return delegate.unique_session_name(root.name, taken)
+    return delegate.unique_session_name(name, taken)
 
 
 def run(args: argparse.Namespace) -> int:

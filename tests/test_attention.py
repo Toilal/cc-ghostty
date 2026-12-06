@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import threading
 import time
 from pathlib import Path
@@ -7,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, locks, procs
+from cc_ghostty import attention, locks, procs, state
 from cc_ghostty.cli import main
 
 
@@ -70,6 +71,31 @@ def test_outside_ghostty_nothing_rings(
     assert attention.recorded("s1") is not None
 
 
+@pytest.mark.parametrize(
+    ("surface_id", "term_program", "inside"),
+    [("0x1a", "vscode", False), (None, "ghostty", True), ("0x1a", None, True)],
+)
+def test_a_hook_is_in_ghostty_by_the_one_rule_and_doctor_says_the_same(
+    monkeypatch: pytest.MonkeyPatch,
+    surface_id: str | None,
+    term_program: str | None,
+    inside: bool,
+) -> None:
+    from cc_ghostty.commands import doctor
+
+    for name, value in (
+        ("GHOSTTY_SURFACE_ID", surface_id),
+        ("TERM_PROGRAM", term_program),
+    ):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+
+    assert attention.in_ghostty() is inside
+    assert doctor._inside_ghostty().detail == ("yes" if inside else "no")
+
+
 def test_any_state_of_a_session_in_ghostty_starts_the_watcher(
     monkeypatch: pytest.MonkeyPatch, tty: Path
 ) -> None:
@@ -104,6 +130,21 @@ def test_marking_served_the_state_seen_leaves_a_newer_one() -> None:
 
     attention.mark_served("s1", attention.recorded("s1"))
     assert attention.recorded("s1").served  # type: ignore[union-attr]
+
+
+def test_marking_served_keeps_a_key_a_later_version_stored() -> None:
+    attention.record("s1", attention.WAITING)
+    path = attention._path("s1")
+    stored = json.loads(path.read_text())
+    path.write_text(json.dumps({**stored, "waiting_for": "a permission"}))
+
+    attention.mark_served("s1")
+
+    assert json.loads(path.read_text()) == {
+        **stored,
+        "served": True,
+        "waiting_for": "a permission",
+    }
 
 
 def test_marking_served_racing_a_new_state_keeps_the_new_state(
@@ -161,3 +202,50 @@ def test_the_bell_goes_to_the_session_terminal(tty: Path) -> None:
     assert attention.ring(4242)
     assert not attention.ring(1)
     assert tty.read_bytes() == b"\a"
+
+
+BAD_IDS = ["../outside", "nested/inside", "..", ""]
+
+
+def _state_file_at(session_id: str) -> Path:
+    """A well-formed state where a path built from `session_id` would land."""
+    path = state.state_dir() / "attention" / f"{session_id}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"state": "waiting", "at": 1.0}))
+    return path
+
+
+@pytest.mark.parametrize("session_id", BAD_IDS)
+def test_a_session_id_that_is_no_file_name_has_no_state(session_id: str) -> None:
+    _state_file_at(session_id)
+
+    assert attention.recorded(session_id) is None
+
+
+@pytest.mark.parametrize("session_id", BAD_IDS)
+def test_a_session_id_that_is_no_file_name_changes_no_file(session_id: str) -> None:
+    path = _state_file_at(session_id)
+    before = path.read_text()
+
+    with pytest.raises(state.InvalidId):
+        attention.record(session_id, attention.DONE)
+    attention.mark_served(session_id)
+    attention.forget(session_id)
+
+    assert path.read_text() == before
+
+
+@pytest.mark.parametrize("session_id", BAD_IDS)
+def test_signal_refuses_a_session_id_that_is_no_file_name(
+    session_id: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _state_file_at(session_id)
+    before = path.read_text()
+
+    code = main(["signal", "done", "--session", session_id])
+
+    assert code != 0
+    assert "not a session id" in capsys.readouterr().err
+    assert path.read_text() == before
+    written = [p for p in state.state_dir().rglob("*") if p.is_file()]
+    assert written == [path.resolve()]

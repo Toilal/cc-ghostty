@@ -13,14 +13,13 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-import sys
 import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
-from cc_ghostty import claude, registry, runs, sessions, state
+from cc_ghostty import claude, registry, runs, selfcmd, sessions, state
 
 if TYPE_CHECKING:
     from cc_ghostty.ghostty import Backend
@@ -171,15 +170,9 @@ def snapshot_soon(min_interval: float = MIN_INTERVAL_SECONDS) -> bool:
             return False
     except OSError:
         pass
-    stamp.parent.mkdir(parents=True, exist_ok=True)
-    stamp.touch()
-    src = Path(__file__).resolve().parent.parent
-    code = (
-        f"import sys; sys.path.insert(0, {str(src)!r}); "
-        "from cc_ghostty.cli import main; sys.exit(main(['snapshot']))"
-    )
+    state.touch(stamp)
     subprocess.Popen(
-        [sys.executable, "-c", code],
+        selfcmd.argv("snapshot"),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

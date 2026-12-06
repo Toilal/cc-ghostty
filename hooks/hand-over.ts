@@ -166,7 +166,7 @@ export async function handOver(
     const choice = await choose($, s, question, 'Hand-over', said ? [said, ...choices.filter(o => o !== said)] : choices)
     if (choice === NEW_TAB) {
       // One argument: a task starting with a dash is no option to cc-ghostty's parser.
-      await cli($, ['open-tab', target.root, `--prompt=${task}`, `--handed-over-by=${await $.session.id()}`])
+      await cli($, ['open-tab', target.directory ?? target.root, `--prompt=${task}`, `--handed-over-by=${await $.session.id()}`])
       return { went: `a new Ghostty tab on ${target.root}`, unreachable }
     }
     if (choice !== EXISTING_TAB) return { unreachable }

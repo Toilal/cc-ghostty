@@ -7,7 +7,7 @@ import argparse
 import time
 from datetime import datetime
 
-from cc_ghostty import restore, runs
+from cc_ghostty import restore
 
 
 def candidates(args: argparse.Namespace) -> list[restore.Candidate]:
@@ -15,7 +15,7 @@ def candidates(args: argparse.Namespace) -> list[restore.Candidate]:
     the last batch, else with `--all` every one of the `--since` window."""
     since = restore.default_since(args.since)
     # No shutdown race left to wait out: Ghostty outlived whatever ended before now.
-    runs.settle_closed_tabs(min_age=0)
+    restore.settle(min_age=0)
     if args.closed:
         found = restore.merge(
             restore.from_runs(since, closed=True),

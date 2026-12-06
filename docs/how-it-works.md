@@ -8,7 +8,8 @@
   records a session the plugin was loaded into after it started. A `SessionEnd` hook
   records how it ended. Non-interactive runs (`claude -p`, the SDK) are ignored.
 - A session is **interrupted** when its process is gone without a deliberate exit
-  (`/exit`, `/clear`, logout, `cc-ghostty close`). Killed processes (SIGHUP, SIGTERM,
+  (`/exit`, `/clear`, `/resume` to another conversation, logout, `cc-ghostty close`):
+  ended by a signal, or with no end recorded at all. Killed processes (SIGHUP, SIGTERM,
   SIGKILL) count as interrupted.
 - A crash and a closed tab look alike (Ghostty sends SIGHUP either way), but only a
   crash takes Ghostty down. Each record keeps the Ghostty process it ran under (pid and
@@ -22,15 +23,28 @@
   each other), or every one with `--all`.
 - By default, only the **last batch** is restored: the sessions interrupted within two
   minutes of the most recent one, i.e. what a single crash took down.
+- A power loss, a freeze or SIGKILL records no end. Such sessions and tabs are dated
+  once, when first found gone (by the hooks, `list` and `restore`), together with
+  the others found gone with them, however long each had been idle: when the
+  Ghostty they ran under went, if it recorded the end of others; else at the boot,
+  for those last alive before it; else when the last of them was last alive. The
+  first time cc-ghostty looks, nothing tells since when a session is gone: each is
+  dated when it was last alive. Records are deleted 14 days after their end, never
+  before they have one.
 - Sessions still running somewhere are skipped, using Claude Code's own registry of live
-  sessions (`<config dir>/sessions/*.json`).
+  sessions (`<config dir>/sessions/*.json`). So is a tab cc-ghostty opened whose
+  session went on elsewhere since (resumed by hand): that session is restored only if
+  it was interrupted again, at that date.
+- One `restore` runs at a time, and what it reopens is not restored again while its
+  tabs start (a minute at most).
 - Each session reopens in its directory, under its Claude account (`CLAUDE_CONFIG_DIR`).
 - Each tab reopens once. A tab cc-ghostty opened (see below) restarts what it ran,
   and the session that ran inside it is not reopened beside it. A tab whose
   conversation Claude Code moved to a background job resumes that job's
   conversation, not the one it was left showing; the job gets no tab of its own.
   cc-ghostty notes which tab each moved conversation belongs to while both run,
-  since a crash leaves no trace of it in Claude Code's files.
+  since a crash leaves no trace of it in Claude Code's files, and drops the note at
+  the tab's next turn once Claude Code no longer names a job for it.
 
 ### Tabs cc-ghostty opens
 

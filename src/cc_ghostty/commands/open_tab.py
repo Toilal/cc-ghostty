@@ -27,10 +27,14 @@ def new_tab_record(args: argparse.Namespace) -> runs.RunRecord | None:
     if args.run:
         return runs.create("command", directory, args.run, args.name, save=save)
     name = args.name or delegate.session_name_for(directory)
-    command = delegate.claude_command(directory, name, args.prompt)
-    handed_over_by = getattr(args, "handed_over_by", None)
     return runs.create(
-        "claude", directory, command, name, save=save, handed_over_by=handed_over_by
+        "claude",
+        directory,
+        delegate.claude_command(directory, name),
+        name,
+        save=save,
+        handed_over_by=getattr(args, "handed_over_by", None),
+        prompt=args.prompt,
     )
 
 
@@ -209,7 +213,7 @@ def open_planned(
 def print_plans(plans: list[TabPlan]) -> None:
     for plan in plans:
         for record in plan.records:
-            print(f"cd {shlex.quote(record.cwd)} && {record.command}")
+            print(f"cd {shlex.quote(record.cwd)} && {record.command_line}")
 
 
 def drivable(terminal: ghostty.Backend) -> bool:
