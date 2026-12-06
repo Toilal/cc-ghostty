@@ -40,7 +40,8 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html { scroll-behavior: smooth; scroll-padding-top: 8.5rem; }
+html { scroll-behavior: smooth; scroll-padding-top: 5.5rem; }
+html:has(.subbar) { scroll-padding-top: 8.5rem; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 
 body {
@@ -73,8 +74,8 @@ p code, dd code, li code { color: var(--chalk); background: var(--raised); paddi
   overflow: clip;
 }
 
-/* The bar: the site's places (the home page, the documents), then, below, the place's
-   own: the home page's sections, or the documents. */
+/* The bar: the home page's sections and the documents; on a document, the documents
+   in a row below. */
 .tabbar {
   position: sticky;
   top: 0;
@@ -89,17 +90,17 @@ p code, dd code, li code { color: var(--chalk); background: var(--raised); paddi
   padding: 0.9rem clamp(0.9rem, 2.5vw, 1.6rem);
 }
 .bar nav { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.tabbar ul { display: flex; gap: 0.6rem; margin: 0; padding: 2px; list-style: none; }
+.tabbar ul { display: flex; gap: 0.45rem; margin: 0; padding: 2px; list-style: none; }
 .bar nav a {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   white-space: nowrap;
-  padding: 0.35rem 1rem;
+  padding: 0.35rem 0.8rem;
   border: var(--stroke) solid var(--frame);
   border-radius: 10px;
   color: var(--chalk);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 500;
   text-decoration: none;
 }
@@ -354,14 +355,25 @@ footer p { margin: 0; }
 .toc-title { margin: 0 0 0.8rem; }
 .toc-side {
   position: fixed;
-  top: 14.3rem;
+  top: 11rem;
   left: calc(50% + 560px + 2.5rem);
   width: min(15rem, calc(50% - 560px - 4.5rem));
-  max-height: calc(100vh - 16.3rem);
+  max-height: calc(100vh - 13rem);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #4a4c56 transparent;
 }
 @media (max-width: 1679.98px) {
   .toc-side { display: none; }
+}
+/* Nine tabs: below the window's full width, they take the room of the GitHub link. */
+@media (max-width: 1200px) {
+  .tabbar .repo { display: none; }
+}
+@media (max-width: 1100px) {
+  .tabbar ul { gap: 0.35rem; }
+  .bar nav a { padding: 0.35rem 0.55rem; font-size: 0.85rem; }
+}
+@media (min-width: 1680px) {
+  html:has(.subbar) .toc-side { top: 14.3rem; max-height: calc(100vh - 16.3rem); }
 }
