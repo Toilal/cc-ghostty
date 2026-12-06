@@ -24,6 +24,7 @@ import { BANDS, DEFAULT_AUTO_SWITCH_DELAY, HAND_OVER_MODES, KEYBOARDS, ORDERS, R
 import type { Options } from './options'
 import {
   bashInTerminal,
+  CHECK_DESCRIPTION,
   checkedForTerminal,
   checkedVerdict,
   isTerminalCheck,
@@ -220,7 +221,13 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined || call.run_in_background === true) return next(e)
     const deny = await bashInTerminal($, s, o, call.command)
     return deny === undefined ? next(e) : { deny }
-  }).catch(($, e, next) => next(e))
+  }).catch(($, e, next) =>
+    // Whatever failed, the call run_in_terminal makes of its command must not run it here.
+    (e as unknown as { description?: unknown }).description === CHECK_DESCRIPTION ||
+    next.origin?.plugin === $.plugin.name
+      ? { deny: 'cc-ghostty could not check this command for a Ghostty pane or tab.' }
+      : next(e),
+  )
 
   on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit', 'Bash', RUN_TOOL] }, async ($, e, next) => {
     const deny = await handedOverDenial($, s, o, e as unknown as GuardedCall)
