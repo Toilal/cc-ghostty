@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.10.0 (2026-12-06)
+
+### Features
+
+- Install only the plugin's folder, not the whole repository
+  ([`d6fdb9a`](https://github.com/Toilal/cc-ghostty/commit/d6fdb9a029eea5428d68eb97ccbe5444ae2427fc))
+
+
 ## v0.9.0 (2026-12-06)
 
 ### Bug Fixes
