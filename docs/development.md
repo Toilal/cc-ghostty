@@ -18,9 +18,13 @@ constraints.
 ## Integration tests
 
 `tests/integration/` drives a real Ghostty: it opens tabs, restores sessions, focuses
-and closes them, splits panes (macOS), and checks the result on screen. Claude is
+and closes them, splits panes (macOS), goes to a session that waits under the
+watcher's eye, and checks the result on screen. Claude is
 played by `fake_claude.py`, which registers like Claude Code and paints its terminal
-in a color the test picks: screenshots then show which session is where.
+in a color the test picks: screenshots then show which session is where. Each test
+gets a Ghostty of its own, with its own home and state directory: they pass alone
+and in any order (the Linux job runs them a second time, last to first:
+`CC_GHOSTTY_IT_REVERSE=1`).
 
 They run in CI against the latest Ghostty release (workflow `integration`, on every
 push, pull request and nightly):

@@ -91,6 +91,14 @@ jobs:
           CC_GHOSTTY_IT_ARTIFACTS: ${{ github.workspace }}/integration-artifacts
         run: dbus-run-session -- uv run --no-sync pytest tests/integration -v
 
+      # No test leans on the tabs or the records another left.
+      - name: Integration tests, last to first
+        env:
+          CC_GHOSTTY_INTEGRATION: "1"
+          CC_GHOSTTY_IT_REVERSE: "1"
+          CC_GHOSTTY_IT_ARTIFACTS: ${{ github.workspace }}/integration-artifacts/last-to-first
+        run: dbus-run-session -- uv run --no-sync pytest tests/integration -v
+
       - name: Upload screenshots and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
