@@ -132,8 +132,10 @@ tell application "Ghostty"
     repeat with w in windows
         repeat with t in tabs of w
             repeat with term in terminals of t
+                set wd to working directory of term
+                if wd is missing value then set wd to ""
                 set out to out & (id of term as text) & sep & (name of term) ¬
-                    & sep & (working directory of term) & linefeed
+                    & sep & wd & linefeed
             end repeat
         end repeat
     end repeat
@@ -268,9 +270,13 @@ def _failure(stderr: str, status: int) -> str:
 
 
 def parse_terminals(listing: str) -> list[Terminal]:
+    """The terminals listed, one per line: id, name and working directory, which a
+    terminal whose shell has not told it yet lacks."""
     terminals = []
     for line in listing.splitlines():
         parts = line.split("\t")
+        if len(parts) == 2:
+            parts.append("")
         if len(parts) == 3:
             terminals.append(Terminal(*parts))
     return terminals
