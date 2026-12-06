@@ -101,7 +101,7 @@ export const HAND_OVER_WHERE: readonly HandOverWhere[] = ['new-tab', 'open-tab']
 /** Where a hand-over went (nowhere: the work stays here), and the open tabs the task
  * could not be delivered to on the way, each with why. `refused`: why the call that
  * raised the question is refused though the work went nowhere, when the user answered
- * in their own words. */
+ * in their own words or the tab they chose failed to open. */
 export type HandedOver = { went?: string; unreachable: string[]; refused?: string }
 
 type OpenTab = { session: TabSession; label: string }
@@ -177,8 +177,12 @@ export async function handOver(
     const { label, words } = await choose($, s, question, 'Hand-over', said ? [said, ...choices.filter(o => o !== said)] : choices)
     if (words !== undefined) return inWords(words)
     if (label === NEW_TAB) {
-      // One argument: a task starting with a dash is no option to cc-ghostty's parser.
-      await cli($, ['open-tab', target.root, `--prompt=${task}`, `--handed-over-by=${await $.session.id()}`])
+      try {
+        // One argument: a task starting with a dash is no option to cc-ghostty's parser.
+        await cli($, ['open-tab', target.root, `--prompt=${task}`, `--handed-over-by=${await $.session.id()}`])
+      } catch (error) {
+        return { unreachable, refused: failedNewTab(target.root, error) }
+      }
       return { went: `a new Ghostty tab on ${target.root}`, unreachable }
     }
     if (label !== EXISTING_TAB) return { unreachable }
@@ -202,6 +206,16 @@ export async function handOver(
     open = open.filter(o => o !== tab)
     question = `${tab.label} could not be reached (${sent.reason}). Where should the work on ${repo} be done?`
   }
+}
+
+/** Why the call is refused once the tab the user chose failed to open: it may still
+ * open late, and two sessions would do the work. */
+function failedNewTab(root: string, error: unknown): string {
+  const why = error instanceof Error ? error.message : String(error)
+  return (
+    `cc-ghostty: the hand-over failed: the user chose a new Ghostty tab for the work on ${root}, ` +
+    `which could not be opened (${why}). Do not do that work from this session: ask the user how to proceed.`
+  )
 }
 
 /** What Claude is told of the open tabs a task could not be delivered to. */
@@ -339,9 +353,9 @@ export async function serveReportBack($: EngineInterface, s: Session, input: Rep
 export type GuardedCall = { tool: string; agentId?: string } & Record<string, unknown>
 
 /** The cross-repository guard on a tool call that writes in another repository: why
- * it is denied once the user handed that work over or answered in their own words;
- * undefined to let it through. Each repository is asked about once, the first
- * handed over ending the call. */
+ * it is denied once the user handed that work over, answered in their own words or
+ * chose a tab that failed to open; undefined to let it through. Each repository is
+ * asked about once, the first handed over ending the call. */
 export async function handedOverDenial(
   $: EngineInterface,
   s: Session,

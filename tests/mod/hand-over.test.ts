@@ -6,6 +6,7 @@ const TASK = 'fix the login test'
 const GONE = { isDelivered: false, reason: 'gone' } as const
 const EDIT = { tool: 'Edit', file_path: `${API}/a.py`, old_string: 'a', new_string: 'b' } as const
 const IN_WORDS = 'No, do not touch that repository'
+const MINUTE = 60_000
 
 const handOver = (where?: 'new-tab' | 'open-tab', prompt = TASK) => ({
   tool: HAND_OVER,
@@ -60,7 +61,39 @@ test('a failing open-tab denies the call with the failure', async ($, on) => {
 
   const r = await $.tool.call(handOver())
 
-  expect(r).toEqual({ deny: 'cc-ghostty: the hand-over failed; ask the user how to proceed.' })
+  expect(r).toEqual({
+    deny:
+      `cc-ghostty: the hand-over failed: the user chose a new Ghostty tab for the work on ${API}, which could not ` +
+      'be opened (cc-ghostty: open-tab failed). Do not do that work from this session: ask the user how to proceed.',
+  })
+})
+
+test('through the guard, a new tab that fails to open denies the edit, and nothing is kept here', async ($, on) => {
+  const w = world(on, { answers: ['Open a new tab', 'Keep working here'], failingOnce: ['open-tab'] })
+
+  const r = await $.tool.call(EDIT)
+
+  expect(r.deny).toStartWith(`cc-ghostty: the hand-over failed: the user chose a new Ghostty tab for the work on ${API}`)
+  expect(r.deny).toEndWith('ask the user how to proceed.')
+  expect(w.passed).toEqual([])
+
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+  expect(w.asked).toHaveLength(2)
+})
+
+test('through the guard, a new tab that never opens denies the edit once its time is up', async ($, on) => {
+  const w = world(on, { answers: ['Open a new tab'], hanging: ['open-tab'] })
+
+  let denied: string | undefined
+  const call = $.tool.call(EDIT).then(r => {
+    denied = r.deny
+  })
+  await w.clock.settle()
+  await w.clock.advance(MINUTE)
+  await call
+
+  expect(denied).toStartWith('cc-ghostty: the hand-over failed')
+  expect(w.passed).toEqual([])
 })
 
 test('an answer in the user\'s own words denies the hand-over with them, and keeps nothing here', async ($, on) => {
