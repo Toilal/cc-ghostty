@@ -276,3 +276,48 @@ def test_every_problem_doctor_reports_has_a_row_in_troubleshooting() -> None:
 
     assert "watcher" in labels
     assert sorted(labels - rows) == []
+
+
+CONTRIBUTING = (ROOT / ".claude" / "CLAUDE.md").read_text()
+NAMED_FILE = re.compile(r"`([\w./-]+\.(?:py|ts|md|yml|sh|toml))`")
+SKIPPED_DIRS = {".git", ".venv", "node_modules", ".claude", "__pycache__"}
+
+
+def _repository_files() -> list[str]:
+    return [
+        path.relative_to(ROOT).as_posix()
+        for path in ROOT.rglob("*")
+        if path.is_file() and not SKIPPED_DIRS & set(path.relative_to(ROOT).parts)
+    ]
+
+
+def _named(path: str) -> bool:
+    return f"`{path}`" in CONTRIBUTING or f"`{path.rsplit('/', 1)[-1]}`" in CONTRIBUTING
+
+
+def test_every_file_the_contributor_guide_names_exists() -> None:
+    files = _repository_files()
+    missing = [
+        name
+        for name in NAMED_FILE.findall(CONTRIBUTING)
+        if name not in files and not any(f.endswith(f"/{name}") for f in files)
+    ]
+
+    assert missing == []
+
+
+def test_the_contributor_guide_names_every_module_of_the_cli_and_the_mod() -> None:
+    handlers = {
+        parser.get_default("handler").partition(":")[0].rsplit(".", 1)[-1]
+        for parser in _commands().values()
+    }
+    package = ROOT / "src" / "cc_ghostty"
+    modules = [
+        path.relative_to(package).as_posix()
+        for path in package.rglob("*.py")
+        if path.name not in ("__init__.py", "__main__.py")
+        and not (path.parent.name == "commands" and path.stem in handlers)
+    ]
+    modules += [f"hooks/{path.name}" for path in (ROOT / "hooks").glob("*.ts")]
+
+    assert [module for module in modules if not _named(module)] == []

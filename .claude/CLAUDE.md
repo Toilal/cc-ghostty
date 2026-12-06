@@ -5,22 +5,35 @@ Guidance for Claude Code (and humans) working in this repository.
 ## What this is
 
 `cc-ghostty` integrates Claude Code with the Ghostty terminal. It ships as a Claude Code
-plugin (hooks, a mod, a slash command) and as a Python CLI. Features:
+plugin (hooks, a mod, five skills that are also slash commands) and as a Python CLI.
+Features:
 
-- remember Claude sessions and reopen the ones a crash or a kill interrupted, one Ghostty
-  tab each;
+- the band: every session in Ghostty listed under each prompt, a dot per session in
+  its state's color, walked with keys (the session before or after, the questions
+  waiting, the sessions at work);
+- the bell: a session that waits for its user rings its tab;
+- the automatic switches (`auto_switch`): once the user is idle, the watcher brings
+  the sessions waiting for them to the front in turn;
 - hand work on another repository over to a Claude tab (an open one on that repository,
-  or a new one, named after it), after asking the user.
+  or a new one, named after it), after asking the user; each new session named after
+  its repository;
+- tabs, windows and panes from one request (`open-tab`, `open-tabs`, `split`), and
+  `run_in_terminal`: a command that keeps running or needs the user offered a pane or
+  a tab;
+- remember Claude sessions and the tabs cc-ghostty opens, and reopen the ones a crash
+  or a kill interrupted, in their windows and tab order, each on its own account.
 
 `README.md` is the user-facing pitch (also the PyPI page: absolute links only), the site
-(branch `gh-pages`) its web page; details
-live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
+(branch `gh-pages`) its web page; details live in `docs/` (`band.md`, `cli.md`,
+`configuration.md`, `troubleshooting.md`, `how-it-works.md`, `development.md`), the
+security policy in `SECURITY.md`. All but `development.md` are also pages of the site.
 
 ## Layout
 
 - `.claude-plugin/` — plugin manifest and a single-plugin marketplace (the plugin from `main` over HTTPS: a `github` source clones over SSH).
 - `hooks/hooks.json` — `SessionStart` / `Stop` / `SessionEnd` call
-  `bin/cc-ghostty hook …` (the first two also snapshot the layout, detached), and
+  `bin/cc-ghostty hook …` (the first two also snapshot the layout, detached, when the
+  watcher does not run), and
   `modules` loads the mod `hooks/register.ts`.
 - `hooks/register.ts` — the mod (Claude Code function hooks, TypeScript), whose
   entry reads the options into an `Options` value, creates the `Session` value the
@@ -116,7 +129,9 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   - `runs.py` — records of every tab cc-ghostty opens (Claude or `--run` command),
     run through `commands/exec_run.py`, the launcher that follows the tab's process
     and Claude session and records how it ended.
-  - `selfcmd.py` — argv to run cc-ghostty itself in another process.
+  - `selfcmd.py` — argv to run cc-ghostty itself in another process (`python -I`).
+  - `redact.py` — home paths, emails and `login@host` titles masked out of what
+    `doctor` and `waiting log` print.
   - `locks.py` — exclusive file locks given up at a deadline (the split and tab
     locks).
   - `layout.py` — snapshots of windows and tab order (taken by the watcher as it reads
@@ -132,14 +147,27 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   - `delegate.py` — sessions of a repository (`route`), unique session names, the
     new-tab command.
   - `accounts.py` — the account a new terminal would start `claude` on in a
-    directory (`direnv exec`, else the user's `$SHELL -i`), which new tabs pin.
+    directory (`direnv exec`, and the user's `$SHELL -i` when direnv sets nothing),
+    which new tabs pin.
   - `repos.py` — repository root of a path, linked worktrees mapped to their main repo,
     those of a bare repository to its directory.
-  - `procs.py` — process helpers, `/proc` on Linux and `ps` (C locale) on macOS: pid
+  - `procs.py` — process helpers, `/proc` on Linux and `ps` (C locale, UTC) on macOS:
+    whether a process draws in Ghostty (`in_ghostty`: `TERM_PROGRAM` first), pid
     liveness with start time, environment variables, a tab's processes, Claude's pid,
     the boot time (`sysctl` on macOS).
   - `cli.py` — argparse: every command and its options, each pointing at its handler.
-  - `commands/` — one module per command, exposing `run(args) -> int`.
+  - `commands/` — one module per command, exposing `run(args) -> int`, and the
+    helpers several share: `_pick.py` (one session or command tab by name or id),
+    `_selection.py` (the interrupted sessions a `list` or `restore` picks, and where
+    each stopped).
+- `types/ghostty.d.ts` — the contract of the mod's `$.state` values.
+- `.github/` — the workflows (`ci.yml`, `integration.yml`) and their scripts:
+  `gate.py` (the one check `main` requires), `commit_range.py` (the commits
+  commitizen checks), `site_docs.py` (the documents rendered into the site's pages),
+  `macos-allow-ghostty-automation.sh` (the Automation grant on the macOS runners).
+- `tests/` — the unit tests, `tests/mod/` the mod's (`world.ts`, the engine they
+  run against), `tests/fixtures/` what both sides read, `tests/integration/` the
+  tests against a real Ghostty.
 
 ## Commands
 
@@ -152,7 +180,10 @@ claude plugin test .                 # the mod's tests (tests/mod/*.test.ts) aga
 ```
 
 The mod's API types are written by Claude Code into `.claude-plugin/types/` (ignored)
-when it loads the plugin from a watched folder; `tsc -p .` type-checks against them.
+when it loads the plugin from a watched folder; `claude plugin validate .`
+type-checks the mod and its tests against them (there is no `tsconfig.json`). It
+reports a type error as a warning: the one warning about `bin/` is expected, any
+other is a failure.
 Dev install: symlink the repo to `<claude config dir>/skills/cc-ghostty`; Claude Code
 loads it as `ghostty@skills-dir` (the name comes from `plugin.json`, not from the link's name) and reloads it on save.
 `cc-ghostty waiting reload` has every session with the band run `/reload-plugins`;
@@ -255,7 +286,9 @@ it needs and never import `cc_ghostty.commands` from library modules.
 
 ## Hard-won facts (verified on Ghostty 1.4.0 GTK, Claude Code 2.1)
 
-macOS (from Ghostty's AppleScript docs, 1.3+; not yet verified on a real Mac): no
+macOS, from Ghostty's AppleScript docs (1.3+): the integration tests exercise these
+on GitHub's macOS runners (opening tabs and windows, a split from outside a session,
+`focus`, `close`), but none was tried on a desktop Mac: no
 `+new-tab` / `+new-window` there, AppleScript instead (`new window` / `new tab in w` /
 `split t direction right` `with configuration` a `new surface configuration` whose
 `command` is set; `focus t`; `close t`; terminals have `id`, `name`,
@@ -263,7 +296,7 @@ macOS (from Ghostty's AppleScript docs, 1.3+; not yet verified on a real Mac): n
 a live session's entry is checked against its process's age there (`ps -o etime=`):
 a process younger than the entry's mtime got a dead session's pid.
 
-macOS, verified on a GitHub-hosted runner (macOS 26, Ghostty 1.4.0): `ps -o comm=`
+macOS, observed on a GitHub-hosted runner (macOS 26, Ghostty 1.4.0): `ps -o comm=`
 gives the executable's full path, spaces kept; `lstart` follows the locale unless
 `LC_ALL=C`; a missing pid makes `ps -p` exit 1 with no output. Every AppleScript
 inside `tell application "Ghostty"` starts Ghostty (windowless) when it is not
