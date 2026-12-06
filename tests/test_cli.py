@@ -148,6 +148,26 @@ def test_list_repo_keeps_that_repository_s_last_batch(
     assert [c["session_id"] for c in listed] == ["s-api"]
 
 
+def test_list_repo_with_all_keeps_every_batch_of_that_repository(
+    capsys: pytest.CaptureFixture[str], isolated_home: Path
+) -> None:
+    api = _interrupted(isolated_home, "s-api-old", "api", 3600)
+    write_transcript(isolated_home / ".claude", "s-api-new", str(api), title="api2")
+    registry.SessionRecord(
+        session_id="s-api-new",
+        cwd=str(api),
+        claude_pid=DEAD_PID,
+        ended_at=time.time() - 10,
+        end_reason="other",
+    ).save()
+    _interrupted(isolated_home, "s-web", "web", 10)
+
+    assert main(["list", "--repo", str(api), "--all", "--json"]) == 0
+
+    listed = json.loads(capsys.readouterr().out)
+    assert sorted(c["session_id"] for c in listed) == ["s-api-new", "s-api-old"]
+
+
 def test_an_unknown_name_reopens_nothing(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
