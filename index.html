@@ -102,7 +102,7 @@
         <div class="text">
           <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><circle cx="18" cy="50" r="11" /><circle cx="50" cy="50" r="15" class="head" /><circle cx="82" cy="50" r="11" /></svg>
           <h2>Walk your sessions</h2>
-          <p>As soon as a second Claude session is open in Ghostty, a band at the right end of the line under the prompt lists them all, in the order of Ghostty’s tabs. Each dot is a session: <span class="ask-color">orange</span> asks you something, <span class="done-color">green</span> finished its turn, <span class="work-color">red</span> is at work. It names the sessions before and after yours, the questions waiting, and from two sessions at work, how many.</p>
+          <p>As soon as a second Claude session is open in Ghostty, a band at the right end of the line under the prompt lists them all, in the order of Ghostty’s tabs. Each dot is a session: <span class="ask-color">orange</span> asks you something, <span class="done-color">green</span> finished its turn, <span class="work-color">red</span> is at work. It names the sessions before and after yours, the questions waiting, and how many sessions are at work.</p>
           <p>Hold a key to run along the list: the tab comes to the front once you let go. Plugin options pick other keys (Shift or Alt with the arrows, or the numeric keypad), the sessions waiting for you first, or a band of its own above the prompt, with buttons to click. <a href="docs/band.html">Every key and option</a>.</p>
         </div>
         <div class="term">
@@ -133,11 +133,11 @@
         <div class="text">
           <h2>Know which one needs you</h2>
           <p>A session that finishes its turn, asks you a question or needs a permission rings its Ghostty tab: a 🔔 shows in the tab’s title until you visit it, and the window asks for attention.</p>
-          <p>Turn on <code>auto_switch</code> and, once you stop typing for a few seconds, the band counts down to the next session waiting for you, then takes you there; once none is left, back where you were. Any key calls it off, a draft in the prompt keeps you where you are, and it never leaves a session that asks you something.</p>
+          <p>Turn on <code>auto_switch</code> and, once you stop typing for a few seconds, the band counts down to the next session waiting for you, then takes you there; once none is left, back where you were. Any key calls it off, a draft in the prompt keeps you where you are, and it never leaves a session that asks you something. Walk the band yourself and the switches pause until 10 minutes after your last step.</p>
         </div>
         <div class="term" role="img" aria-label="The band counts down five seconds to web, which waits for your answer; any key stays.">
           <p class="said">🔔 web — a question for you</p>
-          <p class="countdown"><span class="tag">[ghostty]</span> <span class="dot own work-color"></span><span class="dot ask-color"></span>  <span class="dim">◀ Back</span>  api  <span class="coral">web ▶ ⠋ 5s</span></p>
+          <p class="countdown"><span class="tag">[ghostty]</span> <span class="dot own work-color"></span><span class="dot ask-color"></span>  <span class="dim">◀ web</span>  api  <span class="coral">web ▶ ⠋ 5s</span></p>
           <p class="dim">web waits for your answer · any key stays</p>
         </div>
       </section>
@@ -146,7 +146,7 @@
         <div class="text">
           <h2>One repository, one session</h2>
           <p>Ask for work in another repository and cc-ghostty steps in before anything is touched. Send the task to the Claude tab already open there and it comes to the front, or start a fresh session in a new tab. Either way it reports back to the session that sent it, at each important step and once done.</p>
-          <p>Keep working here and it stops asking about that repository for the hour. New sessions are named after their repository as they start, <code>api</code>, then <code>api2</code>, so the band, tabs and <code>/resume</code> tell them apart.</p>
+          <p>Keep working here and it stops asking about that repository until an hour goes by without this session touching it. New sessions are named after their repository as they start, <code>api</code>, then <code>api2</code>, so the band, tabs and <code>/resume</code> tell them apart.</p>
         </div>
         <div class="term" role="img" aria-label="cc-ghostty asks: this is work on api, outside web. Where should it be done? Keep working here, send to an open tab, or open a new tab.">
           <div class="dialog">
