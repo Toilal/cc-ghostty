@@ -1,6 +1,6 @@
 {
   "name": "ghostty",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Unofficial, not affiliated with the Ghostty project. Every Claude Code session in Ghostty listed under your prompt, the one waiting for you one key away; tabs, panes and dev servers opened from a prompt; work on another repository handed to its own session; sessions reopened after a crash or a reboot.",
   "author": {
     "name": "Toilal",

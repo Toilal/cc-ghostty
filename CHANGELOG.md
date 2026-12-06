@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.11.0 (2026-12-06)
+
+### Features
+
+- A privacy policy, the directory listing's fields and a Try it section
+  ([`a7e12ed`](https://github.com/Toilal/cc-ghostty/commit/a7e12ed89fc38a1023ba2100d24953b1773b0bc9))
+
+
 ## v0.10.0 (2026-12-06)
 
 ### Features
