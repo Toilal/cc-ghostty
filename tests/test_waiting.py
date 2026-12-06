@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, idle, layout, selfcmd, sessions
+from cc_ghostty import attention, idle, layout, procs, selfcmd, sessions
 from cc_ghostty import cli as cli_module
 from cc_ghostty.cli import main
 from cc_ghostty.commands.waiting import duration_seconds
@@ -1323,3 +1323,72 @@ def test_one_input_seen_by_a_tick_whose_reads_took_a_while_is_a_lone_input(
     pending = files.read_pending()
     assert pending is not None
     assert pending.announced_at == T0 + 3
+
+
+def test_next_goes_through_the_queue_one_session_a_call(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    desktop: Desktop,
+    live: list[sessions.Session],
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.DONE, at=1)
+    _record("web", attention.DONE, at=2)
+    _record("docs", attention.DONE, at=3)
+
+    for _ in range(4):
+        assert main(["next"]) == 0
+
+    assert desktop.focused_sessions == ["api", "web", "docs"]
+    assert capsys.readouterr().out.splitlines()[-1] == "No session is waiting for you."
+
+
+def test_next_leaves_out_a_session_visited_and_unchanged_since(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, live: list[sessions.Session]
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.DONE, at=1)
+    _record("web", attention.DONE, at=2)
+    attention.mark_served("id-api")
+
+    assert main(["next"]) == 0
+    assert desktop.focused_sessions == ["web"]
+
+    _record("api", attention.WAITING, at=3)
+    assert main(["next"]) == 0
+    assert desktop.focused_sessions == ["web", "api"]
+
+
+def test_next_takes_a_question_before_an_older_finished_turn(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, live: list[sessions.Session]
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.DONE, at=1)
+    _record("web", attention.WAITING, at=2)
+
+    assert main(["next"]) == 0
+    assert main(["next"]) == 0
+
+    assert desktop.focused_sessions == ["web", "api"]
+
+
+def test_next_leaves_out_the_session_it_is_run_from(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, live: list[sessions.Session]
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(procs, "find_claude_pid", lambda: 77)
+    live[0].pid = 77
+    _record("api", attention.DONE, at=1)
+    _record("web", attention.DONE, at=2)
+
+    assert main(["next"]) == 0
+
+    assert desktop.focused_sessions == ["web"]
