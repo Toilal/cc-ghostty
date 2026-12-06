@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 import subprocess
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -13,6 +15,8 @@ from cc_ghostty.commands import exec_run
 from tests.conftest import FakePs
 
 GHOSTTY = "/Applications/My Apps/Ghostty.app/Contents/MacOS/ghostty"
+# `isolated_home` stubs it: its own tests need the real one.
+boot_time = procs.boot_time
 
 
 def test_one_ps_tells_a_process_with_spaces_in_its_path(fake_ps: FakePs) -> None:
@@ -49,6 +53,25 @@ def test_an_unreadable_etime_leaves_the_start_unknown(fake_ps: FakePs) -> None:
     assert found.started_at is None
 
 
+@pytest.mark.parametrize(
+    ("surface_id", "term_program", "inside"),
+    [
+        ("0x1a", "ghostty", True),
+        ("0x1a", None, True),
+        (None, "ghostty", True),
+        ("0x1a", "vscode", False),
+        ("0x1a", "tmux", False),
+        (None, "Apple_Terminal", False),
+        (None, None, False),
+        ("", "", False),
+    ],
+)
+def test_a_surface_or_ghostty_s_name_tells_a_ghostty_terminal_another_name_wins(
+    surface_id: str | None, term_program: str | None, inside: bool
+) -> None:
+    assert procs.in_ghostty(surface_id, term_program) is inside
+
+
 def test_ps_runs_in_the_c_locale(monkeypatch: pytest.MonkeyPatch) -> None:
     seen = {}
 
@@ -61,6 +84,74 @@ def test_ps_runs_in_the_c_locale(monkeypatch: pytest.MonkeyPatch) -> None:
     assert procs._ps(42, "ppid", "etime") is None
     assert seen["argv"] == ["ps", "-ww", "-p", "42", "-o", "ppid=,etime="]
     assert seen["env"]["LC_ALL"] == "C"
+
+
+@pytest.mark.parametrize("snapshot", [False, True])
+def test_every_ps_reading_a_start_time_is_asked_in_utc(
+    monkeypatch: pytest.MonkeyPatch, snapshot: bool
+) -> None:
+    asked = []
+
+    def run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        asked.append((argv, kwargs["env"].get("TZ")))
+        return subprocess.CompletedProcess(argv, 1, "", "")
+
+    monkeypatch.setattr(procs, "LINUX", False)
+    monkeypatch.setattr(procs.subprocess, "run", run)
+    monkeypatch.setenv("TZ", "CET-1")
+
+    if snapshot:
+        with procs.snapshot():
+            procs.proc_start(42)
+    else:
+        procs.proc_start(42)
+        procs.terminal_of(42)
+        procs.is_alive(42, None)
+
+    reading_a_start = [zone for argv, zone in asked if "lstart=" in argv[-1]]
+    assert reading_a_start
+    assert set(reading_a_start) == {"UTC"}
+
+
+@pytest.fixture
+def an_hour_ahead() -> Iterator[None]:
+    """This process in a time zone an hour ahead of UTC."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("TZ", "CET-1")
+        time.tzset()
+        yield
+    time.tzset()
+
+
+def test_a_start_recorded_in_local_time_still_names_its_process(
+    fake_ps: FakePs, an_hour_ahead: None
+) -> None:
+    fake_ps.processes[42] = (1, "05:00", "/bin/zsh")
+
+    assert procs.proc_start(42) == "Wed Dec 2 11:26:49 2026"
+    assert procs.is_alive(42, "Wed Dec 2 11:26:49 2026")
+    assert procs.is_alive(42, "Wed Dec 2 12:26:49 2026")
+    assert not procs.is_alive(42, "Wed Dec 2 10:26:49 2026")
+    assert not procs.is_alive(42, "Wed Dec 2 12:26:50 2026")
+
+
+def test_a_start_recorded_in_local_time_the_day_after_in_utc_names_its_process(
+    fake_ps: FakePs, an_hour_ahead: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fake_ps, "LSTART", "Thu Dec 31 23:30:00 2026")
+    fake_ps.processes[42] = (1, "05:00", "/bin/zsh")
+
+    assert procs.is_alive(42, "Fri Jan 1 00:30:00 2027")
+
+
+def test_on_linux_a_start_is_compared_as_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(procs, "LINUX", True)
+    monkeypatch.setattr(
+        procs, "_linux_info", lambda pid: procs.ProcInfo(1, "zsh", "Wed Dec 2")
+    )
+
+    assert procs.is_alive(42, "Wed Dec 2")
+    assert not procs.is_alive(42, "Wed Dec 3")
 
 
 @pytest.mark.parametrize(
@@ -266,3 +357,46 @@ def test_an_environment_variable_from_ps_e(ps: RunPs) -> None:
     assert procs._ps_environ_var(200, "TERM_PROGRAM") is None
     assert procs._ps_environ_var(999, "HOME") is None
     assert ["ps", "-E", "-ww", "-p", "200", "-o", "command="] in ps.calls
+
+
+def test_the_boot_time_on_linux_is_the_kernel_s(monkeypatch, tmp_path):
+    (tmp_path / "stat").write_text("cpu  1 2 3\nbtime 1796551200\nprocesses 42\n")
+    monkeypatch.setattr(procs, "LINUX", True)
+    monkeypatch.setattr(procs, "PROC", tmp_path)
+
+    assert boot_time() == 1796551200.0
+
+
+def test_the_boot_time_off_linux_is_asked_of_sysctl(monkeypatch):
+    calls = []
+
+    def sysctl(argv, **kwargs):
+        calls.append(argv)
+        out = "{ sec = 1796551200, usec = 123456 } Sun Dec  6 09:20:00 2026\n"
+        return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(procs, "LINUX", False)
+    monkeypatch.setattr(subprocess, "run", sysctl)
+
+    assert boot_time() == 1796551200.0
+    assert calls == [["sysctl", "-n", "kern.boottime"]]
+
+
+@pytest.mark.parametrize("linux", [True, False])
+def test_a_boot_time_that_cannot_be_told_is_none(monkeypatch, tmp_path, linux):
+    def no_sysctl(argv, **kwargs):
+        raise FileNotFoundError(argv[0])
+
+    monkeypatch.setattr(procs, "LINUX", linux)
+    monkeypatch.setattr(procs, "PROC", tmp_path)
+    monkeypatch.setattr(subprocess, "run", no_sysctl)
+
+    assert boot_time() is None
+
+
+@pytest.mark.spawns
+def test_the_boot_time_of_this_machine_is_before_this_test_started():
+    booted = boot_time()
+
+    assert booted is not None
+    assert 0 < booted < time.time()

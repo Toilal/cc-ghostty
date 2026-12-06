@@ -3,8 +3,10 @@
  * not a boundary. What runs out of sight stays unseen: `eval`, `bash -c`, scripts,
  * variables, a `cd` made by an earlier call. */
 
+import { basename } from './paths'
 import { lex } from './shell'
 import type { Token, Word } from './shell'
+import { unwrap } from './wrappers'
 
 const SEPARATORS = new Set(['&&', '||', ';', '|', '&', '\n'])
 const WRITING_REDIRECTS = new Set(['>', '>>', '>|', '&>', '&>>', '<>'])
@@ -58,6 +60,7 @@ const GIT_WRITES = new Set([
   'cherry-pick', 'revert', 'apply', 'am', 'clean', 'init', 'submodule',
 ])
 const GIT_GLOBAL_VALUES = ['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env']
+const GIT_PLACES = ['-C', '--git-dir', '--work-tree']
 const TAG_LISTING = /^(?:-l|--list|-v|--verify|-n\d*|--(?:no-)?contains|--(?:no-)?merged|--points-at)(?:=|$)/
 const BRANCH_WRITING = /^(?:-[dDmMcCfu]|--delete|--move|--copy|--force|--set-upstream-to|--unset-upstream|--edit-description)(?:=|$)/
 const BRANCH_LISTING = /^(?:-l|--list|-a|--all|-r|--remotes|-vv?|--show-current|--(?:no-)?contains|--(?:no-)?merged|--points-at|--sort|--format|--column)(?:=|$)/
@@ -79,22 +82,34 @@ function gitWrites(sub: string, rest: readonly string[]): boolean {
   }
 }
 
-/** Where git works: its `-C` directories, each from the one before. */
+/** The repository a `--git-dir` belongs to: the directory holding its `.git`. */
+const repositoryOf = (gitDir: string) => gitDir.replace(/(^|\/)\.git\/*$/, '') || (gitDir.startsWith('/') ? '/' : '.')
+
+/** Where git works: its `-C` directories, each from the one before, and from there
+ * the working tree and the repository that `--work-tree` and `--git-dir` name. */
 function git(ctx: Context, args: readonly Word[], out: Place[]): void {
   let dir = '.'
+  let workTree = '.'
+  let repository = '.'
   let k = 0
   for (; k < args.length; k++) {
     const arg = args[k]
     if (arg === undefined || !arg.text.startsWith('-')) break
-    if (!GIT_GLOBAL_VALUES.includes(arg.text)) continue
-    const value = args[++k]
-    if (arg.text !== '-C' || value === undefined) continue
+    const eq = arg.text.indexOf('=')
+    const name = eq > 0 ? arg.text.slice(0, eq) : arg.text
+    if (!GIT_GLOBAL_VALUES.includes(name)) continue
+    const value = eq > 0 ? { ...arg, text: arg.text.slice(eq + 1) } : args[++k]
+    if (value === undefined || !GIT_PLACES.includes(name)) continue
     if (value.dynamic) return
-    dir = placeOf(dir, value.text) ?? dir
+    if (name === '-C') dir = placeOf(dir, value.text) ?? dir
+    else if (name === '--work-tree') workTree = value.text
+    else repository = repositoryOf(value.text)
   }
   const sub = args[k]
   if (sub === undefined || sub.dynamic) return
-  if (gitWrites(sub.text, args.slice(k + 1).map(a => a.text))) out.push(placeOf(ctx.cwd, dir))
+  if (!gitWrites(sub.text, args.slice(k + 1).map(a => a.text))) return
+  const from = placeOf(ctx.cwd, dir)
+  out.push(placeOf(from, workTree), placeOf(from, repository))
 }
 
 /** Package managers and their kin: which subcommands write, and the options naming
@@ -234,29 +249,31 @@ function inPlace(name: string, args: readonly Word[]): Word[] | undefined {
   return scripted ? files : files.slice(1)
 }
 
-/** Words before a command that leave its name to the next one. */
-const PREFIXES = new Set(['sudo', 'command', 'builtin', 'exec', 'nohup', 'time', 'env', 'xargs', '!', '{', 'then', 'do', 'else', 'elif', 'if', 'while', 'until'])
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+const CD_OPTION = /^-[LPe@]+$/
 
-function simpleCommand(ctx: Context, words: readonly Word[], out: Place[]): void {
-  let k = 0
-  for (; k < words.length; k++) {
-    const word = words[k]
-    if (word === undefined) break
-    const prefix = PREFIXES.has(word.text) && !word.dynamic
-    const afterPrefix = k > 0 && PREFIXES.has(words[k - 1]?.text ?? '') && word.text.startsWith('-')
-    if (!prefix && !afterPrefix && !ASSIGNMENT.test(word.text)) break
-  }
-  const head = words[k]
-  if (head === undefined || head.dynamic) return
-  const name = head.text.split('/').pop() ?? head.text
-  const args = words.slice(k + 1)
+/** The context a command runs in: the line's own, or one of its own once a wrapper
+ * moved the command (`env -C dir`, `uv run --directory dir`). */
+function movedBy(ctx: Context, dirs: readonly Word[]): Context {
+  if (dirs.length === 0) return ctx
+  const moved = copy(ctx)
+  for (const dir of dirs) moved.cwd = dir.dynamic ? null : placeOf(moved.cwd, dir.text)
+  return moved
+}
+
+function simpleCommand(line: Context, words: readonly Word[], out: Place[]): void {
+  const command = unwrap(words)
+  const head = command && words[command.head]
+  if (!command || !head) return
+  const ctx = movedBy(line, command.dirs)
+  const name = basename(head.text)
+  const args = words.slice(command.head + 1)
   const add = (paths: readonly Word[]) => {
     for (const p of paths) if (!p.dynamic) out.push(placeOf(ctx.cwd, p.text))
   }
 
   if (name === 'cd' || name === 'pushd') {
-    const target = args.find(a => !/^-[LPe@]+$/.test(a.text))
+    const first = args.findIndex(a => !CD_OPTION.test(a.text))
+    const target = args[first]?.text === '--' ? args[first + 1] : args[first]
     const before = ctx.cwd
     if (name === 'pushd') ctx.stack.push(before)
     if (target === undefined) ctx.cwd = name === 'cd' ? '~' : ctx.cwd

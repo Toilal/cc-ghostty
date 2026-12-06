@@ -33,18 +33,20 @@ cc-ghostty = "cc_ghostty.cli:main"
 [project.urls]
 Homepage = "https://toilal.github.io/cc-ghostty/"
 Repository = "https://github.com/Toilal/cc-ghostty"
-Documentation = "https://github.com/Toilal/cc-ghostty/tree/develop/docs"
-Changelog = "https://github.com/Toilal/cc-ghostty/blob/develop/CHANGELOG.md"
+Documentation = "https://github.com/Toilal/cc-ghostty/tree/main/docs"
+Changelog = "https://github.com/Toilal/cc-ghostty/blob/main/CHANGELOG.md"
 Issues = "https://github.com/Toilal/cc-ghostty/issues"
 
 [dependency-groups]
 lint = [
     "ruff",
     "mypy",
+    "vermin",
 ]
 test = [
     "pytest",
     "pytest-cov",
+    { include-group = "site" },  # tests/test_site_docs.py renders the documents
 ]
 dev = [
     { include-group = "lint" },
@@ -59,6 +61,10 @@ integration = [
 ]
 release = [
     "python-semantic-release>=10.7.0",
+]
+# .github/scripts/site_docs.py, which renders the documents into the site's pages.
+site = [
+    "markdown-it-py[linkify]",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -134,13 +140,14 @@ ignore = [
 required-imports = ["from __future__ import annotations"]
 
 [tool.mypy]
-# The oldest mypy checks for; the CI runs the tests on 3.9 too.
+# The oldest mypy checks for: vermin holds the code to 3.9, whose tests the CI runs.
 python_version = "3.10"
-files = ["src"]
+files = ["src", ".github/scripts/site_docs.py"]
 strict = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = ["--strict-markers"]
 markers = [
     "spawns: the test starts programs (tests/conftest.py refuses them otherwise)",
 ]
@@ -150,6 +157,3 @@ source_pkgs = ["cc_ghostty"]
 branch = true
 # Measure the children too: `exec-run` runs in one, and ends in `os.execvpe`.
 patch = ["subprocess", "execv"]
-
-[tool.coverage.report]
-exclude_lines = ["pragma: no cover"]

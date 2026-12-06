@@ -1,0 +1,47 @@
+// Every cc-ghostty command line the mod and hooks/hooks.json run. What follows
+// `export default` is JSON: tests/test_contract.py reads it too. A `<word>` stands
+// for any text, or for each of the values listed for it; the `optional` groups of a
+// form may come anywhere after its command.
+export default {
+  "values": {
+    "<state>": ["working", "waiting", "done"],
+    "<setting>": ["all", "questions", "off"],
+    "<order>": ["tabs", "waiting", "oldest", "newest"],
+    "<side>": ["right", "down", "left", "up"],
+    "<session>": "0a1b2c3d-0000-4000-8000-000000000001",
+    "<path>": "/work/api",
+    "<text>": "fix the login test",
+    "<name>": "api",
+    "<seconds>": "3"
+  },
+  "forms": [
+    { "argv": ["hook", "session-start"] },
+    { "argv": ["hook", "stop"] },
+    { "argv": ["hook", "session-end"] },
+    { "argv": ["route", "<path>"] },
+    { "argv": ["address", "<session>"] },
+    {
+      "argv": [
+        "signal", "<state>", "--session", "<session>",
+        "--auto-switch", "<setting>", "--delay", "<seconds>", "--order", "<order>"
+      ],
+      "optional": [["--bell"]]
+    },
+    { "argv": ["auto-name"] },
+    { "argv": ["open-tab", "<path>", "--prompt=<text>", "--handed-over-by=<session>"] },
+    { "argv": ["open-tab", "<path>", "--run", "<text>"], "optional": [["--name", "<name>"]] },
+    { "argv": ["split", "<side>", "<path>", "--run", "<text>"], "optional": [["--name", "<name>"]] },
+    { "argv": ["focus", "<session>"] },
+    { "argv": ["waiting", "where"] },
+    {
+      "argv": [
+        "waiting", "start", "--order", "<order>",
+        "--session", "<session>", "--auto-switch", "<setting>", "--delay", "<seconds>"
+      ]
+    },
+    { "argv": ["waiting", "to", "<session>", "--from", "<session>"], "optional": [["--pause"], ["--answer"]] },
+    { "argv": ["waiting", "id", "<session>"] },
+    { "argv": ["waiting", "cancel", "<text>"] },
+    { "argv": ["waiting", "resume"] }
+  ]
+}

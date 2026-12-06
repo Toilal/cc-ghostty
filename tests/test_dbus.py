@@ -198,15 +198,48 @@ def test_no_idle_monitor_on_the_bus_means_no_idle_time_and_no_gdbus(  # type: ig
 
 
 def test_no_session_bus_is_an_error() -> None:
-    with pytest.raises(dbus.Error):
+    with pytest.raises(dbus.Error, match="no session bus"):
+        dbus.call_uint("a.b", "/a", "a.b", "C")
+
+
+def test_without_an_address_the_bus_is_the_runtime_directory_socket(
+    monkeypatch: pytest.MonkeyPatch,
+    bus,  # type: ignore[no-untyped-def]
+) -> None:
+    fake = bus({"GetIdletime": IDLE_TIME})
+    socket_path = Path(fake.server.getsockname())
+    monkeypatch.delenv("DBUS_SESSION_BUS_ADDRESS")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(socket_path.parent))
+
+    assert dbus.session_address() == f"unix:path={socket_path}"
+    assert _idle_time() == 12058
+    assert fake.connections == 1
+
+
+def test_the_address_of_the_environment_comes_first(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/run/user/1/bus")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+
+    assert dbus.session_address() == "unix:path=/run/user/1/bus"
+
+
+def test_a_runtime_directory_without_a_bus_socket_is_no_session_bus(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    (tmp_path / "bus").write_text("")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+
+    with pytest.raises(dbus.Error, match="no session bus"):
         dbus.call_uint("a.b", "/a", "a.b", "C")
 
 
 def test_addresses() -> None:
-    assert dbus._socket_path("unix:path=/run/user/1/bus") == "/run/user/1/bus"
-    assert dbus._socket_path("unix:abstract=/tmp/dbus-x,guid=1") == "\0/tmp/dbus-x"
+    assert dbus.socket_path("unix:path=/run/user/1/bus") == "/run/user/1/bus"
+    assert dbus.socket_path("unix:abstract=/tmp/dbus-x,guid=1") == "\0/tmp/dbus-x"
     with pytest.raises(dbus.Error):
-        dbus._socket_path("tcp:host=localhost,port=1")
+        dbus.socket_path("tcp:host=localhost,port=1")
 
 
 IDLE_TIME = (2, "t", struct.pack("<Q", 12058))

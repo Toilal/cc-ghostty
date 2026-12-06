@@ -9,13 +9,15 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from cc_ghostty import registry
+from cc_ghostty import attention, registry
 from tests.integration.conftest import LINUX, Ghostty, color_share, wait_for
 
 MIN_SHARE = 0.05
@@ -110,7 +112,6 @@ def test_restore_reopens_interrupted_sessions_in_a_new_window(
             end_reason="other",
         )
         record.save()
-    windows_before = len(ghostty.windows()) if LINUX else 0
 
     ghostty.cli("restore")
 
@@ -124,9 +125,63 @@ def test_restore_reopens_interrupted_sessions_in_a_new_window(
             15,
             "a window holding the three sessions",
         )
-        assert len(ghostty.windows()) == windows_before + 1
+        assert len(ghostty.windows()) == 1
         assert {t.lstrip("✳ ") for t in windows[0]["tabs"]} == names
     ghostty.screenshot("restore")
+
+
+def test_a_tab_just_opened_is_found_by_its_name(ghostty: Ghostty) -> None:
+    for n in range(10):
+        name = f"fresh{n}"
+        ghostty.cli("open-tab", str(ghostty.repo(name)))
+        ghostty.started(name)
+        assert ghostty.cli("focus", name, check=False).returncode == 0, name
+
+
+@pytest.mark.skipif(
+    not LINUX, reason="macOS opens every tab in one script, in the front window"
+)
+def test_tabs_open_in_the_callers_window_while_the_focus_moves(
+    ghostty: Ghostty,
+) -> None:
+    ghostty.cli("open-tab", str(ghostty.repo("home")), "--window")
+    home = ghostty.started("home")
+    ghostty.cli("open-tab", str(ghostty.repo("away")), "--window")
+    ghostty.started("away")
+    wait_for(lambda: len(ghostty.windows()) == 2, 15, "two windows")
+    near = [f"near-{letter}" for letter in "abcdef"]
+    plan = json.dumps([{"dir": str(ghostty.repo(name))} for name in near])
+
+    opening = subprocess.Popen(
+        [sys.executable, "-m", "cc_ghostty", "open-tabs", "-"],
+        env={**ghostty.env, "GHOSTTY_SURFACE_ID": home["ghostty_surface_id"]},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    assert opening.stdin is not None
+    opening.stdin.write(plan)
+    opening.stdin.close()
+    wait_for(
+        lambda: any(len(w["tabs"]) > 1 for w in ghostty.windows()),
+        15,
+        "the first new tab in the caller's window",
+    )
+    ghostty.cli("focus", "away")
+    assert opening.wait(60) == 0, opening.stdout.read() if opening.stdout else ""
+
+    for name in near:
+        ghostty.started(name)
+    windows = wait_for(
+        lambda: [w for w in ghostty.windows() if len(w["tabs"]) == 1 + len(near)],
+        15,
+        "the caller's window holding the new tabs",
+    )
+    assert [t.lstrip("✳ ") for t in windows[0]["tabs"]] == ["home", *near]
+    everywhere = [t.lstrip("✳ ") for w in ghostty.windows() for t in w["tabs"]]
+    assert sorted(t for t in everywhere if t in near) == near
+    ghostty.screenshot("tabs-in-the-callers-window")
 
 
 def test_split_opens_a_pane_beside_the_focused_one(ghostty: Ghostty) -> None:
@@ -196,8 +251,7 @@ def test_restore_puts_tabs_back_in_their_order(
     ), snapshot
 
     # No hook records these sessions (as on an account whose Claude Code does not
-    # run cc-ghostty): the tabs' own records do. The crash takes down the earlier
-    # tests' tabs too, and restore brings them back with these.
+    # run cc-ghostty): the tabs' own records do.
     wait_for(
         lambda: _claude_tabs(ghostty, ids), 15, "the tabs to follow their sessions"
     )
@@ -221,11 +275,14 @@ def test_restore_puts_tabs_back_in_their_order(
         wait_for(lambda: set(resumed) <= ghostty.started_names(), 60, "every resume")
     except AssertionError as timeout:
         pytest.fail(f"{timeout}\n{_restore_report(ghostty, done, resumed)}")
-    time.sleep(1)
-    after = json.loads(ghostty.cli("snapshot").stdout)
-    assert any(
-        [sid for sid in window if sid in ids] == ids for window in after["windows"]
-    ), after
+
+    def back_in_order() -> bool:
+        after = json.loads(ghostty.cli("snapshot").stdout)
+        return any(
+            [sid for sid in window if sid in ids] == ids for window in after["windows"]
+        )
+
+    assert wait_for(back_in_order, 15, "the tabs back in their order")
     ghostty.screenshot("restore-order")
 
 
@@ -276,14 +333,11 @@ def test_a_command_tab_is_restored_and_under_control(ghostty: Ghostty) -> None:
         "the command tab to restart",
     )
 
-    # The earlier tests' tabs come back too, and the last one opened takes the front.
-    def restored_tab_painted() -> bool:
-        ghostty.cli("focus", "dev")
-        return (
-            color_share(ghostty.screenshot("run-tab-restored"), "#30a0a0") > MIN_SHARE
-        )
-
-    assert wait_for(restored_tab_painted, 30, "the restarted command to paint its tab")
+    assert wait_for(
+        lambda: _visible(ghostty, "run-tab-restored", "#30a0a0") > MIN_SHARE,
+        30,
+        "the restarted command to paint its tab",
+    )
 
     ghostty.cli("close", "dev")
 
@@ -332,3 +386,57 @@ def test_quitting_claude_closes_its_tab(ghostty: Ghostty) -> None:
     assert wait_for(lambda: gone(record["pid"]), 15, "the tab's launcher to exit")
     if LINUX:
         assert wait_for(lambda: not titled_quitter(), 15, "the tab to close")
+
+
+def _watcher_report(ghostty: Ghostty, session_ids: list[str]) -> str:
+    """What the watcher saw and decided, for a mark or a move that never came."""
+    lines = [f"waiting log: {ghostty.cli('waiting', 'log', '--full').stdout.strip()}"]
+    lines += [f"{sid}: {attention.recorded(sid)}" for sid in session_ids]
+    lines.append(f"watching: {ghostty.watching()}")
+    if LINUX:
+        lines.append(f"windows: {ghostty.windows()}")
+    return "\n".join(lines)
+
+
+def test_waiting_to_brings_a_session_to_the_front_and_the_watcher_marks_it_visited(
+    ghostty: Ghostty, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", ghostty.env["XDG_STATE_HOME"])
+    ids = {}
+    for name, color in (("asker", "#b06020"), ("busy", "#6030b0")):
+        ghostty.paint(name, color)
+        ghostty.cli("open-tab", str(ghostty.repo(name)))
+        ids[name] = ghostty.started(name)["session_id"]
+    asker, busy = ids["asker"], ids["busy"]
+    wait_for(
+        lambda: _visible(ghostty, "waiting-before", "#6030b0") > MIN_SHARE,
+        15,
+        "the last tab to show",
+    )
+    # Linux's test display has no window manager to give a window the keyboard:
+    # presenting the session's window does.
+    ghostty.cli("focus", "busy")
+
+    def visited(session_id: str) -> bool:
+        found = attention.recorded(session_id)
+        return found is not None and found.served
+
+    def awaited(what: str, predicate: Callable[[], Any]) -> None:
+        try:
+            wait_for(predicate, 20, what)
+        except AssertionError as timeout:
+            pytest.fail(f"{timeout}\n{_watcher_report(ghostty, [asker, busy])}")
+
+    # As the mod does when a session's state changes: the watcher starts with it.
+    ghostty.cli("signal", "working", "--session", busy, "--auto-switch", "off")
+    ghostty.cli("signal", "waiting", "--session", asker, "--auto-switch", "off")
+    awaited("the watcher to see the user in a session", lambda: visited(busy))
+    assert not visited(asker)
+
+    ghostty.cli("waiting", "to", asker, "--from", busy)
+
+    awaited(
+        "the session waiting to show",
+        lambda: _visible(ghostty, "waiting-to", "#b06020") > MIN_SHARE,
+    )
+    awaited("the watcher to mark the session reached visited", lambda: visited(asker))

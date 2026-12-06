@@ -59,6 +59,69 @@ const ROWS: [string, boolean][] = [
   ['kubectl logs -f pod | head -20', false],
   ['jest --watch', true],
   ['$RUNNER dev', false],
+
+  ['ng test --watch=false', false],
+  ['npm test -- --watchAll=false', false],
+  ['npx vitest run --watch=false', false],
+  ['grep -rn -- "--watch" src', false],
+  ['jest --watch=true', true],
+  ['jest --watchAll', true],
+
+  ['ng test --watch false', false],
+  ['jest --watchAll=0', false],
+  ['vitest --watch=no', false],
+  ['vitest --watch=False', false],
+  ['npm test -- --watch', true],
+  ['pnpm test -- --watchAll', true],
+  ['jest -- --watch', false],
+  ['node --watch server.js', true],
+  ['tsc -w', true],
+  ['tsc --watch false', false],
+  ['grep -rn "--watch" src', false],
+  ['rg -e --watchAll src', false],
+  ['git grep -n -e --watch', false],
+  ['echo --watch', false],
+  ['git status', false],
+  ['gh pr checks 12 --watch', false],
+  ['gh pr checks 12 --watch --fail-fast', false],
+  ['gh run watch 4242 --exit-status', false],
+  ['gh auth login', true],
+
+  ['timeout 30 npm run dev', false],
+  ['timeout -s INT 30 tail -f log', false],
+  ['timeout 30 jest --watch', false],
+  ['nice npm run dev', true],
+  ['nice -n 10 npm run dev', true],
+  ['stdbuf -oL tail -f log', true],
+  ['stdbuf -o L tail -f log', true],
+  ['sudo -u deploy tail -f log', true],
+  ['env -C web npm run dev', true],
+  ['env -u NODE_ENV PORT=3 npm run dev', true],
+  ['PORT=$PORT npm run dev', true],
+  ['command nodemon', true],
+  ['command -v nodemon', false],
+  ['cat hosts | xargs -n 1 ssh', false],
+  ['ls *.log | xargs tail -f', true],
+  ['uv run --with rich uvicorn app:app', true],
+  ['uv run -w rich uvicorn app:app', true],
+  ['uv --directory api run uvicorn app:app', true],
+  ['uvx --from uvicorn uvicorn app:app', true],
+  ['uv run pytest', false],
+  ['uv sync', false],
+  ['poetry run flask run', true],
+  ['pnpm exec vite', true],
+  ['pnpm -C web exec vite build', false],
+  ['bunx --bun vite', true],
+
+  ['echo "$(date)"', false],
+  ['echo "$(npm run dev)"', true],
+  ['echo "`npm run dev`"', true],
+  ['echo `tail -f log`', true],
+  ['echo "$(echo "$(tail -f log)")"', true],
+  ['echo "\\$(npm run dev)" "\\`tail -f log\\`"', false],
+  ['git commit -m "$(cat <<\'EOF\'\nfix: "npm run dev" hangs\nEOF\n)"', false],
+  ['echo "$(cat <<EOF\nnpm run dev\nEOF\n)"', false],
+  ['echo "$(cat <<EOF\n"\nEOF\n)"; npm run dev', true],
 ]
 
 for (const [command, asks] of ROWS) {
@@ -67,8 +130,15 @@ for (const [command, asks] of ROWS) {
   })
 }
 
+const BROKEN = [
+  '(', ')', '$(', '`', '"', "'", '\\', '|', '<<', 'sudo', 'env', 'uv run', 'npx', '${',
+  '"$(', '"`', '"${', '"$((', '`\\', '"$(cat <<EOF', '$(`"$(', 'timeout', 'timeout 5', 'nice -n', 'stdbuf -o', 'command -v', 'uv --directory',
+  '--watch', 'jest --watch=', 'npm test --', 'constructor --watch',
+  '('.repeat(20_000), '$('.repeat(20_000), '"$('.repeat(20_000), 'echo ' + '`'.repeat(20_001),
+]
+
 test('never throws', () => {
-  for (const command of ['(', ')', '$(', '`', '"', "'", '\\', '|', '<<', 'sudo', 'env', 'uv run', 'npx', '${']) {
+  for (const command of BROKEN) {
     expect(() => watched(command)).not.toThrow()
   }
 })
@@ -141,6 +211,15 @@ test('run_commands_also asks for its commands only', { options: { run_commands_a
   await $.tool.call({ tool: 'Bash', command: 'just serve-docs' })
 
   expect(asked).toEqual(['Where should `just serve --port 3` run?'])
+})
+
+test('a command Claude runs in the background is not asked about', async ($, on) => {
+  const asked = session(on)
+
+  const done = await $.tool.call({ tool: 'Bash', command: 'npm run dev', run_in_background: true })
+
+  expect(asked).toEqual([])
+  expect(done.result).toBe('ran here')
 })
 
 test('a command run here once is not asked about again', async ($, on) => {

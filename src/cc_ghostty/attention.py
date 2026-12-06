@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import os
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +29,7 @@ SETTING_ALL = "all"
 SETTING_QUESTIONS = "questions"
 SETTING_OFF = "off"
 SETTINGS = (SETTING_ALL, SETTING_QUESTIONS, SETTING_OFF)
+DEFAULT_AUTO_SWITCH = SETTING_OFF
 
 DEFAULT_DELAY_SECONDS = 3.0
 
@@ -37,9 +38,10 @@ DEFAULT_DELAY_SECONDS = 3.0
 class Attention:
     state: str
     at: float = field(default_factory=time.time)
-    auto_switch: str = SETTING_ALL
+    auto_switch: str = DEFAULT_AUTO_SWITCH
     delay: float = DEFAULT_DELAY_SECONDS
     served: bool = False
+    other: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
 def _dir() -> Path:
@@ -47,11 +49,11 @@ def _dir() -> Path:
 
 
 def _path(session_id: str) -> Path:
-    return _dir() / f"{session_id}.json"
+    return state.record_path(_dir(), session_id)
 
 
 def _save(session_id: str, attention: Attention) -> None:
-    state.write_json(_path(session_id), asdict(attention))
+    state.write_json(_path(session_id), state.as_data(attention))
 
 
 def _parse(path: Path, data: Any) -> Attention | None:
@@ -61,9 +63,10 @@ def _parse(path: Path, data: Any) -> Attention | None:
         return Attention(
             state=str(data["state"]),
             at=float(data["at"]),
-            auto_switch=setting(str(data.get("auto_switch", ""))),
+            auto_switch=auto_switch_setting(str(data.get("auto_switch", ""))),
             delay=float(data.get("delay", DEFAULT_DELAY_SECONDS)),
             served=bool(data.get("served", False)),
+            other=state.other_keys(Attention, data),
         )
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         state.rejected(path, f"not a state: {error!r}")
@@ -73,7 +76,7 @@ def _parse(path: Path, data: Any) -> Attention | None:
 def record(
     session_id: str,
     state: str,
-    auto_switch: str = SETTING_ALL,
+    auto_switch: str = DEFAULT_AUTO_SWITCH,
     delay: float = DEFAULT_DELAY_SECONDS,
 ) -> Attention:
     attention = Attention(state, auto_switch=auto_switch, delay=delay)
@@ -86,6 +89,8 @@ def mark_served(
 ) -> None:
     """Mark the session visited (or not); with `seen`, only while the state recorded
     is still that one, so that a state recorded since is left for the user."""
+    if not state.is_id(session_id):
+        return
     path = _path(session_id)
 
     def serve(data: Any) -> Any:
@@ -95,18 +100,48 @@ def mark_served(
         if seen is not None and (found.state, found.at) != (seen.state, seen.at):
             return None
         found.served = served
-        return asdict(found)
+        return state.as_data(found)
 
     state.update(path, serve)
 
 
+def set_options(
+    session_id: str, auto_switch: str | None = None, delay: float | None = None
+) -> None:
+    """The session's `auto_switch` option and its delay as its mod has them now,
+    set in the record of its state, which keeps its state, its date and its
+    visited mark. A session that recorded no state gets none."""
+    if not state.is_id(session_id):
+        return
+    path = _path(session_id)
+
+    def change(data: Any) -> Any:
+        found = _parse(path, data)
+        if found is None:
+            return None
+        before = (found.auto_switch, found.delay)
+        if auto_switch is not None:
+            found.auto_switch = auto_switch
+        if delay is not None:
+            found.delay = delay
+        if (found.auto_switch, found.delay) == before:
+            return None
+        return state.as_data(found)
+
+    if path.exists():
+        state.update(path, change)
+
+
 def forget(session_id: str) -> None:
-    _path(session_id).unlink(missing_ok=True)
+    if state.is_id(session_id):
+        _path(session_id).unlink(missing_ok=True)
 
 
 def recorded(session_id: str) -> Attention | None:
     """The session's last state, None when it never recorded one (it started before
     the plugin was loaded)."""
+    if not state.is_id(session_id):
+        return None
     path = _path(session_id)
     return _parse(path, state.read_json(path))
 
@@ -119,9 +154,10 @@ def all_recorded() -> dict[str, Attention]:
     return found
 
 
-def setting(value: str) -> str:
-    """A `notify` or `auto_switch` option's value, `all` when unset or unknown."""
-    return value if value in SETTINGS else SETTING_ALL
+def auto_switch_setting(value: str) -> str:
+    """An `auto_switch` option's value, `off` when unset or unknown: a session
+    whose option did not reach its record is never switched to or from."""
+    return value if value in SETTINGS else DEFAULT_AUTO_SWITCH
 
 
 def applies(state: str, value: str) -> bool:
@@ -133,8 +169,8 @@ def applies(state: str, value: str) -> bool:
 
 def in_ghostty() -> bool:
     """Whether this process, a hook or the mod's command, runs in a Ghostty tab."""
-    return bool(os.environ.get("GHOSTTY_SURFACE_ID")) or (
-        os.environ.get("TERM_PROGRAM") == "ghostty"
+    return procs.in_ghostty(
+        os.environ.get("GHOSTTY_SURFACE_ID"), os.environ.get("TERM_PROGRAM")
     )
 
 
@@ -161,7 +197,7 @@ def signal(
     state: str,
     *,
     bell: bool,
-    auto_switch: str = SETTING_ALL,
+    auto_switch: str = DEFAULT_AUTO_SWITCH,
     delay: float = DEFAULT_DELAY_SECONDS,
     claude_pid: int | None = None,
 ) -> Attention:

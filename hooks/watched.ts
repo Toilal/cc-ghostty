@@ -5,33 +5,13 @@
 import { basename } from './paths'
 import { lex } from './shell'
 import type { Token, Word } from './shell'
+import { unwrap } from './wrappers'
 
 /** The `run_commands_also` and `run_commands_never` options: each entry the first
  * words of a command (`make dev`, `ssh`). */
 export type WatchRules = { also: readonly string[]; never: readonly string[] }
 
 type Rule = (args: readonly string[]) => boolean
-
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
-const KEYWORDS = new Set(['!', '{', 'then', 'do', 'else', 'elif', 'if', 'while', 'until', 'command', 'builtin'])
-
-/** Programs that run the command after them, with their options taking a value. */
-const WRAPPERS = new Map<string, readonly string[]>([
-  ['env', ['-u', '--unset', '-C', '--chdir', '-S', '--split-string']],
-  ['sudo', ['-u', '--user', '-g', '--group', '-C', '--close-from', '-D', '--chdir', '-h', '--host', '-p', '--prompt', '-r', '--role', '-t', '--type', '-T', '--command-timeout', '-U', '--other-user']],
-  ['time', ['-f', '--format', '-o', '--output']],
-  ['exec', ['-a']],
-  ['nohup', []],
-  ['npx', ['-p', '--package', '-c', '--call']],
-  ['bunx', ['-p', '--package']],
-])
-
-/** Programs that run the command after one of their subcommands, likewise. */
-const RUNNERS = new Map<string, Map<string, readonly string[]>>([
-  ['uv', new Map([['run', ['--with', '--with-editable', '--with-requirements', '-p', '--python', '--directory', '--project', '--package', '--env-file', '--extra', '--group', '--only-group', '--no-group', '--index', '--default-index', '--index-url', '--extra-index-url', '-f', '--find-links', '-C', '--config-setting', '--config-file', '--cache-dir']]])],
-  ['poetry', new Map([['run', ['-C', '--directory', '-P', '--project']]])],
-  ['pnpm', new Map([['exec', ['-C', '--dir', '-F', '--filter']], ['dlx', ['--package']]])],
-])
 
 /** Each pipeline of the command line, as the words of its commands; a substitution's
  * commands make pipelines of their own. */
@@ -67,35 +47,13 @@ function pipelines(tokens: readonly Token[], out: Word[][][]): Word[][][] {
   return out
 }
 
-/** Past the options from `k`, `valued` naming those that take the next word. */
-function pastOptions(words: readonly Word[], k: number, valued: readonly string[]): number {
-  for (; k < words.length; k++) {
-    const text = words[k]?.text ?? ''
-    if (text === '--') return k + 1
-    if (!text.startsWith('-') || text === '-') return k
-    if (valued.includes(text)) k++
-  }
-  return k
-}
-
 /** The command a simple command runs, its program by its basename, past assignments,
  * keywords and wrappers (`env`, `sudo`, `uv run`, `npx`…); undefined when its
- * program is an expansion or there is none. */
+ * program is an expansion, there is none, or a wrapper ends it (`timeout`). */
 function commandOf(words: readonly Word[]): string[] | undefined {
-  let k = 0
-  for (;;) {
-    const word = words[k]
-    if (word === undefined || word.dynamic) return undefined
-    if (ASSIGNMENT.test(word.text) || KEYWORDS.has(word.text)) {
-      k++
-      continue
-    }
-    const name = basename(word.text)
-    const runner = RUNNERS.get(name)?.get(words[k + 1]?.text ?? '')
-    const valued = runner ?? WRAPPERS.get(name)
-    if (valued === undefined) return [name, ...words.slice(k + 1).map(w => w.text)]
-    k = pastOptions(words, k + (runner ? 2 : 1), valued)
-  }
+  const command = unwrap(words)
+  if (command === undefined || command.bounded) return undefined
+  return words.slice(command.head).map((w, k) => (k === 0 ? basename(w.text) : w.text))
 }
 
 /** The words of `args` that are no options, `valued` naming those that take the
@@ -130,6 +88,36 @@ function hasOption(args: readonly string[], long: readonly string[], short = '',
     }
     return false
   })
+}
+
+const OFF = new Set(['false', '0', 'no'])
+const WATCH_OPTION = /^--watch(?:All)?(?:=(.*))?$/
+
+/** Whether `args` turn a watch mode on: `--watch` or `--watchAll`, unless valued
+ * `false`, `0` or `no` (`--watch=false`, `--watch false`). */
+function watching(args: readonly string[]): boolean {
+  return args.some((arg, k) => {
+    const option = WATCH_OPTION.exec(arg)
+    return option !== null && !OFF.has((option[1] ?? args[k + 1] ?? '').toLowerCase())
+  })
+}
+
+/** Programs handing the words after a bare `--` to the command they run; to any
+ * other program these words are operands, never options. */
+const FORWARDERS = new Set(['npm', 'pnpm', 'yarn', 'bun', 'cargo', 'nx', 'turbo', 'task'])
+
+/** Programs whose words are text to find, print or record: a `--watch` among them
+ * is no option. */
+const TEXT_PROGRAMS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'echo', 'printf', 'git'])
+
+/** Programs whose `--watch` follows a run until it ends, then exits: what it prints
+ * is the answer Claude waits for (`gh pr checks --watch`). */
+const WAITS = new Set(['gh'])
+
+/** The words of `args` the program `name` may read as its options. */
+function optionWords(name: string, args: readonly string[]): readonly string[] {
+  const end = args.indexOf('--')
+  return end < 0 || FORWARDERS.has(name) ? args : args.slice(0, end)
 }
 
 /** Scripts and make targets that start a server or a watcher, compared whole:
@@ -217,7 +205,7 @@ const RULES = new Map<string, Rule>([
   ['python', python],
   ['django-admin', args => first(args) === 'runserver'],
   ['make', args => SCRIPTS.has(first(args, ['-C', '--directory', '-f', '--file', '--makefile', '-I', '--include-dir', '-o', '-W']))],
-  ['tsc', args => hasOption(args, ['--watch'], 'w')],
+  ['tsc', args => hasOption(args, [], 'w')],
 ])
 
 /** A program that ends once it has what it wants, cutting short what pipes into it. */
@@ -240,7 +228,8 @@ function watchedSimple(command: readonly string[], then: readonly (readonly stri
   const [name = '', ...args] = command
   if (hasOption(args, ['--help', '--version']) || then.some(ends)) return false
   const program = /^python[0-9.]*$/.test(name) ? 'python' : name
-  return (RULES.get(program)?.(args) ?? false) || hasOption(args, ['--watch', '--watchAll'])
+  if (RULES.get(program)?.(args)) return true
+  return !TEXT_PROGRAMS.has(name) && !WAITS.has(name) && watching(optionWords(name, args))
 }
 
 /** Whether a command line runs a command that keeps running, is watched or needs a

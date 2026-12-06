@@ -2,14 +2,14 @@
 name: restore
 description: "Reopen Claude sessions and Ghostty tabs after a crash, a reboot or a night: 'my computer crashed', 'restore my sessions', 'bring back my tabs', 'where was I', 'reopen the tab I just closed'."
 argument-hint: "[SESSION...] [--repo PATH] [--all] [--since HOURS] [--summary | --no-summary] [--account TEXT] [--scan | --closed] [--target new-window|current-window]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list:*)"]
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list --all)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list --since 72 --all)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list --scan)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list --closed)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list --closed --all)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list --since 168)"]
 ---
 
 # Restore interrupted sessions
 
 The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty` (written `cc-ghostty` below).
 
-1. List what would come back:
+1. List what would come back (`--target` is `restore`'s alone: leave it out here):
 
    ```
    cc-ghostty list $ARGUMENTS
@@ -67,3 +67,21 @@ The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty` (written `cc-ghostty` 
 
 5. Report in one line how many came back and where, as the command prints it.
    Sessions whose directory is gone are skipped (the command says so): mention them.
+
+## Without asking
+
+Claude Code runs these `list` lines without asking, written exactly so (these options,
+in this order, nothing added):
+
+```
+cc-ghostty list
+cc-ghostty list --all
+cc-ghostty list --since 72 --all
+cc-ghostty list --scan
+cc-ghostty list --closed
+cc-ghostty list --closed --all
+cc-ghostty list --since 168
+```
+
+Any other `list` line (a name, `--repo`, `--account`, another `--since`) meets its
+permission prompt, as every `restore` does.

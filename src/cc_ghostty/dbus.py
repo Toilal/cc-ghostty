@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import socket
 import struct
+from pathlib import Path
 from typing import Any
 
 TIMEOUT = 2.0
@@ -145,7 +146,7 @@ class _Reader:
         return [self.value(t) for t in _types(signature)]
 
 
-def _socket_path(address: str) -> str:
+def socket_path(address: str) -> str:
     for entry in address.split(";"):
         transport, _, options = entry.partition(":")
         if transport != "unix":
@@ -165,7 +166,7 @@ class Connection:
         self._buffer = b""
         self._serial = 0
         try:
-            self._sock.connect(_socket_path(address))
+            self._sock.connect(socket_path(address))
             self._sock.sendall(
                 b"\0AUTH EXTERNAL " + str(os.getuid()).encode().hex().encode() + b"\r\n"
             )
@@ -241,10 +242,14 @@ _connections: dict[str, Connection] = {}
 
 
 def session_address() -> str:
-    address = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
-    if not address:
-        raise Error("no session bus")
-    return address
+    """The session bus's address: the environment's, else the socket systemd keeps
+    at `$XDG_RUNTIME_DIR/bus`."""
+    if address := os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+        return address
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if runtime and (bus := Path(runtime) / "bus").is_socket():
+        return f"unix:path={bus}"
+    raise Error("no session bus")
 
 
 def call(

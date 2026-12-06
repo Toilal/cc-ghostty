@@ -4,7 +4,6 @@ tabs it opens (see conftest.py)."""
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator
 
 import pytest
 
@@ -16,7 +15,6 @@ from tests.integration.conftest import (
     kill_macos_ghostty,
     macos_ghostty_process,
     macos_ghostty_running,
-    open_macos_ghostty,
     wait_for,
 )
 
@@ -33,14 +31,11 @@ GUARDED = sorted(
 
 
 @pytest.fixture
-def ghostty_quit(ghostty: Ghostty) -> Iterator[Ghostty]:
-    """Ghostty not running, then running again for the tests that follow."""
+def ghostty_quit(ghostty: Ghostty) -> Ghostty:
+    """Ghostty not running."""
     kill_macos_ghostty()
     wait_for(lambda: not macos_ghostty_running(), 15, "AppleScript to see Ghostty go")
-    try:
-        yield ghostty
-    finally:
-        open_macos_ghostty()
+    return ghostty
 
 
 def _still_closed() -> bool:

@@ -12,16 +12,24 @@ as nothing found.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import textwrap
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from cc_ghostty import procs, sessions
-from cc_ghostty.ghostty import Beside, SplitDirection, Target, Unsupported
+from cc_ghostty import layout, procs, sessions
+from cc_ghostty.ghostty import (
+    Beside,
+    Error,
+    SplitDirection,
+    Target,
+    Unresponsive,
+    Unsupported,
+)
 from cc_ghostty.sessions import Session
 
 APP_PATHS = (
@@ -29,6 +37,10 @@ APP_PATHS = (
     Path.home() / "Applications/Ghostty.app",
 )
 TIMEOUT_SECONDS = 30
+# errAEEventNotPermitted, errAEEventWouldRequireUserConsent.
+AUTOMATION_REFUSED = ("(-1743)", "(-1744)")
+# The id passed for a terminal that was not found: none has it, so nothing is split.
+NO_TERMINAL = "none"
 # Asking whether an application runs does not launch it.
 NOT_RUNNING_GUARD = 'if application "Ghostty" is not running then return ""'
 
@@ -71,12 +83,17 @@ tell application "Ghostty"
     set cfg to new surface configuration
     set command of cfg to item 2 of argv
     set previous to focused terminal of selected tab of front window
-    set current to previous
-    repeat with term in terminals
-        if (id of term as text) is (item 3 of argv) then
-            set current to contents of term
-        end if
-    end repeat
+    set current to missing value
+    if (item 3 of argv) is "" then
+        set current to previous
+    else
+        repeat with term in terminals
+            if (id of term as text) is (item 3 of argv) then
+                set current to contents of term
+            end if
+        end repeat
+    end if
+    if current is missing value then return "gone"
     set wanted to item 1 of argv
     if wanted is "right" then
         split current direction right with configuration cfg
@@ -115,8 +132,10 @@ tell application "Ghostty"
     repeat with w in windows
         repeat with t in tabs of w
             repeat with term in terminals of t
+                set wd to working directory of term
+                if wd is missing value then set wd to ""
                 set out to out & (id of term as text) & sep & (name of term) ¬
-                    & sep & (working directory of term) & linefeed
+                    & sep & wd & linefeed
             end repeat
         end repeat
     end repeat
@@ -201,16 +220,7 @@ class Terminal:
 
     @property
     def title(self) -> str:
-        return _bare(self.name)
-
-
-def _bare(name: str) -> str:
-    """A name without the glyph in front: Claude Code's status (✳, ◐…) or a command
-    tab's ▶."""
-    return name.lstrip().lstrip(_GLYPHS).strip()
-
-
-_GLYPHS = "✳◐◓◑◒·✻✽✶✢*⠂⠐▶ "
+        return layout.title_key(self.name)
 
 
 FOCUSED_TITLE = _script(
@@ -224,21 +234,49 @@ end tell
 
 
 def osascript(script: str, *args: str) -> str:
-    done = subprocess.run(
-        ["osascript", "-", *args],
-        input=script,
-        capture_output=True,
-        text=True,
-        timeout=TIMEOUT_SECONDS,
-        check=True,
-    )
+    """Run a script, its failure told in one line."""
+    try:
+        done = subprocess.run(
+            ["osascript", "-", *args],
+            input=script,
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT_SECONDS,
+            check=True,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise Unresponsive(
+            f"Ghostty did not answer AppleScript within {TIMEOUT_SECONDS} s (macOS "
+            "may be waiting for an answer to its Automation prompt)"
+        ) from error
+    except subprocess.CalledProcessError as error:
+        raise Error(_failure(error.stderr or "", error.returncode)) from error
+    except OSError as error:
+        raise Error(f"cannot run osascript: {error.strerror}") from error
     return done.stdout.strip()
 
 
+def _failure(stderr: str, status: int) -> str:
+    lines = stderr.strip().splitlines()
+    why = lines[-1] if lines else f"exit status {status}"
+    if any(code in why for code in AUTOMATION_REFUSED):
+        return (
+            "macOS does not allow controlling Ghostty from here: grant the "
+            "Automation permission in System Settings > Privacy & Security"
+        )
+    # `35:41: execution error: Ghostty got an error: … (-1728)`
+    why = re.sub(r"^.*?execution error: ", "", why)
+    return f"Ghostty's AppleScript failed: {why}"
+
+
 def parse_terminals(listing: str) -> list[Terminal]:
+    """The terminals listed, one per line: id, name and working directory, which a
+    terminal whose shell has not told it yet lacks."""
     terminals = []
     for line in listing.splitlines():
         parts = line.split("\t")
+        if len(parts) == 2:
+            parts.append("")
         if len(parts) == 3:
             terminals.append(Terminal(*parts))
     return terminals
@@ -252,11 +290,32 @@ def find_terminal(terminals: Sequence[Terminal], session: Session) -> Terminal |
     """The terminal showing `session`: by its name in the title, else the only
     terminal in its directory."""
     if session.name:
-        named = [t for t in terminals if t.title == _bare(session.name)]
+        named = [t for t in terminals if t.title == layout.title_key(session.name)]
         if len(named) == 1:
             return named[0]
     in_dir = [t for t in terminals if _same_dir(t.working_directory, session.cwd)]
     return in_dir[0] if len(in_dir) == 1 else None
+
+
+def _to_split(
+    terminals: Sequence[Terminal], beside: Beside | None, caller: Session | None
+) -> tuple[Terminal | None, str]:
+    """The terminal a split is asked for, `beside` else the calling session's, and
+    what to say when it is not there."""
+    if beside is not None:
+        titled = [t for t in terminals if t.title == beside.title]
+        if len(titled) > 1:
+            return None, (
+                f"cannot split beside '{beside.title}': {len(titled)} terminals "
+                "have this title"
+            )
+        missing = f"cannot split beside '{beside.title}': no terminal has this title"
+        return (titled[0] if titled else None), missing
+    assert caller is not None
+    return find_terminal(terminals, caller), (
+        "cannot tell which terminal runs the session "
+        f"'{caller.name or caller.cwd}': nothing was split"
+    )
 
 
 def _shell_command(command: str) -> str:
@@ -282,12 +341,24 @@ class MacOSBackend:
     def split(
         self, command: str, direction: SplitDirection, beside: Beside | None = None
     ) -> None:
-        """Splits `beside`, else the caller's terminal, else the focused one, and
-        gives the focus back to the terminal that had it."""
-        caller = self._titled(beside.title) if beside else self._caller_terminal()
-        done = osascript(
-            SPLIT, direction, _shell_command(command), caller.id if caller else ""
-        )
+        """Splits `beside`, else the calling session's terminal, and gives the focus
+        back to the terminal that had it; the focused terminal when no session in
+        Ghostty calls."""
+        target, missing = "", ""
+        caller = None if beside else self._caller()
+        if beside or caller:
+            listed = self.terminals()
+            found, missing = _to_split(listed, beside, caller)
+            elsewhere = caller is not None and not caller.in_ghostty
+            if found is None and listed and not elsewhere:
+                raise Error(missing)
+            # With no terminal listed, the script tells a Ghostty that is not running
+            # from one that has not this terminal.
+            if found or not elsewhere:
+                target = found.id if found else NO_TERMINAL
+        done = osascript(SPLIT, direction, _shell_command(command), target)
+        if done == "gone":
+            raise Error(missing)
         if done != "ok":
             raise Unsupported("Ghostty is not running")
 
@@ -298,22 +369,19 @@ class MacOSBackend:
         return osascript(ON_TERMINAL_ACTION, terminal.id, "equalize_splits") == "ok"
 
     def _titled(self, title: str) -> Terminal | None:
-        found = [t for t in self.terminals() if t.title == title]
+        found = [t for t in self.terminals() if t.title == layout.title_key(title)]
         return found[0] if len(found) == 1 else None
 
-    def _caller_terminal(self) -> Terminal | None:
+    def _caller(self) -> Session | None:
         claude_pid = procs.find_claude_pid()
-        caller = next((s for s in sessions.live() if s.pid == claude_pid), None)
+        return next((s for s in sessions.live() if s.pid == claude_pid), None)
+
+    def _caller_terminal(self) -> Terminal | None:
+        caller = self._caller()
         return find_terminal(self.terminals(), caller) if caller else None
 
     def terminals(self) -> list[Terminal]:
         return parse_terminals(osascript(LIST_TERMINALS))
-
-    def _on_terminal(self, action: str, session: Session) -> bool:
-        terminal = find_terminal(self.terminals(), session)
-        if terminal is None:
-            return False
-        return osascript(ON_TERMINAL, action, terminal.id) == "ok"
 
     def focus_caller(self) -> bool:
         caller = self._caller_terminal()
@@ -328,14 +396,17 @@ class MacOSBackend:
 
     def focus(self, session: Session) -> bool:
         try:
-            return self._on_terminal("focus", session)
-        except (OSError, subprocess.SubprocessError):
+            terminal = find_terminal(self.terminals(), session)
+            if terminal is None:
+                return False
+            return osascript(ON_TERMINAL, "focus", terminal.id) == "ok"
+        except Error:
             return False
 
     def layout(self) -> list[list[str]]:
         try:
             listing = osascript(LAYOUT)
-        except (OSError, subprocess.SubprocessError):
+        except Error:
             return []
         windows: dict[str, list[str]] = {}
         for line in listing.splitlines():
@@ -343,11 +414,15 @@ class MacOSBackend:
             windows.setdefault(window, []).append(name)
         return list(windows.values())
 
-    def close(self, session: Session) -> bool:
-        return self._on_terminal("close", session)
+    def close(self, session: Session, closing: Callable[[], None]) -> bool:
+        terminal = find_terminal(self.terminals(), session)
+        if terminal is None:
+            return False
+        closing()
+        return osascript(ON_TERMINAL, "close", terminal.id) == "ok"
 
     def focused_title(self) -> str | None:
         try:
             return osascript(FOCUSED_TITLE) or None
-        except (OSError, subprocess.SubprocessError):
+        except Error:
             return None

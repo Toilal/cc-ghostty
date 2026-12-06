@@ -2,7 +2,7 @@
 
 import type { Timer } from 'claude-code'
 import type { Choice } from './ask'
-import type { Walked } from './band-model'
+import type { Announced, Walked } from './band-model'
 import type { Routed } from './cli'
 import type { HandedOver } from './hand-over'
 import type { Attention } from './signal'
@@ -31,16 +31,20 @@ export type Session = {
   watched: Map<string, { mtimeMs: number; size: number; value: unknown }>
   /** The trail band this session showed when the user typed here: put away for good. */
   dismissedTrail: number | undefined
-  /** The trail band shown, as the `ui.key` hook reads it: a key cannot wait on state. */
+  /** The band's list and the switch announced as last followed, as the `ui.key` hook
+   * reads them: a key cannot wait on state. */
   shownTrail: Walked | null
-  /** When the trail band went away by itself: a walking key typed as it did is dropped. */
-  trailGoneAt: number
+  shownAnnounced: Announced | null
+  /** When the band went away by itself: a walking key typed as it did is dropped. */
+  bandGoneAt: number
   /** A key's hooks must answer within 50 ms, or the key goes on into the prompt box:
    * held down, a walking key repeats faster than awaiting anything allows. What the
    * decision needs is kept here instead: when the band was last followed, whether the
    * prompt box is empty (each edit, each poll), whether a walk is under way. */
   polledAt: number
   draftEmpty: boolean
+  /** The edits and submits of the prompt box so far. */
+  edits: number
   walking: boolean
   /** The session the walking keys picked, not gone to yet: held down, they move the
    * band's pick in place (the tab switch would stop the key's repeat), and the switch
@@ -59,6 +63,8 @@ export type Session = {
   /** `$.ui.ask` takes labels only: its AskUserQuestion call gets their descriptions
    * here. */
   described: Map<string, Choice[]>
+  /** The lines run_in_terminal's check calls let through, until it reads them back. */
+  checkedForTerminal: Set<string>
 }
 
 export function newSession(): Session {
@@ -77,9 +83,11 @@ export function newSession(): Session {
     watched: new Map(),
     dismissedTrail: undefined,
     shownTrail: null,
-    trailGoneAt: -Infinity,
+    shownAnnounced: null,
+    bandGoneAt: -Infinity,
     polledAt: 0,
     draftEmpty: true,
+    edits: 0,
     walking: false,
     picked: null,
     pickedToAnswer: false,
@@ -88,5 +96,6 @@ export function newSession(): Session {
     reloading: false,
     autoRenames: new Set(),
     described: new Map(),
+    checkedForTerminal: new Set(),
   }
 }

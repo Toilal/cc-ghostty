@@ -22,16 +22,31 @@ import { WALK_DIGITS, walkStep } from './keys'
 import { nameAfterRepository } from './naming'
 import { BANDS, DEFAULT_AUTO_SWITCH_DELAY, HAND_OVER_MODES, KEYBOARDS, ORDERS, RUN_TARGETS, SETTINGS } from './options'
 import type { Options } from './options'
-import { bashInTerminal, commandVerdict, registerRunTool, RUN_TOOL, serveRunInTerminal } from './run'
+import {
+  bashInTerminal,
+  checkedForTerminal,
+  checkedVerdict,
+  isTerminalCheck,
+  registerRunTool,
+  RUN_TOOL,
+  runVerdict,
+  serveRunInTerminal,
+} from './run'
 import type { RunInput } from './run'
 import { newSession } from './session'
 import { attentionOf, signal } from './signal'
-import { bandTakes, cancelAnnounced, noteKeystroke, pick, resumeAutoSwitch, startWatching } from './watcher'
+import { bandTakes, cancelAnnounced, noteKeystroke, startWatching, tellWatcher, walk } from './watcher'
 
 // Named here as in watcher.ts: the engine's scan wants the state a file reads named
 // in that file.
 const ANNOUNCED = atom({ plugin: 'ghostty', key: 'announced' } as const, null as Announced | null)
 const TRAIL = atom({ plugin: 'ghostty', key: 'trail' } as const, null as Walked | null)
+
+/** Whether a Bash permission check is for the call run_in_terminal makes of its
+ * command: a call, not a query of what Claude Code would decide. */
+const isCheckCall = (name: string, e: { tool_use_id?: string; input: unknown }, origin: { plugin: string }) =>
+  e.tool_use_id !== undefined &&
+  isTerminalCheck(name, origin, (e.input as { description?: unknown } | undefined)?.description)
 
 const entries = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string' && v.trim() !== '')
@@ -78,7 +93,10 @@ export const register: Register = (on, options) => {
     if (handedBy) await rememberHandedOverBy($, handedBy).catch(() => undefined)
     const inGhostty = await insideGhostty($).catch(() => false)
     if (o.runTarget !== 'here' && inGhostty) await registerRunTool($)
-    if (e.isInteractive && inGhostty && (o.autoSwitch !== 'off' || o.bandAlways)) await startWatching($, s, o)
+    if (e.isInteractive && inGhostty) {
+      if (o.autoSwitch !== 'off' || o.bandAlways) await startWatching($, s, o)
+      else void tellWatcher($, o).catch(() => undefined)
+    }
     return next(e)
   })
 
@@ -100,17 +118,11 @@ export const register: Register = (on, options) => {
 
   on('ui.key', ($, e, next) => {
     const trail = s.shownTrail
-    const step = walkStep(o.keyboard, e)
-    if (step && e.component === 'Prompt') {
-      if (bandTakes(s, trail, o.keyboard)) {
-        void noteKeystroke($, s, o).catch(() => undefined)
-        if (step === 'resume') {
-          if (trail?.byHand) void resumeAutoSwitch($).catch(() => undefined)
-          return {}
-        }
-        pick($, s, o, step === 'back' ? -1 : step === 'forward' ? 1 : step)
-        return {}
-      }
+    const step = e.component === 'Prompt' && bandTakes(s, o.keyboard) ? walkStep(o.keyboard, e) : undefined
+    if (step !== undefined) {
+      void noteKeystroke($, s, o).catch(() => undefined)
+      walk($, s, o, step)
+      return {}
     }
     const passed = next(e)
     void noteKeystroke($, s, o).catch(() => undefined)
@@ -124,11 +136,12 @@ export const register: Register = (on, options) => {
 
   on('prompt.edit', async ($, e, next) => {
     // A walking digit that slipped past `ui.key` still never lands in the empty box.
-    if (e.key && !e.key.ctrl && !e.key.meta && o.keyboard === 'pad' && WALK_DIGITS[e.key.key] && !e.text && bandTakes(s, s.shownTrail, o.keyboard)) {
+    if (e.key && !e.key.ctrl && !e.key.meta && o.keyboard === 'pad' && WALK_DIGITS[e.key.key] && !e.text && bandTakes(s, o.keyboard)) {
       return { text: e.text, cursor: e.cursor }
     }
     if ((await read($, ANNOUNCED)) !== null) void cancelAnnounced($, 'prompt edited').catch(() => undefined)
     const edited = await next(e)
+    s.edits++
     s.draftEmpty = !edited.text
     return edited
   }).catch(($, e, next) => next(e))
@@ -144,6 +157,7 @@ export const register: Register = (on, options) => {
 
   on('prompt.submit', ($, e, next) => {
     if (!e.command && !e.isMeta) s.lastPrompt = e.text
+    s.edits++
     s.draftEmpty = true
     return next(e)
    }).catch(($, e, next) => next(e))
@@ -159,9 +173,7 @@ export const register: Register = (on, options) => {
     ($, e, next) => next(e),
   )
 
-  on('tool.call', { tool: TOOL }, async ($, e) => ({
-    result: await serveHandOver($, s, e as unknown as HandOverInput),
-  })).catch(($, e, next) =>
+  on('tool.call', { tool: TOOL }, ($, e) => serveHandOver($, s, e as unknown as HandOverInput)).catch(($, e, next) =>
     next.called ? next(e) : { deny: 'cc-ghostty: the hand-over failed; ask the user how to proceed.' },
   )
 
@@ -171,38 +183,46 @@ export const register: Register = (on, options) => {
     next.called ? next(e) : { result: 'cc-ghostty: the report could not be sent; tell the user.' },
   )
 
-  on('tool.check', { tool: RUN_TOOL }, async ($, e, next) => {
-    const own = await next(e)
-    if (own.decision === 'deny' || (own.rule && own.decision === 'ask')) return own
-    const command = (e.input as { command?: unknown } | undefined)?.command
-    if (typeof command !== 'string') return { decision: 'deny' as const, reason: 'cc-ghostty: no command given.' }
-    return commandVerdict($, command)
-  }).catch(() => ({
+  on('tool.check', { tool: RUN_TOOL }, async ($, e, next) => runVerdict($, await next(e), e.input)).catch(() => ({
     decision: 'ask' as const,
     reason: 'cc-ghostty could not ask Claude Code about this command: run it in a Ghostty pane or tab?',
   }))
 
   // Served once allowed: the command meets Claude Code's permissions first.
-  on('tool.run', { tool: RUN_TOOL }, async ($, e) => ({
-    result: await serveRunInTerminal($, s, o, e as unknown as RunInput),
-  })).catch(($, e, next) =>
-    next.called
-      ? next(e)
-      : {
-          deny:
-            `cc-ghostty: could not open a pane or tab (${next.error.message ?? next.error.kind}); ` +
-            'ask the user how to proceed.',
-        },
+  on('tool.run', { tool: RUN_TOOL }, ($, e) => serveRunInTerminal($, s, o, e as unknown as RunInput)).catch(
+    ($, e, next) =>
+      next.called
+        ? next(e)
+        : {
+            deny:
+              `cc-ghostty: could not open a pane or tab (${next.error.message ?? next.error.kind}); ` +
+              'ask the user how to proceed.',
+          },
+  )
+
+  // The Bash call run_in_terminal makes of its command: a question raised on it is
+  // settled here, since the engine opens no dialog for a plugin's own call.
+  on('tool.check', { tool: 'Bash' }, async ($, e, next) => {
+    const beneath = await next(e)
+    return isCheckCall($.plugin.name, e, next.origin) ? checkedVerdict($, s, e.input, beneath) : beneath
+  }).catch(($, e, next) =>
+    isCheckCall($.plugin.name, e, next.origin)
+      ? { decision: 'deny' as const, reason: 'cc-ghostty could not settle a question raised on this command.' }
+      : next(e),
   )
 
   // Once Bash's own permission check let the command run: a pane runs it as allowed.
+  // The call run_in_terminal makes ends here, nothing run.
   on('tool.run', { tool: 'Bash' }, async ($, e, next) => {
-    if (e.agentId !== undefined) return next(e)
-    const deny = await bashInTerminal($, s, o, (e as unknown as { command?: unknown }).command)
+    const call = e as unknown as { command?: unknown; description?: unknown; run_in_background?: unknown }
+    if (isTerminalCheck($.plugin.name, next.origin, call.description)) return { result: checkedForTerminal(s, call.command) }
+    // Claude already keeps a background command out of the way, and reads its output.
+    if (e.agentId !== undefined || call.run_in_background === true) return next(e)
+    const deny = await bashInTerminal($, s, o, call.command)
     return deny === undefined ? next(e) : { deny }
   }).catch(($, e, next) => next(e))
 
-  on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit', 'Bash'] }, async ($, e, next) => {
+  on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit', 'Bash', RUN_TOOL] }, async ($, e, next) => {
     const deny = await handedOverDenial($, s, o, e as unknown as GuardedCall)
     return deny === undefined ? next(e) : { deny }
   }).catch(($, e, next) => next(e))

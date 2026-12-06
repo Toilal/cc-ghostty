@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { API, WEB, opened, routes, world } from './world'
 
+const DOCS = '/work/docs'
 const EDIT = { tool: 'Edit', file_path: `${API}/a.py`, old_string: 'a', new_string: 'b' } as const
 const bash = (command: string) => ({ tool: 'Bash', command }) as const
 const IN_GHOSTTY = { GHOSTTY_SURFACE_ID: '0x2a' }
@@ -14,7 +15,7 @@ test('an edit in another repository handed over to a new tab is denied', async (
   expect(r.deny).toStartWith(`cc-ghostty: the user handed the work on ${API} over to a new Ghostty tab`)
   expect(opened(w)).toHaveLength(1)
   expect(opened(w)[0]?.slice(0, 2)).toEqual(['open-tab', API])
-  expect(opened(w)[0]?.[2]).toStartWith(`--prompt=Continue this in ${API}.`)
+  expect(opened(w)[0]?.[2]).toContain(`not typed here by the user):\n\nContinue this in ${API}.\n\n`)
   expect(w.passed).toEqual([])
 })
 
@@ -67,6 +68,11 @@ const COMMANDS: [string, string | null][] = [
   ['cd ../api && grep -r "rm -rf" .', null],
   ['echo x > notes.txt', null],
   ['cd src && rm x.py', null],
+  ['sudo -u deploy rm -rf /work/api/build', `${API}/build`],
+  ['env -C ../api git commit -am x', API],
+  ['git --git-dir=/work/api/.git --work-tree=/work/api commit -am x', API],
+  ['echo "$(cd ../api && git commit -am x)"', API],
+  ['echo "$(cd ../api && git log)"', null],
 ]
 
 /** Whether a command run from /work/web is asked about, /work/api being another
@@ -85,6 +91,21 @@ const ASKED: [string, boolean][] = [
   ['git commit -m "fix; cd /work/api is broken"', false],
   ['cd /work/api && git status && cd - && git commit -m x', false],
   ['cd /work/api && npm test -- --fix-nothing', false],
+  ['cd /work/api && timeout 120 npm install', true],
+  ['timeout 60 git -C /work/api push', true],
+  ['sudo -u deploy rm -rf /work/api/build', true],
+  ['nice -n 10 git -C /work/api push', true],
+  ['env -C /work/api git commit -am x', true],
+  ['cd /work/api && uv run ruff format', true],
+  ['echo "$(cd /work/api && git commit -am x)"', true],
+  ['git --git-dir=/work/api/.git --work-tree=/work/api commit -am x', true],
+  ['cd -- /work/api && git commit', true],
+  ['git status', false],
+  ['grep -rn "--watch" src', false],
+  ['echo "$(date)"', false],
+  ['cd /work/api && timeout 120 npm test', false],
+  ['cd /work/api && uv run pytest', false],
+  ['echo "$(cd /work/api && git status)"', false],
 ]
 
 for (const [command, asks] of ASKED) {
@@ -107,6 +128,52 @@ test('a path through .. into another repository asks, whatever the tool', async 
 
   expect(w.asked).toHaveLength(1)
   expect(new Set(routes(w))).toEqual(new Set([API, `${API}/f.ts`]))
+})
+
+test('with two other repositories, the first kept here, the second is asked about too', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here', 'Keep working here'] })
+
+  expect((await $.tool.call(bash(`touch ${API}/a.txt ${DOCS}/b.txt`))).result).toBe('Bash ran')
+
+  expect(w.asked.map(q => q.question.split(',')[0])).toEqual(['This is work on api', 'This is work on docs'])
+})
+
+test('with two other repositories, the second handed over, the call is denied and names it', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here', 'Open a new tab'] })
+
+  const r = await $.tool.call(bash(`touch ${API}/a.txt ${DOCS}/b.txt`))
+
+  expect(r.deny).toStartWith(`cc-ghostty: the user handed the work on ${DOCS} over to a new Ghostty tab on ${DOCS}`)
+  expect(opened(w).map(c => c.slice(0, 2))).toEqual([['open-tab', DOCS]])
+  expect(w.passed).toEqual([])
+})
+
+test('a repository kept here by an earlier call does not hide another one', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here', 'Open a new tab'] })
+
+  await $.tool.call(bash(`touch ${API}/a.txt`))
+  const r = await $.tool.call(bash(`touch ${API}/a.txt ${DOCS}/b.txt`))
+
+  expect(r.deny).toContain(`the work on ${DOCS} over`)
+  expect(w.asked).toHaveLength(2)
+})
+
+test('each repository is asked about once per call, whatever its paths', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here', 'Keep working here'] })
+
+  await $.tool.call(bash(`touch ${API}/a.txt ${DOCS}/b.txt ${API}/src/c.txt ${DOCS}/d.txt`))
+
+  expect(w.asked).toHaveLength(2)
+  expect(w.passed).toEqual(['Bash'])
+})
+
+test('once a repository is handed over, the call is denied without asking about the next', async ($, on) => {
+  const w = world(on, { answers: ['Open a new tab'] })
+
+  const r = await $.tool.call(bash(`touch ${API}/a.txt ${DOCS}/b.txt`))
+
+  expect(r.deny).toContain(`the work on ${API} over`)
+  expect(w.asked).toHaveLength(1)
 })
 
 test('a write in a temporary directory does not hide one in another repository', async ($, on) => {
@@ -146,6 +213,30 @@ test('"Run it here" lets the command through', async ($, on) => {
   const w = world(on, { env: IN_GHOSTTY, answers: ['Run it here'] })
 
   expect((await $.tool.call(bash('tail -f server.log'))).result).toBe('Bash ran')
+  expect(opened(w)).toEqual([])
+})
+
+test('an answer in the user\'s own words to where a command runs starts nothing, here or elsewhere', async ($, on) => {
+  const w = world(on, { env: IN_GHOSTTY, answers: ['wait, the port is taken', 'Run it here'] })
+
+  const r = await $.tool.call(bash('npm run dev'))
+
+  expect(r.isError).toBe(true)
+  expect(r.text).toContain('answered in their own words: "wait, the port is taken"')
+  expect(opened(w)).toEqual([])
+  expect(w.passed).toEqual([])
+
+  expect((await $.tool.call(bash('npm run dev'))).result).toBe('Bash ran')
+  expect(w.asked).toHaveLength(2)
+})
+
+test('a dismissed question of where a command runs lets it run here, and is not asked again', async ($, on) => {
+  const w = world(on, { env: IN_GHOSTTY, answers: [undefined] })
+
+  expect((await $.tool.call(bash('npm run dev'))).result).toBe('Bash ran')
+  expect((await $.tool.call(bash('npm run dev'))).result).toBe('Bash ran')
+
+  expect(w.asked).toHaveLength(1)
   expect(opened(w)).toEqual([])
 })
 

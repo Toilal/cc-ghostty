@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import shlex
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
-from cc_ghostty import claude, registry, repos, runs, sessions
+from cc_ghostty import claude, locks, procs, registry, repos, runs, sessions
 
 BATCH_WINDOW_SECONDS = 120
 IDLE_FOR_SUMMARY_SECONDS = 3600
+# Two passes dating the lost at once would each date a part of one batch.
+LOST_LOCK_SECONDS = 2.0
 
 
 @dataclass
@@ -68,23 +72,44 @@ def _transcript_of(
     return (found, written_at) if written_at is not None else (None, None)
 
 
+def _tab_of(record: registry.SessionRecord) -> str | None:
+    """The tab the session ran in. With no terminal recorded, its surface is not
+    its own: the hooks of a background job get the environment of Claude Code's
+    daemon, the surface of whichever tab started it and no `TERM_PROGRAM`."""
+    if record.terminal is None:
+        return None
+    if not procs.in_ghostty(record.ghostty_surface_id, record.terminal):
+        return None
+    return record.ghostty_surface_id
+
+
+def _being_restored() -> set[str]:
+    """What the tabs `restore` reopened a moment ago bring back, their launchers
+    not started yet."""
+    awaited = [r for r in runs.all_records() if r.awaited]
+    return {r.key for r in awaited} | {r.session_id for r in awaited if r.session_id}
+
+
 def from_registry(since: float, closed: bool = False) -> list[Candidate]:
     """Sessions the hooks recorded as interrupted, or as closed with `closed`."""
     records = registry.all_records()
     live = claude.live_session_ids(_known_config_dirs(records))
+    being_restored = _being_restored()
     candidates = []
     for record in records:
         if (
             record.running
             or record.session_id in live
+            or record.session_id in being_restored
             or not _registry_pick(record, closed)
         ):
             continue
-        if record.ended_at is not None and record.ended_at < since:
+        gone_at = record.gone_at
+        if gone_at is not None and gone_at < since:
             continue
         transcript, written_at = _transcript_of(record)
-        # A crash runs no end hook: the transcript's last write dates it.
-        interrupted_at = record.ended_at or written_at or record.started_at
+        # Gone with no end recorded, and not dated yet (`date_lost`): its last sign.
+        interrupted_at = gone_at or written_at or record.started_at
         if interrupted_at < since:
             continue
         candidates.append(
@@ -94,9 +119,7 @@ def from_registry(since: float, closed: bool = False) -> list[Candidate]:
                 config_dir=record.config_dir,
                 interrupted_at=interrupted_at,
                 title=claude.transcript_title(transcript) if transcript else None,
-                surface=record.ghostty_surface_id
-                if record.terminal == "ghostty"
-                else None,
+                surface=_tab_of(record),
             )
         )
     return candidates
@@ -109,10 +132,11 @@ def from_transcripts(
     config_dirs = list(dict.fromkeys(config_dirs))
     live = claude.live_session_ids(config_dirs)
     ended = {r.session_id for r in registry.all_records() if r.deliberately_ended}
+    skipped = live | ended | _being_restored()
     candidates = []
     for config_dir in config_dirs:
         for path in claude.recent_transcripts(config_dir, since):
-            if path.stem in live or path.stem in ended:
+            if path.stem in skipped:
                 continue
             info = claude.read_transcript(path)
             if not info.interactive or not info.cwd:
@@ -127,6 +151,141 @@ def from_transcripts(
                 )
             )
     return candidates
+
+
+@dataclass
+class _Lost:
+    """A session or tab whose process went with no end recorded."""
+
+    last_alive: float
+    ghostty: tuple[int, str]
+    date: Callable[[float], None]
+
+
+def _ghostty_of(record: registry.SessionRecord | runs.RunRecord) -> tuple[int, str]:
+    return record.ghostty_pid or 0, record.ghostty_start or ""
+
+
+def _taken_down(
+    session_records: list[registry.SessionRecord], tabs: list[runs.RunRecord]
+) -> dict[tuple[int, str], float]:
+    """Per Ghostty that no longer runs, the last end a signal gave what ran under
+    it: when it went, taking the rest down with it."""
+    signalled = [
+        (r.ended_at, _ghostty_of(r))
+        for r in session_records
+        if r.end_reason == registry.SIGNALLED
+    ]
+    signalled += [
+        (t.ended_at, _ghostty_of(t)) for t in tabs if t.end_reason == runs.INTERRUPTED
+    ]
+    went: dict[tuple[int, str], float] = {}
+    for ended_at, (pid, start) in signalled:
+        if (
+            ended_at is None
+            or not (pid and start)
+            or registry.outlived_by_ghostty(ended_at, pid, start, 0)
+        ):
+            continue
+        went[pid, start] = max(ended_at, went.get((pid, start), ended_at))
+    return went
+
+
+def _dates(
+    lost: list[_Lost],
+    taken_down: dict[tuple[int, str], float],
+    boot: float | None,
+    watched: bool,
+) -> list[float]:
+    """When each went: with its Ghostty, when that recorded the end of others (some
+    end hooks ran, not all); else, last alive before the boot, at the latest at
+    the shutdown; else when the last of those found together was last alive.
+
+    Unless `watched`: nothing tells then since when each is gone, and each went
+    when it was last alive."""
+    after_boot = [
+        item.last_alive for item in lost if boot is None or item.last_alive >= boot
+    ]
+    together = max(after_boot, default=0.0)
+    dates = []
+    for item in lost:
+        with_ghostty = taken_down.get(item.ghostty)
+        if (
+            with_ghostty is not None
+            and with_ghostty >= item.last_alive - registry.SETTLE_DELAY_SECONDS
+        ):
+            dates.append(with_ghostty)
+        elif not watched:
+            dates.append(item.last_alive)
+        elif boot is not None and item.last_alive < boot:
+            dates.append(boot)
+        else:
+            dates.append(together)
+    return dates
+
+
+def _lost_sessions(
+    records: list[registry.SessionRecord], live: set[str]
+) -> Iterator[_Lost]:
+    for record in records:
+        if record.ended_at is not None:
+            continue
+        if record.running or record.session_id in live:
+            if record.lost_at is not None:
+                registry.note_lost(record.session_id, None)
+        elif record.lost_at is None:
+            written_at = _transcript_of(record)[1]
+            yield _Lost(
+                max(written_at or 0.0, record.started_at),
+                _ghostty_of(record),
+                partial(registry.note_lost, record.session_id),
+            )
+
+
+def _lost_tabs(tabs: list[runs.RunRecord]) -> Iterator[_Lost]:
+    for tab in tabs:
+        if tab.running and tab.lost_at is not None:
+            runs.note_lost(tab.run_id, None)
+        elif tab.lost and tab.lost_at is None:
+            yield _Lost(
+                max(tab.written_at(), _session_written_at(tab) or 0.0),
+                _ghostty_of(tab),
+                partial(runs.note_lost, tab.run_id),
+            )
+
+
+def date_lost() -> None:
+    """Date, once, the sessions and tabs whose process went with no end recorded
+    (a power loss, a freeze, SIGKILL: no hook, no handler ran). Those found gone
+    together went together, however long each had been idle: one batch. One dated
+    by mistake, that runs after all, loses its date.
+
+    The lock's file tells an earlier pass ran: what is found gone now was alive
+    then. Without one (the first pass of an install, or of the first version that
+    dates), records left with no end for days would all be dated at the last boot."""
+    lock = registry.state_dir() / "lost.lock"
+    watched = lock.exists()
+    with ExitStack() as stack:
+        with suppress(locks.Held):
+            stack.enter_context(locks.exclusive(lock, LOST_LOCK_SECONDS))
+        with procs.snapshot():
+            session_records = registry.all_records()
+            tabs = runs.all_records()
+            live = claude.live_session_ids(_known_config_dirs(session_records))
+            lost = [*_lost_sessions(session_records, live), *_lost_tabs(tabs)]
+            if not lost:
+                return
+            taken_down = _taken_down(session_records, tabs)
+        boot = procs.boot_time() if watched else None
+        for item, date in zip(lost, _dates(lost, taken_down, boot, watched)):
+            item.date(date)
+
+
+def settle(min_age: float = registry.SETTLE_DELAY_SECONDS) -> None:
+    """Record what no hook and no launcher could: the tabs closed in a Ghostty that
+    still runs, and when the sessions and tabs gone with no end went."""
+    runs.settle_closed_tabs(min_age)
+    date_lost()
 
 
 def scan_config_dirs(extra: Iterable[str]) -> list[str | None]:
@@ -213,33 +372,73 @@ def _run_pick(record: runs.RunRecord, closed: bool) -> bool:
     return record.interrupted
 
 
+def _session_written_at(record: runs.RunRecord) -> float | None:
+    """When the session of a Claude tab was last written to."""
+    if record.kind != "claude" or not record.session_id:
+        return None
+    transcript = claude.find_transcript(record.config_dir, record.session_id)
+    return _modified(transcript) if transcript else None
+
+
 def from_runs(since: float, closed: bool = False) -> list[Candidate]:
     """Tabs cc-ghostty opened that a signal ended, or that were closed with `closed`:
-    Claude sessions and commands."""
-    return [
-        Candidate(
-            session_id=record.key,
-            cwd=record.cwd,
-            config_dir=record.config_dir,
-            interrupted_at=record.interrupted_at(),
-            title=record.name,
-            run_id=record.run_id,
-            surface=record.ghostty_surface_id,
-        )
-        for record in runs.all_records()
-        if not record.running
-        and _run_pick(record, closed)
-        and record.interrupted_at() >= since
+    Claude sessions and commands. A Claude tab whose session went on elsewhere
+    since is left to that session's own record: one that runs, or that started
+    again after the tab ended. With no record of it (no hook of cc-ghostty's ran),
+    an interrupted tab is dated by what its session wrote after it ended: one
+    end is seen from both sides moments apart at most."""
+    records = [
+        r
+        for r in runs.all_records()
+        if not r.running and not r.awaited and _run_pick(r, closed)
     ]
+    sessions_recorded = {r.session_id: r for r in registry.all_records()}
+    live = claude.live_session_ids(_known_config_dirs(sessions_recorded.values()))
+    candidates = []
+    for record in records:
+        interrupted_at = record.interrupted_at()
+        gone_at = record.gone_at
+        if record.kind == "claude" and record.session_id:
+            if record.session_id in live:
+                continue
+            session = sessions_recorded.get(record.session_id)
+            if gone_at is not None:
+                if session is not None and session.started_at > gone_at:
+                    continue
+                written_at = None if closed else _session_written_at(record)
+                if written_at and written_at - gone_at > BATCH_WINDOW_SECONDS:
+                    interrupted_at = written_at
+        if interrupted_at < since:
+            continue
+        candidates.append(
+            Candidate(
+                session_id=record.key,
+                cwd=record.cwd,
+                config_dir=record.config_dir,
+                interrupted_at=interrupted_at,
+                title=record.name,
+                run_id=record.run_id,
+                surface=record.ghostty_surface_id,
+            )
+        )
+    return candidates
 
 
 def merge(*groups: Iterable[Candidate]) -> list[Candidate]:
     """One candidate per session, and per tab: the tab cc-ghostty opened first, which
-    restarts what it ran (a command may resume a Claude session itself)."""
+    restarts what it ran (a command may resume a Claude session itself); of two
+    tabs that ran one session, the last interrupted."""
     merged: dict[str, Candidate] = {}
     for group in groups:
         for candidate in group:
-            if candidate.run_id or candidate.session_id not in merged:
+            kept = merged.get(candidate.session_id)
+            if (
+                kept is None
+                or (candidate.run_id and not kept.run_id)
+                or (
+                    candidate.run_id and candidate.interrupted_at >= kept.interrupted_at
+                )
+            ):
                 merged[candidate.session_id] = candidate
     opened = {c.surface for c in merged.values() if c.run_id and c.surface}
     return [c for c in merged.values() if c.run_id or c.surface not in opened]

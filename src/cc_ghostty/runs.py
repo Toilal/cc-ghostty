@@ -11,24 +11,29 @@ record is either:
   is by `restore`;
 - `claude`: a Claude session. The launcher follows which session runs in the tab
   (its id changes on `/clear`), so `restore` resumes that conversation, even on an
-  account whose Claude Code does not run cc-ghostty's hooks.
+  account whose Claude Code does not run cc-ghostty's hooks. Its first prompt, a
+  task handed over for one, stays in the record only until that session has taken
+  it: until then, `restore` opens the tab again with it.
 
 The end is deliberate when the command (or Claude) exits, Ctrl-C and `/exit`
 included, or `cc-ghostty close` closed it; interrupted when a signal ends the tab
 while it runs: Ghostty sends SIGHUP when it closes or crashes. Once Ghostty turns out
 to have outlived the tab, the user closed it: `settle_closed_tabs` records so, run
 by `settle_later` as the tab ends, and again by the hooks, `list` and `restore`.
+A tab whose launcher went with no end recorded (a power loss, SIGKILL) is
+interrupted too, and dated once found so (`restore.date_lost`).
 """
 
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import subprocess
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -38,6 +43,12 @@ TITLE_PREFIX = "▶ "
 EXITED = "exited"
 INTERRUPTED = "signal"
 Kind = Literal["command", "claude"]
+# How long a tab `restore` reopens may take to start: until then, what it brings
+# back is no longer to restore.
+RESTORE_START_SECONDS = 60.0
+_LINE_BREAKS = re.compile(r"[\t\n\v\f\r\x85]+")
+# C0 and C1, DEL included.
+_CONTROLS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 def runs_dir() -> Path:
@@ -45,7 +56,7 @@ def runs_dir() -> Path:
 
 
 def _path(run_id: str) -> Path:
-    return runs_dir() / f"{run_id}.json"
+    return state.record_path(runs_dir(), run_id)
 
 
 @dataclass
@@ -66,6 +77,22 @@ class RunRecord:
     ended_at: float | None = None
     end_reason: str | None = None
     handed_over_by: str | None = None
+    # When its launcher went, for one found gone with no end recorded.
+    lost_at: float | None = None
+    # When `restore` last reopened its tab.
+    restored_at: float | None = None
+    # The first prompt of a Claude tab, until its session has taken it.
+    prompt: str | None = None
+    other: dict[str, Any] = field(default_factory=dict, repr=False)
+
+    @property
+    def command_line(self) -> str:
+        """What its tab runs: its command, a Claude session's with the first
+        prompt it has not taken yet."""
+        if self.prompt is None:
+            return self.command
+        # A prompt starting with a dash is no option to claude after `--`.
+        return f"{self.command} -- {shlex.quote(self.prompt)}"
 
     @property
     def key(self) -> str:
@@ -88,22 +115,54 @@ class RunRecord:
     def interrupted(self) -> bool:
         if self.end_reason == EXITED or self.end_reason in registry.CLOSED_END_REASONS:
             return False
-        if self.kind == "claude" and not self.session_id:
+        if self.kind == "claude" and not self.session_id and self.prompt is None:
             return False
         return self.end_reason == INTERRUPTED or (
             self.pid is not None and not self.running
         )
 
-    def interrupted_at(self) -> float:
-        if self.ended_at is not None:
-            return self.ended_at
+    @property
+    def lost(self) -> bool:
+        """Its launcher went with no end recorded."""
+        return self.pid is not None and self.ended_at is None and not self.tab_open
+
+    @property
+    def awaited(self) -> bool:
+        """`restore` reopened its tab a moment ago, and its launcher has not
+        started yet."""
+        return (
+            self.pid is None
+            and self.restored_at is not None
+            and time.time() - self.restored_at < RESTORE_START_SECONDS
+        )
+
+    @property
+    def gone_at(self) -> float | None:
+        """When it ended, as recorded: by its launcher, else once found gone."""
+        return self.ended_at or self.lost_at
+
+    def written_at(self) -> float:
+        """Its record's last write: the last sign of a tab that records no end."""
         try:
             return _path(self.run_id).stat().st_mtime
         except OSError:
             return self.created_at
 
+    def interrupted_at(self) -> float:
+        return self.gone_at or self.written_at()
+
+    def reopen(self) -> None:
+        """As interrupted, not started, until the launcher of the tab `restore`
+        opens for it records itself."""
+        if self.end_reason is None and self.pid is not None:
+            self.ended_at, self.end_reason = self.interrupted_at(), INTERRUPTED
+        self.pid = self.proc_start = self.lost_at = None
+        # The Ghostty it ran under no longer tells whether its tab was closed.
+        self.ghostty_pid = self.ghostty_start = None
+        self.restored_at = time.time()
+
     def save(self) -> None:
-        state.write_json(_path(self.run_id), asdict(self), indent=2)
+        state.write_json(_path(self.run_id), state.as_data(self), indent=2)
 
     def reload(self) -> RunRecord:
         return get(self.run_id) or self
@@ -118,20 +177,29 @@ def create(
     config_dir: str | None = None,
     save: bool = True,
     handed_over_by: str | None = None,
+    prompt: str | None = None,
 ) -> RunRecord:
     record = RunRecord(
         run_id=uuid.uuid4().hex[:12],
         kind=kind,
         cwd=str(cwd),
         command=command,
-        name=name or default_name(command),
+        name=clean_name(name or "") or default_name(command),
         session_id=session_id,
         config_dir=config_dir,
         handed_over_by=handed_over_by,
+        prompt=prompt or None,
     )
     if save:
         record.save()
     return record
+
+
+def clean_name(name: str) -> str:
+    """`name` without its control characters, a line break or a tab turned into a
+    space: a name is written to the terminal inside the sequence that titles the
+    tab, which a control character ends, the rest then read as other sequences."""
+    return _CONTROLS.sub("", _LINE_BREAKS.sub(" ", name)).strip()
 
 
 def default_name(command: str) -> str:
@@ -139,35 +207,108 @@ def default_name(command: str) -> str:
         words = shlex.split(command)
     except ValueError:
         words = command.split()
-    return " ".join(words[:3])[:40] or "run"
+    return clean_name(" ".join(words[:3]))[:40].strip() or "run"
 
 
 def _from_data(data: Any, path: Path) -> RunRecord | None:
     if data is None:
         return None
     try:
-        known = {k: v for k, v in data.items() if k in RunRecord.__dataclass_fields__}
-        return RunRecord(**known)
+        record = RunRecord(**state.record_arguments(RunRecord, data))
     except (AttributeError, TypeError) as error:
         state.rejected(path, repr(error))
         return None
+    if not state.is_id(record.run_id):
+        state.rejected(path, f"not an id: {record.run_id!r}")
+        return None
+    return record
 
 
 def get(run_id: str) -> RunRecord | None:
+    if not state.is_id(run_id):
+        return None
     path = _path(run_id)
     return _from_data(state.read_json(path), path)
 
 
-def _update(run_id: str, change: Callable[[RunRecord], bool]) -> None:
+def update(run_id: str, change: Callable[[RunRecord], bool]) -> RunRecord | None:
     """Apply `change` to the record as it is on disk, under its lock; saved when
-    `change` says it changed it."""
+    `change` says it changed it. The record afterwards, None when there is none."""
     path = _path(run_id)
+    after: list[RunRecord | None] = [None]
 
     def apply(data: Any) -> Any:
-        record = _from_data(data, path)
-        return asdict(record) if record is not None and change(record) else None
+        record = after[0] = _from_data(data, path)
+        if record is None or not change(record):
+            return None
+        return state.as_data(record)
 
     state.update(path, apply, indent=2)
+    return after[0]
+
+
+def follow(
+    run_id: str, session_id: str, config_dir: str | None, prompt_taken: bool = False
+) -> RunRecord | None:
+    """Keep a Claude tab's record on the session running in it, until the tab has
+    an end, and without its first prompt once `prompt_taken`: that session holds
+    it. The record afterwards."""
+
+    def keep_up(record: RunRecord) -> bool:
+        now = (session_id, config_dir)
+        forgets = prompt_taken and record.prompt is not None
+        if record.end_reason is not None or (
+            now == (record.session_id, record.config_dir) and not forgets
+        ):
+            return False
+        record.session_id, record.config_dir = now
+        if forgets:
+            record.prompt = None
+        return True
+
+    return update(run_id, keep_up)
+
+
+def end(run_id: str, reason: str) -> bool:
+    """Record that the tab ended now, unless its end is recorded already (`cc-ghostty
+    close` records it before it signals the tab). Whether it recorded it."""
+    recorded = False
+
+    def note(record: RunRecord) -> bool:
+        nonlocal recorded
+        if record.end_reason is not None:
+            return False
+        record.ended_at, record.end_reason = time.time(), reason
+        recorded = True
+        return True
+
+    update(run_id, note)
+    return recorded
+
+
+def note_lost(run_id: str, lost_at: float | None) -> None:
+    """When the tab, found gone with no end recorded, went; None for one that turns
+    out to run."""
+
+    def lose(record: RunRecord) -> bool:
+        if record.ended_at is not None or (record.lost_at is None) == (lost_at is None):
+            return False
+        record.lost_at = lost_at
+        return True
+
+    update(run_id, lose)
+
+
+def forget_reopening(run_id: str) -> None:
+    """Its tab did not open: no longer awaited, unless its launcher started."""
+
+    def forget(record: RunRecord) -> bool:
+        if record.pid is not None or record.restored_at is None:
+            return False
+        record.restored_at = None
+        return True
+
+    update(run_id, forget)
 
 
 def all_records() -> list[RunRecord]:
@@ -200,7 +341,7 @@ def mark_closed(record: RunRecord) -> None:
         found.ended_at, found.end_reason = record.ended_at, record.end_reason
         return True
 
-    _update(record.run_id, close)
+    update(record.run_id, close)
 
 
 def settle_later() -> None:
@@ -232,7 +373,7 @@ def settle_closed_tabs(min_age: float = registry.SETTLE_DELAY_SECONDS) -> None:
         if record.end_reason == INTERRUPTED and registry.outlived_by_ghostty(
             record.ended_at, record.ghostty_pid, record.ghostty_start, min_age
         ):
-            _update(record.run_id, settle)
+            update(record.run_id, settle)
 
 
 # Set for the command a tab cc-ghostty opened runs: its Claude session is named by
@@ -266,6 +407,11 @@ def tab_command(record: RunRecord) -> str:
 
 def prune(max_age_seconds: float) -> None:
     cutoff = time.time() - max_age_seconds
+    state.drop_unreadable(runs_dir(), lambda path: get(path.stem), cutoff)
     for record in all_records():
-        if not record.running and record.interrupted_at() < cutoff:
+        # One whose launcher went with no end waits to be dated; one never started
+        # has its record's last write only.
+        if record.running or (record.lost and record.lost_at is None):
+            continue
+        if record.interrupted_at() < cutoff:
             _path(record.run_id).unlink(missing_ok=True)

@@ -223,8 +223,8 @@ def focused_session(title: str | None, live: list[sessions.Session]) -> str | No
     """The Claude session whose terminal has the keyboard, by the name its title
     shows; None for a title no single session's name matches (a shell, a dev server,
     a session without a name)."""
-    if not title:
+    key = layout.title_key(title or "")
+    if not key:
         return None
-    key = layout.title_key(title)
-    named = [s.session_id for s in live if s.name and s.name == key]
+    named = [s.session_id for s in live if s.name and layout.title_key(s.name) == key]
     return named[0] if len(named) == 1 else None

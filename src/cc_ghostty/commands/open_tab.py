@@ -5,7 +5,7 @@ import shlex
 import sys
 import time
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,10 +27,14 @@ def new_tab_record(args: argparse.Namespace) -> runs.RunRecord | None:
     if args.run:
         return runs.create("command", directory, args.run, args.name, save=save)
     name = args.name or delegate.session_name_for(directory)
-    command = delegate.claude_command(directory, name, args.prompt)
-    handed_over_by = getattr(args, "handed_over_by", None)
     return runs.create(
-        "claude", directory, command, name, save=save, handed_over_by=handed_over_by
+        "claude",
+        directory,
+        delegate.claude_command(directory, name),
+        name,
+        save=save,
+        handed_over_by=getattr(args, "handed_over_by", None),
+        prompt=args.prompt,
     )
 
 
@@ -200,14 +204,16 @@ def open_planned(
         )
         opened[pane.record.name] = previous = pane.record
     if len(plan.panes) > 1:
-        terminal.equalize_splits(ghostty.Beside(None, plan.tab.name))
+        # The panes are open: their sizes are not worth failing for.
+        with suppress(ghostty.Error):
+            terminal.equalize_splits(ghostty.Beside(None, plan.tab.name))
     return True
 
 
 def print_plans(plans: list[TabPlan]) -> None:
     for plan in plans:
         for record in plan.records:
-            print(f"cd {shlex.quote(record.cwd)} && {record.command}")
+            print(f"cd {shlex.quote(record.cwd)} && {record.command_line}")
 
 
 def drivable(terminal: ghostty.Backend) -> bool:

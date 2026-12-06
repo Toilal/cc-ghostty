@@ -7,7 +7,7 @@ import argparse
 import time
 from datetime import datetime
 
-from cc_ghostty import restore, runs
+from cc_ghostty import restore
 
 
 def candidates(args: argparse.Namespace) -> list[restore.Candidate]:
@@ -15,7 +15,7 @@ def candidates(args: argparse.Namespace) -> list[restore.Candidate]:
     the last batch, else with `--all` every one of the `--since` window."""
     since = restore.default_since(args.since)
     # No shutdown race left to wait out: Ghostty outlived whatever ended before now.
-    runs.settle_closed_tabs(min_age=0)
+    restore.settle(min_age=0)
     if args.closed:
         found = restore.merge(
             restore.from_runs(since, closed=True),
@@ -69,7 +69,7 @@ def _ago(timestamp: float) -> str:
     return f"{hours} h ago" if hours < 48 else f"{hours // 24} days ago"
 
 
-def _excerpt(text: str, limit: int = 240) -> str:
+def excerpt(text: str, limit: int = 240) -> str:
     flat = " ".join(text.split())
     return flat if len(flat) <= limit else flat[: limit - 1] + "…"
 
@@ -79,7 +79,7 @@ def summary_lines(summary: restore.Summary) -> list[str]:
         f"last active: {format_time(summary.last_active)} ({_ago(summary.last_active)})"
     ]
     if summary.last_prompt:
-        lines.append(f"asked: {_excerpt(summary.last_prompt)}")
+        lines.append(f"asked: {excerpt(summary.last_prompt)}")
     if summary.last_reply:
-        lines.append(f"replied: {_excerpt(summary.last_reply)}")
+        lines.append(f"replied: {excerpt(summary.last_reply)}")
     return lines

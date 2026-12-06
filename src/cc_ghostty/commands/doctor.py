@@ -14,12 +14,15 @@ from cc_ghostty import (
     __version__,
     attention,
     claude,
+    ghostty,
     idle,
+    layout,
     redact,
     registry,
+    runs,
     sessions,
 )
-from cc_ghostty.waiting import watcher
+from cc_ghostty.waiting import files, watcher
 
 OK, WARN, FAIL = "ok", "warn", "FAIL"
 MACOS_MIN_VERSION = (1, 3)
@@ -70,14 +73,17 @@ def _accessibility(ghostty_on_dbus: bool) -> Check:
     label = "accessibility bus"
     if not ghostty_on_dbus:
         return Check(WARN, label, "not checked: Ghostty is not on D-Bus")
+    from cc_ghostty.ghostty import a11y
     from cc_ghostty.ghostty.linux import accessible_windows
 
     windows = accessible_windows(with_tabs=False)
     if not windows:
+        why = a11y.unreachable() if windows is None else None
         return Check(
             WARN,
             label,
-            "Ghostty's windows unreadable: no tab order, no automatic switch",
+            "Ghostty's windows unreadable: no tab order, no automatic switch"
+            + (f"; {why}" if why else ""),
         )
     return Check(OK, label, f"{len(windows)} Ghostty window(s)")
 
@@ -134,7 +140,9 @@ def _macos() -> list[Check]:
     checks = []
     app = next((p for p in APP_PATHS if p.exists()), None)
     if app is None:
-        return [Check(FAIL, "Ghostty.app", "not found in /Applications")]
+        return [
+            Check(FAIL, "Ghostty.app", "not found in /Applications or ~/Applications")
+        ]
     version = _run(
         ["defaults", "read", str(app / "Contents/Info"), "CFBundleShortVersionString"]
     )
@@ -166,9 +174,7 @@ def _macos() -> list[Check]:
 
 
 def _inside_ghostty() -> Check:
-    inside = os.environ.get("TERM_PROGRAM") == "ghostty" or bool(
-        os.environ.get("GHOSTTY_SURFACE_ID")
-    )
+    inside = attention.in_ghostty()
     return Check(OK if inside else WARN, "inside Ghostty", "yes" if inside else "no")
 
 
@@ -247,16 +253,30 @@ def _idle_time(options: dict[str, str]) -> Check:
     return Check(OK, "idle time", "unknown: only `auto_switch` needs it")
 
 
-def _watcher(
-    in_ghostty: list[sessions.Session], options: dict[str, str], watching: bool
-) -> Check:
+def _running_watcher() -> Check:
+    running = files.read_running()
+    if running is not None and running.version == __version__:
+        return Check(OK, "watcher", f"running, version {running.version}")
+    if running is None:
+        which, older = "a version that does not tell its own (0.8.0 or before)", True
+    else:
+        which = f"version {running.version}"
+        older = watcher.version_key(running.version) < watcher.version_key(__version__)
+    then = (
+        "replaced once a session of this version changes state"
+        if older
+        else "the later one stays"
+    )
+    return Check(
+        WARN, "watcher", f"running, {which}; this cc-ghostty is {__version__}: {then}"
+    )
+
+
+def _watcher(in_ghostty: list[sessions.Session], watching: bool) -> Check:
     if watching:
-        return Check(OK, "watcher", "running")
+        return _running_watcher()
     if not in_ghostty:
         return Check(OK, "watcher", "not running: no session in Ghostty")
-    # The mod starts it only for the band shown all the time or the automatic switches.
-    if options.get("band") == "switches" and not _auto_switch_on(options):
-        return Check(OK, "watcher", "not needed: `band` switches, `auto_switch` off")
     return Check(
         WARN,
         "watcher",
@@ -280,6 +300,47 @@ def _mod(in_ghostty: list[sessions.Session], watching: bool) -> Check:
             "`/reload-plugins`",
         )
     return Check(OK, "mod", f"{reporting} of {len(recorded)} report their state")
+
+
+def _tabs(live: list[sessions.Session]) -> Check:
+    """Whether tab titles lead to sessions: the tab order, the session that has the
+    keyboard, the visited mark and the layout `restore` follows all come from it."""
+    label = "tabs"
+    in_ghostty = [s for s in live if s.in_ghostty]
+    if not in_ghostty:
+        return Check(OK, label, "no session in Ghostty to match")
+    titles = ghostty.backend().layout()
+    if not any(titles):
+        return Check(WARN, label, "not checked: Ghostty's tabs cannot be read")
+    tabs = runs.live("command")
+    matched = {sid for window in layout.match(titles, live, tabs) for sid in window}
+    missing = [s for s in in_ghostty if s.session_id not in matched]
+    detail = (
+        f"{len(in_ghostty) - len(missing)} of {len(in_ghostty)} sessions matched a tab"
+    )
+    if not missing:
+        return Check(OK, label, detail)
+    named = Counter(s.name for s in live if s.name)
+    tab_names = {tab.name for tab in tabs}
+    told, clashes = [], False
+    for session in missing:
+        if not session.name:
+            told.append(f"an unnamed session ({session.session_id[:8]})")
+        elif named[session.name] > 1:
+            clashes = True
+            told.append(
+                f"'{session.name}' ({named[session.name]} sessions share this name)"
+            )
+        elif session.name in tab_names:
+            clashes = True
+            told.append(f"'{session.name}' (a command tab has this name too)")
+        else:
+            told.append(f"'{session.name}'")
+    detail += f"; unmatched: {', '.join(dict.fromkeys(told))}"
+    if len(missing) == len(in_ghostty):
+        return Check(WARN, label, f"{detail}: no tab order, no automatic switch")
+    # Not a problem by itself: on Linux a tab is titled after one of its panes only.
+    return Check(WARN if clashes else OK, label, detail)
 
 
 def _versions(records: list[registry.SessionRecord]) -> Check:
@@ -311,8 +372,9 @@ def checks() -> list[Check]:
         *_accounts(live),
         *_registry(records),
         _idle_time(options),
-        _watcher(in_ghostty, options, watching),
+        _watcher(in_ghostty, watching),
         _mod(in_ghostty, watching),
+        _tabs(live),
         _versions(records),
     ]
 

@@ -19,14 +19,28 @@ Handler = Callable[[argparse.Namespace], int]
 # waiting.roster.ORDERS: kept here, as cli.py imports nothing of the package.
 ORDERS = ("tabs", "waiting", "oldest", "newest")
 
+# The `waiting` actions `--help` shows: the others, and the options they alone take,
+# are the mod's.
+WAITING_ACTIONS = ("status", "pause", "resume", "back", "forward", "log", "reload")
+
 
 def _add_command(
     sub: argparse._SubParsersAction[argparse.ArgumentParser],
     name: str,
     help: str,
     module: str | None = None,
+    *,
+    internal: bool = False,
 ) -> argparse.ArgumentParser:
-    parser = sub.add_parser(name, help=help, description=help)
+    """`internal`: a command the plugin runs for itself, left out of the list
+    `--help` prints."""
+    # `help=argparse.SUPPRESS` still lists a subcommand: only one added without
+    # `help` is left out.
+    parser = (
+        sub.add_parser(name, description=help)
+        if internal
+        else sub.add_parser(name, help=help, description=help)
+    )
     parser.set_defaults(handler=f"cc_ghostty.commands.{module or name}:run")
     return parser
 
@@ -138,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     waiting = _add_command(
         sub,
         "waiting",
-        "the sessions waiting for you: the band's round, the automatic switches",
+        "the sessions waiting for you: the band's walks, the automatic switches",
     )
     waiting.add_argument(
         "action",
@@ -158,32 +172,28 @@ def build_parser() -> argparse.ArgumentParser:
             "to",
             "reload",
         ],
+        metavar="{" + ",".join(WAITING_ACTIONS) + "}",
         help="status (default); pause [DURATION]: 30m, 2h… (1 h by default); resume; "
-        "back, forward: along the band's list; cancel [WHY]: call off the announced "
-        "switch; log: what the watcher decided lately, and why; start: the watcher, "
-        "unless it runs; to SESSION --from SESSION: bring one to the front; reload: "
-        "have every session reload its plugins",
+        "back, forward: along the band's list; log: what the watcher decided lately, "
+        "and why; reload: have every session reload its plugins",
     )
     waiting.add_argument(
         "value",
         nargs="?",
-        help="pause: how long; cancel: why; back, forward: the session to start "
-        "from (where the user stands by default); id: a session, whose tab's own is "
-        "printed (a conversation Claude moved to the background runs under another)",
+        help="pause: how long; back, forward: the session to start from (where the "
+        "user stands by default)",
     )
-    waiting.add_argument(
-        "--order", choices=ORDERS, help="start: the band's order option"
-    )
+    waiting.add_argument("--order", choices=ORDERS, help=argparse.SUPPRESS)
     waiting.add_argument(
         "--answer",
         action="store_true",
-        help="to: to answer its question, coming back once answered",
+        help=argparse.SUPPRESS,
     )
     waiting.add_argument(
         "--from",
         dest="from_session",
         metavar="SESSION",
-        help="to: the session whose band picked it",
+        help=argparse.SUPPRESS,
     )
     waiting.add_argument(
         "--full",
@@ -194,9 +204,14 @@ def build_parser() -> argparse.ArgumentParser:
     waiting.add_argument(
         "--pause",
         action="store_true",
-        help="back, forward: also pause the switches until `resume` (the band shown "
-        "all the time walks so)",
+        help="back, forward, to: also pause the switches for 10 minutes, or until "
+        "`resume` (the band shown all the time walks so)",
     )
+    waiting.add_argument("--session", help=argparse.SUPPRESS)
+    waiting.add_argument(
+        "--auto-switch", choices=["all", "questions", "off"], help=argparse.SUPPRESS
+    )
+    waiting.add_argument("--delay", type=float, help=argparse.SUPPRESS)
 
     _add_command(
         sub,
@@ -313,16 +328,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_command(sub, "setup", "one-time Ghostty setup (Linux: lets split open panes)")
 
-    route = _add_command(sub, "route", "JSON: a path's repository and its sessions")
+    route = _add_command(
+        sub, "route", "JSON: a path's repository and its sessions", internal=True
+    )
     route.add_argument("path")
 
-    hook = _add_command(sub, "hook", "entry point for Claude Code hooks")
+    address = _add_command(
+        sub,
+        "address",
+        "JSON: the socket a live session of any Claude account is reached at",
+        internal=True,
+    )
+    address.add_argument("session", help="the session's id")
+
+    hook = _add_command(sub, "hook", "entry point for Claude Code hooks", internal=True)
     hook.add_argument("event", choices=["session-start", "session-end", "stop"])
 
     signal = _add_command(
         sub,
         "signal",
         "record whether this session works or waits, ringing its tab (run by the mod)",
+        internal=True,
     )
     signal.add_argument("state", choices=["working", "waiting", "done"])
     signal.add_argument("--session", required=True, help="this session's id")
@@ -340,11 +366,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     signal.add_argument("--order", choices=ORDERS, help="the band's order option")
 
-    _add_command(
+    watch = _add_command(
         sub,
         "watch",
         "bring the sessions waiting for you to the front in turn, once you are idle "
         "(started by the mod)",
+        internal=True,
+    )
+    watch.add_argument(
+        "--wait",
+        type=float,
+        default=0.0,
+        metavar="SECONDS",
+        help="how long to wait for a running watcher to step down (default 0)",
     )
 
     auto_name = _add_command(
@@ -352,11 +386,16 @@ def build_parser() -> argparse.ArgumentParser:
         "auto-name",
         "the name this session gets (its repository's), empty if it has one",
         "auto_name",
+        internal=True,
     )
     auto_name.add_argument("--directory", help="the session's directory")
 
     exec_run = _add_command(
-        sub, "exec-run", "run a tab's recorded command (what tabs run)", "exec_run"
+        sub,
+        "exec-run",
+        "run a tab's recorded command (what tabs run)",
+        "exec_run",
+        internal=True,
     )
     exec_run.add_argument("run_id")
 
@@ -365,10 +404,14 @@ def build_parser() -> argparse.ArgumentParser:
         "settle",
         "record the tabs closed in a running Ghostty, after a short delay (run when "
         "a tab ends)",
+        internal=True,
     )
 
     snapshot = _add_command(
-        sub, "snapshot", "JSON: record where each session's tab is (run by the hooks)"
+        sub,
+        "snapshot",
+        "JSON: record where each session's tab is (run by the hooks)",
+        internal=True,
     )
     snapshot.add_argument(
         "--show", action="store_true", help="print the last snapshot, take none"

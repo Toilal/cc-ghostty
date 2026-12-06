@@ -13,8 +13,10 @@ export type TabSession = {
   ghostty_surface_id: string | null
 }
 
-/** `temporary`: the repository lies in a temporary directory (a scratchpad). */
-export type Route = { root: string | null; sessions: TabSession[]; temporary: boolean }
+/** `temporary`: the repository lies in a temporary directory (a scratchpad).
+ * `directory`: where a new session on it starts, its root but for a bare repository,
+ * whose root holds no file to work on. */
+export type Route = { root: string | null; sessions: TabSession[]; temporary: boolean; directory?: string | null }
 
 /** How long a cc-ghostty command may take: a hook waits on it, and the tool call
  * the guard holds with it. Those that drive Ghostty get above the CLI's own worst
@@ -87,6 +89,11 @@ export async function resolvePath($: EngineInterface, raw: string): Promise<stri
   return joinPath(await $.session.cwd(), path)
 }
 
+/** Whether the session draws in a Ghostty terminal, which sets both variables
+ * (`procs.in_ghostty` in the CLI). Another terminal started from a Ghostty tab (an
+ * editor's, a multiplexer) inherits the surface and names itself. */
 export async function insideGhostty($: EngineInterface): Promise<boolean> {
+  const terminal = await $.env.get('TERM_PROGRAM')
+  if (terminal) return terminal === 'ghostty'
   return Boolean(await $.env.get('GHOSTTY_SURFACE_ID'))
 }

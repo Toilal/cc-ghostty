@@ -8,23 +8,18 @@ const EDIT = { tool: 'Edit', file_path: `${API}/a.py`, old_string: 'a', new_stri
 const IN_GHOSTTY = { GHOSTTY_SURFACE_ID: '0x2a' }
 
 /** A session starting in /work/web: the tools it registers, the commands it runs. */
-async function started($: Engine, on: On, setup: Setup = {}): Promise<World & { tools: string[]; commands: string[] }> {
+async function started($: Engine, on: On, setup: Setup = {}): Promise<World & { tools: string[] }> {
   const w = world(on, { answers: ['Keep working here'], ...setup })
   const tools: string[] = []
-  const commands: string[] = []
   on('tool.register', (_, e) => {
     tools.push(e.name)
     return { value: { tool: `mcp__ghostty__${e.name}` } }
   })
   on('session.messages', () => ({ value: [] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('command.run', (_, e) => {
-    commands.push(e.command)
-    return {}
-  })
   await $.session.start({ cwd: WEB, surface: 'terminal', isInteractive: true })
   await w.clock.advance(1000)
-  return { ...w, tools, commands }
+  return { ...w, tools }
 }
 
 test('by default, hand_over is registered and an edit in another repository asks', async ($, on) => {

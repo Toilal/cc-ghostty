@@ -2,7 +2,7 @@
 name: tab
 description: "Open a Ghostty tab or window on a project, running a new Claude session or a command: 'open api in a new tab', 'new window for web', 'run the dev server in a tab', 'each project in its own tab'. For a pane, the split skill."
 argument-hint: "[PROJECT_OR_DIRECTORY] [--window] [--prompt TEXT | --run COMMAND] [--name NAME] [--pane-run COMMAND]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty ps:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty focus:*)", "Bash(find:*)", "Bash(ls:*)"]
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty ps:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty focus:*)"]
 ---
 
 # Open a tab or a window

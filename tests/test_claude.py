@@ -73,3 +73,68 @@ def test_on_linux_the_start_time_tells_a_reused_pid(
     _entry(config, "other", 10, time.time(), "778")
 
     assert [s.session_id for s in claude.live_sessions([None])] == ["same"]
+
+
+def test_a_live_entry_that_is_no_object_is_skipped(isolated_home: Path) -> None:
+    sessions = isolated_home / ".claude" / "sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "1.json").write_text('["a", "list"]')
+    (sessions / "2.json").write_text('"a string"')
+    (sessions / "3.json").write_text(json.dumps({"pid": "12", "sessionId": ["s"]}))
+    entry = {"pid": os.getpid(), "sessionId": "s1", "cwd": "/work/api"}
+    (sessions / "4.json").write_text(json.dumps(entry))
+
+    assert [s.session_id for s in claude.live_sessions([None])] == ["s1"]
+
+
+def test_a_transcript_line_that_is_no_object_is_skipped(tmp_path: Path) -> None:
+    path = tmp_path / "s1.jsonl"
+    lines = [
+        '["a", "list"]',
+        '"a string"',
+        "12",
+        json.dumps({"type": "user", "cwd": "/work/api", "message": "a string"}),
+        json.dumps({"type": "user", "message": {"content": "Fix the tests"}}),
+        json.dumps({"type": "custom-title", "customTitle": "api"}),
+    ]
+    path.write_text("\n".join(lines) + "\n")
+
+    info = claude.read_transcript(path)
+
+    assert (info.cwd, info.title, info.interactive) == ("/work/api", "api", True)
+    assert claude.transcript_title(path) == "api"
+    assert claude.read_activity(path).last_prompt == "Fix the tests"
+
+
+def test_an_account_file_that_is_no_object_names_no_account(
+    isolated_home: Path,
+) -> None:
+    (isolated_home / ".claude.json").write_text('["a", "list"]')
+    work = isolated_home / "work"
+    work.mkdir()
+    (work / ".claude.json").write_text(json.dumps({"oauthAccount": "a string"}))
+
+    assert claude.account_email(None) is None
+    assert claude.account_email(str(work)) is None
+
+
+def test_a_session_has_taken_a_prompt_once_its_transcript_holds_one(
+    isolated_home: Path,
+) -> None:
+    project = isolated_home / ".claude" / "projects" / "-work-api"
+    project.mkdir(parents=True)
+    transcript = project / "s1.jsonl"
+    started = [
+        {"type": "custom-title", "customTitle": "api"},
+        {"type": "user", "isMeta": True, "message": {"content": "<context>"}},
+        {"type": "user", "isSidechain": True, "message": {"content": "warm up"}},
+    ]
+    transcript.write_text("".join(json.dumps(entry) + "\n" for entry in started))
+
+    assert not claude.has_taken_a_prompt(None, "missing")
+    assert not claude.has_taken_a_prompt(None, "s1")
+
+    with transcript.open("a") as lines:
+        lines.write(json.dumps({"type": "user", "message": {"content": "Go"}}) + "\n")
+
+    assert claude.has_taken_a_prompt(None, "s1")

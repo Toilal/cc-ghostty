@@ -162,7 +162,7 @@ test('walked by hand, the band offers to switch again while a session waits', { 
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 160 }, surface: 'terminal' })
 
   expect(await ui.find({ type: 'Button', key: 'resume' })).toBeTruthy()
-  expect((await ui.find({ type: 'Text', text: /paused/ }))?.text).toContain('switches paused while you walk')
+  expect((await ui.find({ type: 'Text', text: /paused/ }))?.text).toBe('switches paused for 10 min after a walk · ↻ Auto resumes them')
   await ui.unmount()
 })
 
@@ -379,4 +379,79 @@ test('by default, the round goes in the prompt footer, with no band of its own',
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await band.find({ type: 'Button', key: 'forward' })).toBeFalsy()
   await band.unmount()
+})
+
+const LONG = ['a', 'b', 'c'].map(letter => letter.repeat(40))
+
+const NAMED_LONG = { names: LONG, states: ['waiting', 'done', 'waiting'], since: [1, 0, 2], index: 1, movedAt: 1, byHand: false }
+
+/** The two rows of the band in the footer of a terminal `columns` wide: the
+ * sessions around this one, then the dots. */
+async function footerRows($: Engine, columns: number, modes: string[] = []) {
+  const footer = await $.ui.mount({ ...MODES, props: { modes }, surface: 'terminal', viewport: { columns, rows: 24 } })
+  const [, , band, below] = (await footer.findAll({ type: 'Box' })).map(box => box.text)
+  await footer.unmount()
+  return { band: band ?? '', below: below ?? '' }
+}
+
+/** The columns the band leaves to Claude Code's own hint. */
+const HINT = 20
+
+test('band hint: three 40-character names at 80 columns fit the width left to the band', { options: { band: 'hint' } }, async ($, on) => {
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: NAMED_LONG, version: 1 } : UNWRITTEN }))
+
+  const rows = await footerRows($, 80)
+
+  expect(rows.band).toBe(`(Ctrl ←) ◀  ${'b'.repeat(35)}…  ▶ (Ctrl →)`)
+  expect(rows.band.length).toBe(80 - HINT)
+  expect(rows.below).toBe('2 sessions working (Ctrl ↓) · ? aaaaa…, ccccc… (Ctrl ↑)  ⭘●⭘')
+  expect(rows.below.length).toBe(80 - HINT)
+})
+
+test('band hint: at 200 columns the names show in full', { options: { band: 'hint' } }, async ($, on) => {
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: NAMED_LONG, version: 1 } : UNWRITTEN }))
+
+  const rows = await footerRows($, 200)
+
+  expect(rows.band).toBe(`(Ctrl ←) ◀ ${LONG[0]}  ${LONG[1]}  ${LONG[2]} ▶ (Ctrl →)`)
+  expect(rows.below).toBe(`2 sessions working (Ctrl ↓) · ? ${LONG[0]}, ${LONG[2]} (Ctrl ↑)  ⭘●⭘`)
+})
+
+test('band hint: the session shown keeps its name while its neighbours’ are cut', { options: { band: 'hint' } }, async ($, on) => {
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: NAMED_LONG, version: 1 } : UNWRITTEN }))
+
+  const rows = await footerRows($, 120)
+
+  expect(rows.band).toBe(`(Ctrl ←) ◀ ${'a'.repeat(16)}…  ${LONG[1]}  ${'c'.repeat(16)}… ▶ (Ctrl →)`)
+  expect(rows.band.length).toBe(120 - HINT)
+})
+
+test('band hint: Claude Code’s mode labels take their columns of the row', { options: { band: 'hint' } }, async ($, on) => {
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: NAMED_LONG, version: 1 } : UNWRITTEN }))
+
+  const rows = await footerRows($, 120, ['focus', 'memory paused'])
+
+  expect(rows.band.length).toBeLessThanOrEqual(120 - HINT - ' · focus & memory paused'.length)
+  expect(rows.band).toContain(LONG[1])
+})
+
+test('band hint: in a narrow footer the pause is said in fewer words before a name is cut', { options: { band: 'hint' } }, async ($, on) => {
+  const trail = { names: ['api', 'web', 'docs'], index: 1, movedAt: 1, byHand: true }
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: trail, version: 1 } : UNWRITTEN }))
+
+  expect((await footerRows($, 80)).band).toBe('(Ctrl ←) ◀ api  web  docs ▶ (Ctrl →)  switches paused')
+  expect((await footerRows($, 70)).band).toBe('(Ctrl ←) ◀ api  web  docs ▶ (Ctrl →)  paused')
+})
+
+test('the band above the prompt cuts the names that its row cannot hold', { options: { band: 'above' } }, async ($, on) => {
+  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: NAMED_LONG, version: 1 } : UNWRITTEN }))
+  const labels = async (bodyColumns: number) => {
+    const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns }, surface: 'terminal' })
+    const found = await Promise.all(['back', 'forward', 'question'].map(async key => (await ui.find({ type: 'Button', key }))?.props.label))
+    await ui.unmount()
+    return found
+  }
+
+  expect(await labels(300)).toEqual([`(Ctrl ←) ◀ ${LONG[0]}`, `${LONG[2]} ▶ (Ctrl →)`, `? ${LONG[0]}, ${LONG[2]}`])
+  expect(await labels(120)).toEqual(['(Ctrl ←) ◀', '▶ (Ctrl →)', '? 2'])
 })

@@ -1,14 +1,20 @@
 """A real Ghostty for integration tests, isolated from the user's desktop.
 
 Linux: an Xvfb display, Ghostty in software rendering, and the session D-Bus of the
-test run, which must be a private one: run the tests under `dbus-run-session`.
+test run, which must be a private one, in a runtime directory of its own: run the
+tests under `XDG_RUNTIME_DIR="$(mktemp -d)" dbus-run-session`.
 macOS: the Ghostty app of the machine, driven through AppleScript (CI runners only).
+
+Each test gets a Ghostty of its own, started for it and gone with it, and its own
+home and state directory: none sees the tabs or the records of another, in whatever
+order they run (`CC_GHOSTTY_IT_REVERSE=1` runs them last to first).
 
 Sessions are played by `fake_claude.py`, found first on PATH as `claude`.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -29,6 +35,11 @@ MACOS = sys.platform == "darwin"
 ARTIFACTS = Path(
     os.environ.get("CC_GHOSTTY_IT_ARTIFACTS", ROOT / "integration-artifacts")
 )
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    if os.environ.get("CC_GHOSTTY_IT_REVERSE"):
+        items.reverse()
 
 
 def wait_for(
@@ -93,22 +104,35 @@ class Ghostty:
         (path / ".git").mkdir(parents=True, exist_ok=True)
         return path
 
-    def windows(self) -> list[dict[str, Any]]:
-        """Each window's title and tab titles, through AT-SPI (Linux)."""
-        code = (
-            f"import json, sys; sys.path.insert(0, {str(ROOT / 'src')!r}); "
-            "from cc_ghostty.ghostty import a11y; "
-            f"print(json.dumps(a11y.windows({self.pid})))"
-        )
+    def _python(self, code: str) -> Any:
+        """What `code` prints as JSON, run where cc-ghostty runs."""
         done = subprocess.run(
-            [sys.executable, "-c", code],
+            [sys.executable, "-c", f"import json; {code}"],
             env=self.env,
             capture_output=True,
             text=True,
             timeout=30,
             check=True,
         )
-        return list(json.loads(done.stdout))
+        return json.loads(done.stdout)
+
+    def windows(self) -> list[dict[str, Any]]:
+        """Each window's title and tab titles, through AT-SPI (Linux)."""
+        return list(
+            self._python(
+                "from cc_ghostty.ghostty import a11y; "
+                f"print(json.dumps(a11y.windows({self.pid})))"
+            )
+        )
+
+    def watching(self) -> bool:
+        """Whether a watcher runs on this Ghostty's state directory."""
+        return bool(
+            self._python(
+                "from cc_ghostty.waiting import watcher; "
+                "print(json.dumps(watcher.is_watching()))"
+            )
+        )
 
     def screenshot(self, name: str) -> Path:
         ARTIFACTS.mkdir(parents=True, exist_ok=True)
@@ -145,15 +169,18 @@ def color_share(screenshot: Path, color: str) -> float:
     return close / len(pixels)
 
 
-def _base_env(home: Path, out: Path, fake_bin: Path) -> dict[str, str]:
+def _test_env(desktop: dict[str, str], tmp: Path) -> tuple[Path, Path, dict[str, str]]:
+    """A test's home, the directory its sessions report to, and the environment
+    cc-ghostty and they run in."""
+    home, out, fake_bin = tmp / "home", tmp / "out", tmp / "bin"
+    for directory in (home, out, fake_bin):
+        directory.mkdir()
+    (fake_bin / "claude").symlink_to(HERE / "fake_claude.py")
     (fake_bin / "fake.json").write_text(
         json.dumps({"out": str(out), "home": str(home)})
     )
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if not k.startswith(("CLAUDE", "GHOSTTY", "CC_GHOSTTY_CONFIG"))
-    }
+    (out / "colors.json").write_text("{}")
+    env = dict(desktop)
     env.update(
         HOME=str(home),
         XDG_STATE_HOME=str(home / ".local" / "state"),
@@ -162,14 +189,14 @@ def _base_env(home: Path, out: Path, fake_bin: Path) -> dict[str, str]:
         PYTHONPATH=str(ROOT / "src"),
         SHELL="/bin/bash",
     )
-    return env
+    return home, out, env
 
 
-def _fake_bin(tmp: Path) -> Path:
-    fake_bin = tmp / "bin"
-    fake_bin.mkdir()
-    (fake_bin / "claude").symlink_to(HERE / "fake_claude.py")
-    return fake_bin
+def _wait_for_the_watcher_to_stop(ghostty: Ghostty) -> None:
+    """A watcher a test started stops by itself once the test's sessions are gone:
+    the next test starts without it looking at its Ghostty."""
+    with contextlib.suppress(AssertionError, subprocess.SubprocessError):
+        wait_for(lambda: not ghostty.watching(), 30, "the watcher to stop")
 
 
 def _ghostty_on_bus(env: dict[str, str] | None = None) -> bool:
@@ -205,26 +232,36 @@ def _start_linux_ghostty(env: dict[str, str], log: IO[str]) -> subprocess.Popen[
     return ghostty
 
 
-def _linux_ghostty(tmp: Path) -> Iterator[Ghostty]:
+def _own_runtime_dir() -> str | None:
+    """Why the run's runtime directory is not one of its own, if it is not. The
+    private bus starts its own accessibility bus for Ghostty, whose socket goes in
+    `$XDG_RUNTIME_DIR/at-spi/`: in the desktop's runtime directory, it takes the place
+    of the desktop's and removes it as it stops, leaving every application started
+    since unable to reach the desktop's accessibility bus."""
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime:
+        return "XDG_RUNTIME_DIR is not set"
+    if (Path(runtime) / "bus").exists():
+        return f"{runtime} holds a session bus: the desktop's runtime directory"
+    return None
+
+
+def _linux_desktop() -> Iterator[dict[str, str]]:
     for tool in ("ghostty", "Xvfb", "gdbus"):
         if shutil.which(tool) is None:
             pytest.fail(f"integration tests need {tool}")
+    shared = _own_runtime_dir()
+    if shared:
+        pytest.fail(
+            f"{shared}: run the integration tests as "
+            '`XDG_RUNTIME_DIR="$(mktemp -d)" dbus-run-session -- …`, or the private '
+            "bus's accessibility bus replaces the desktop's and removes it"
+        )
     if _ghostty_on_bus():
         pytest.fail(
             "a Ghostty already owns this session bus: run the integration tests under "
             "`dbus-run-session`, never in a desktop session"
         )
-
-    home, out = tmp / "home", tmp / "out"
-    home.mkdir()
-    out.mkdir()
-    env = _base_env(home, out, _fake_bin(tmp))
-    (out / "colors.json").write_text("{}")
-    _write_ghostty_config(home / ".config")
-    subprocess.run(
-        [sys.executable, "-m", "cc_ghostty", "setup"], env=env, check=True, timeout=30
-    )
-
     read_fd, write_fd = os.pipe()
     xvfb = subprocess.Popen(
         ["Xvfb", "-displayfd", str(write_fd), "-screen", "0", "1600x1000x24"],
@@ -234,8 +271,22 @@ def _linux_ghostty(tmp: Path) -> Iterator[Ghostty]:
     os.close(write_fd)
     with os.fdopen(read_fd) as display_pipe:
         display = display_pipe.readline().strip()
+    env = _desktop_env()
     env.update(DISPLAY=f":{display}", GDK_BACKEND="x11", LIBGL_ALWAYS_SOFTWARE="1")
     env.pop("WAYLAND_DISPLAY", None)
+    try:
+        yield env
+    finally:
+        xvfb.terminate()
+        xvfb.wait(10)
+
+
+def _linux_ghostty(desktop: dict[str, str], tmp: Path, test: str) -> Iterator[Ghostty]:
+    home, out, env = _test_env(desktop, tmp)
+    _write_ghostty_config(home / ".config")
+    subprocess.run(
+        [sys.executable, "-m", "cc_ghostty", "setup"], env=env, check=True, timeout=30
+    )
 
     log = (out / "ghostty.log").open("w")
     running: list[subprocess.Popen[bytes]] = []
@@ -248,19 +299,26 @@ def _linux_ghostty(tmp: Path) -> Iterator[Ghostty]:
         running.append(_start_linux_ghostty(env, log))
         return running[-1].pid
 
+    ghostty = Ghostty(home=home, out=out, env=env, restart=restart)
     try:
         running.append(_start_linux_ghostty(env, log))
-        yield Ghostty(home=home, out=out, env=env, pid=running[-1].pid, restart=restart)
+        ghostty.pid = running[-1].pid
+        yield ghostty
     finally:
         if running:
             running[-1].terminate()
-            running[-1].wait(10)
+            try:
+                running[-1].wait(10)
+            except subprocess.TimeoutExpired:
+                running[-1].kill()
+                running[-1].wait(10)
             log.write(f"\n[ghostty exited with {running[-1].returncode}]\n")
-        xvfb.terminate()
-        xvfb.wait(10)
         log.close()
         ARTIFACTS.mkdir(parents=True, exist_ok=True)
-        shutil.copy(out / "ghostty.log", ARTIFACTS / "ghostty.log")
+        shutil.copy(out / "ghostty.log", ARTIFACTS / f"ghostty-{test}.log")
+        # The next test's Ghostty takes the name.
+        wait_for(lambda: not _ghostty_on_bus(env), 15, "Ghostty to leave D-Bus")
+        _wait_for_the_watcher_to_stop(ghostty)
 
 
 def macos_ghostty_answers() -> bool:
@@ -293,9 +351,14 @@ def macos_ghostty_running() -> bool:
     return reply.stdout.strip() == "true"
 
 
-def open_macos_ghostty() -> None:
+def open_macos_ghostty(desktop: dict[str, str]) -> None:
+    # An application `open` starts inherits its environment: the desktop's, for
+    # Ghostty to read the config written for it rather than look in a test's home.
     opened = subprocess.run(
-        ["open", "/Applications/Ghostty.app"], capture_output=True, text=True
+        ["open", "/Applications/Ghostty.app"],
+        capture_output=True,
+        text=True,
+        env=desktop,
     )
     if opened.returncode != 0:
         pytest.fail(f"cannot open Ghostty: {opened.stderr.strip()}")
@@ -308,31 +371,59 @@ def kill_macos_ghostty() -> None:
     wait_for(lambda: not macos_ghostty_process(), 15, "Ghostty to exit")
 
 
-def _macos_ghostty(tmp: Path) -> Iterator[Ghostty]:
+def _macos_desktop() -> Iterator[dict[str, str]]:
     if not os.environ.get("CI"):
         pytest.fail("macOS integration tests drive the machine's Ghostty: CI only")
-    home, out = tmp / "home", tmp / "out"
-    home.mkdir()
-    out.mkdir()
-    env = _base_env(home, out, _fake_bin(tmp))
-    (out / "colors.json").write_text("{}")
     # The app reads the runner user's config, not the tests' HOME.
     _write_ghostty_config(Path.home() / ".config")
-    open_macos_ghostty()
+    yield _desktop_env()
+
+
+def _macos_ghostty(desktop: dict[str, str], tmp: Path) -> Iterator[Ghostty]:
+    home, out, env = _test_env(desktop, tmp)
 
     def restart() -> None:
         kill_macos_ghostty()
-        open_macos_ghostty()
+        open_macos_ghostty(desktop)
 
-    yield Ghostty(home=home, out=out, env=env, restart=restart)
+    ghostty = Ghostty(home=home, out=out, env=env, restart=restart)
+    try:
+        open_macos_ghostty(desktop)
+        yield ghostty
+    finally:
+        kill_macos_ghostty()
+        _wait_for_the_watcher_to_stop(ghostty)
+
+
+def _desktop_env() -> dict[str, str]:
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("CLAUDE", "GHOSTTY", "CC_GHOSTTY_CONFIG"))
+    }
 
 
 @pytest.fixture(scope="session")
-def ghostty(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Ghostty]:
-    tmp = tmp_path_factory.mktemp("ghostty")
+def desktop() -> Iterator[dict[str, str]]:
+    """What the run's Ghosttys share, as the environment they start in: the display
+    they draw on (Linux), the session bus. Read before any test's own isolation
+    changes the process's environment."""
     if LINUX:
-        yield from _linux_ghostty(tmp)
+        yield from _linux_desktop()
     elif MACOS:
-        yield from _macos_ghostty(tmp)
+        yield from _macos_desktop()
     else:
         pytest.skip("Ghostty integration tests run on Linux and macOS")
+
+
+@pytest.fixture
+def ghostty(
+    desktop: dict[str, str],
+    tmp_path_factory: pytest.TempPathFactory,
+    request: pytest.FixtureRequest,
+) -> Iterator[Ghostty]:
+    tmp = tmp_path_factory.mktemp("ghostty")
+    if LINUX:
+        yield from _linux_ghostty(desktop, tmp, request.node.name)
+    else:
+        yield from _macos_ghostty(desktop, tmp)

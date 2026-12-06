@@ -10,14 +10,17 @@ import pytest
 from cc_ghostty import (
     __version__,
     attention,
+    ghostty,
     idle,
     procs,
     registry,
+    runs,
     sessions,
 )
-from cc_ghostty.cli import build_parser
+from cc_ghostty.cli import main
 from cc_ghostty.commands import doctor
-from cc_ghostty.ghostty import linux
+from cc_ghostty.ghostty import a11y, linux, macos
+from cc_ghostty.waiting import files
 from tests.conftest import write_account
 
 EMAIL = "jane.doe@example.com"
@@ -35,6 +38,7 @@ class Machine:
         }
         self.missing: set[str] = set()
         self.windows: list[dict[str, object]] | None = [{"active": True}]
+        self.a11y_unreachable: str | None = None
         self.idle: float | None = 12.0
         self.watching = True
         self.live: list[sessions.Session] = []
@@ -54,7 +58,11 @@ def machine(monkeypatch: pytest.MonkeyPatch) -> Machine:
     monkeypatch.setattr(doctor, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(shutil, "which", which)
     monkeypatch.setattr(linux, "pane_config_included", lambda: True)
-    monkeypatch.setattr(linux, "accessible_windows", lambda with_tabs: found.windows)
+    monkeypatch.setattr(
+        linux, "accessible_windows", lambda with_tabs=True: found.windows
+    )
+    monkeypatch.setattr(a11y, "unreachable", lambda: found.a11y_unreachable)
+    monkeypatch.setattr(ghostty, "backend", linux.LinuxBackend)
     monkeypatch.setattr(idle, "seconds", lambda: found.idle)
     monkeypatch.setattr(
         "cc_ghostty.waiting.watcher.is_watching", lambda: found.watching
@@ -70,12 +78,14 @@ def _check(label: str) -> doctor.Check:
     return found[0]
 
 
-def _session(session_id: str, in_ghostty: bool = True) -> sessions.Session:
+def _session(
+    session_id: str, in_ghostty: bool = True, name: str | None = "api"
+) -> sessions.Session:
     return sessions.Session(
         session_id=session_id,
         pid=100,
         cwd="/work/api",
-        name="api",
+        name=name,
         account=None,
         config_dir=None,
         repo="/work/api",
@@ -91,8 +101,7 @@ def _record(session_id: str, **fields: object) -> None:
 
 
 def _doctor(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str]:
-    # The module patched, not one a test dropped from sys.modules imports anew.
-    code = doctor.run(build_parser().parse_args(["doctor", *args]))
+    code = main(["doctor", *args])
     return code, capsys.readouterr().out
 
 
@@ -219,6 +228,18 @@ def test_the_accessibility_bus(
     assert detail in check.detail
 
 
+def test_the_accessibility_bus_socket_gone_is_told(machine: Machine) -> None:
+    machine.windows = None
+    machine.a11y_unreachable = "the accessibility bus's socket is gone: log out"
+
+    check = _check("accessibility bus")
+
+    assert check.status == doctor.WARN
+    assert check.detail.endswith(
+        "no automatic switch; the accessibility bus's socket is gone: log out"
+    )
+
+
 def test_the_accessibility_bus_is_not_checked_without_ghostty_on_dbus(
     machine: Machine,
 ) -> None:
@@ -242,6 +263,7 @@ def test_no_idle_time_warns_only_with_auto_switch_on(machine: Machine) -> None:
 
 
 def test_the_watcher(machine: Machine) -> None:
+    files.write_running(files.Running(__version__, "/opt/cc_ghostty", 1, None))
     assert _check("watcher").status == doctor.OK
     machine.watching = False
     assert _check("watcher").status == doctor.OK
@@ -254,14 +276,45 @@ def test_the_watcher(machine: Machine) -> None:
     assert "`cc-ghostty waiting log`" in check.detail
 
 
-def test_the_watcher_is_not_needed_without_the_band_nor_switches(
+def test_the_watcher_s_version_shows(machine: Machine) -> None:
+    files.write_running(files.Running(__version__, "/opt/cc_ghostty", 1, None))
+
+    check = _check("watcher")
+
+    assert (check.status, check.detail) == (
+        doctor.OK,
+        f"running, version {__version__}",
+    )
+
+
+@pytest.mark.parametrize(
+    ("version", "told"),
+    [
+        ("0.0.1", "running, version 0.0.1; this cc-ghostty is {}: replaced once"),
+        ("999.0.0", "running, version 999.0.0; this cc-ghostty is {}: the later one"),
+        (None, "does not tell its own (0.8.0 or before); this cc-ghostty is {}: repl"),
+    ],
+)
+def test_a_watcher_of_another_version_warns(
+    machine: Machine, version: str | None, told: str
+) -> None:
+    if version is not None:
+        files.write_running(files.Running(version, "/opt/cc_ghostty", 1, None))
+
+    check = _check("watcher")
+
+    assert check.status == doctor.WARN
+    assert told.format(__version__) in check.detail
+
+
+def test_a_watcher_not_running_warns_even_without_the_band_nor_switches(
     machine: Machine,
 ) -> None:
     machine.watching = False
     machine.live = [_session("s1")]
     _record("s1", plugin_options={"band": "switches", "auto_switch": "off"})
 
-    assert _check("watcher").status == doctor.OK
+    assert _check("watcher").status == doctor.WARN
 
 
 def test_the_mod_reports_the_sessions_states(machine: Machine) -> None:
@@ -285,6 +338,130 @@ def test_the_mod_not_loaded(machine: Machine) -> None:
 
     assert check.status == doctor.WARN
     assert "Claude Code 2.1.332+, then `/reload-plugins`" in check.detail
+
+
+def _tabs_shown(machine: Machine, *titles: str) -> None:
+    machine.windows = [{"title": titles[0], "active": True, "tabs": list(titles)}]
+
+
+def test_sessions_matched_to_their_tabs_are_counted(machine: Machine) -> None:
+    machine.live = [
+        _session("s1", name="api"),
+        _session("s2", name="web"),
+        _session("s3", in_ghostty=False, name="docs"),
+    ]
+    _tabs_shown(machine, "✳ api", "◐ web", "vim")
+
+    check = _check("tabs")
+
+    assert check.status == doctor.OK
+    assert check.detail == "2 of 2 sessions matched a tab"
+
+
+def test_a_session_no_tab_is_titled_after_is_named(machine: Machine) -> None:
+    machine.live = [
+        _session("s1", name="api"),
+        _session("s2", name="web"),
+        _session("0123456789", name=None),
+    ]
+    _tabs_shown(machine, "✳ api", "vim")
+
+    check = _check("tabs")
+
+    assert check.status == doctor.OK
+    assert check.detail == (
+        "1 of 3 sessions matched a tab; unmatched: 'web', an unnamed session (01234567)"
+    )
+
+
+def test_two_sessions_sharing_a_name_are_told_as_the_reason(machine: Machine) -> None:
+    machine.live = [
+        _session("s1", name="api"),
+        _session("s2", name="api"),
+        _session("s3", name="web"),
+    ]
+    _tabs_shown(machine, "✳ api", "✳ api", "◐ web")
+
+    check = _check("tabs")
+
+    assert check.status == doctor.WARN
+    assert check.detail == (
+        "1 of 3 sessions matched a tab; unmatched: 'api' (2 sessions share this name)"
+    )
+
+
+def test_a_command_tab_named_as_a_session_is_told_as_the_reason(
+    machine: Machine,
+) -> None:
+    machine.live = [_session("s1", name="dev"), _session("s2", name="web")]
+    tab = runs.create("command", "/work/api", "npm run dev", "dev")
+    tab.pid = 100
+    tab.save()
+    _tabs_shown(machine, "✳ dev", "▶ dev", "◐ web")
+
+    check = _check("tabs")
+
+    assert check.status == doctor.WARN
+    assert "unmatched: 'dev' (a command tab has this name too)" in check.detail
+
+
+def test_no_session_matching_a_tab_is_a_problem(
+    machine: Machine, capsys: pytest.CaptureFixture[str]
+) -> None:
+    machine.live = [_session("s1", name="api"), _session("s2", name="web")]
+    _tabs_shown(machine, "Claude Code", "Claude Code")
+
+    check = _check("tabs")
+    _, out = _doctor(capsys)
+
+    assert check.status == doctor.WARN
+    assert check.detail == (
+        "0 of 2 sessions matched a tab; unmatched: 'api', 'web': no tab order, no "
+        "automatic switch"
+    )
+    assert re.search(r"^\[warn\] tabs +0 of 2 sessions matched a tab", out, re.M)
+
+
+def test_tabs_that_cannot_be_read_are_not_matched(machine: Machine) -> None:
+    machine.live = [_session("s1")]
+    machine.windows = None
+
+    check = _check("tabs")
+
+    assert check.status == doctor.WARN
+    assert "not checked" in check.detail
+
+
+def test_tabs_are_not_read_without_a_session_in_ghostty(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    machine.live = [_session("s1", in_ghostty=False)]
+    monkeypatch.setattr(ghostty, "backend", lambda: pytest.fail("Ghostty asked"))
+
+    check = _check("tabs")
+
+    assert check.status == doctor.OK
+    assert check.detail == "no session in Ghostty to match"
+
+
+def test_on_macos_the_tabs_are_read_by_the_script_that_leaves_ghostty_closed(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    machine.live = [_session("s1", name="api"), _session("s2", name="web")]
+    scripts: list[str] = []
+
+    def osascript(script: str, *args: str) -> str:
+        scripts.append(script)
+        return "1\t✳ api\n1\t◐ web\n2\tvim"
+
+    monkeypatch.setattr(macos, "osascript", osascript)
+    monkeypatch.setattr(ghostty, "backend", macos.MacOSBackend)
+
+    check = _check("tabs")
+
+    assert check.detail == "2 of 2 sessions matched a tab"
+    assert scripts == [macos.LAYOUT]
+    assert macos.NOT_RUNNING_GUARD in macos.LAYOUT
 
 
 def test_sessions_on_another_plugin_version_warn(machine: Machine) -> None:
@@ -313,3 +490,99 @@ def test_doctor_exits_0_on_warnings(
     assert "[warn]" in out
     assert "[FAIL]" not in out
     assert code == 0
+
+
+class Mac:
+    """What doctor would find on a Mac: the app, and the answers of the commands
+    its checks run there."""
+
+    def __init__(self, app: Path) -> None:
+        self.app = app
+        self.replies: dict[str, str | None] = {
+            "defaults": "1.4.0",
+            "pgrep": "4242",
+            "osascript": "1.4.0",
+        }
+        self.ran: list[list[str]] = []
+
+    def programs(self) -> list[str]:
+        return [argv[0] for argv in self.ran]
+
+
+@pytest.fixture
+def mac(machine: Machine, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mac:
+    found = Mac(tmp_path / "Applications" / "Ghostty.app")
+    found.app.mkdir(parents=True)
+
+    def run(argv: list[str]) -> str | None:
+        found.ran.append(argv)
+        return found.replies.get(argv[0])
+
+    monkeypatch.setattr(doctor, "_run", run)
+    monkeypatch.setattr(doctor, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(macos, "APP_PATHS", (tmp_path / "elsewhere.app", found.app))
+    return found
+
+
+def test_the_ghostty_app_and_applescript_on_macos(mac: Mac) -> None:
+    found = {c.label: c for c in doctor.checks()}
+
+    app, applescript = found["Ghostty.app"], found["AppleScript"]
+    assert (app.status, app.detail) == (doctor.OK, f"{mac.app}, version 1.4.0")
+    assert (applescript.status, applescript.detail) == (doctor.OK, "Ghostty answers")
+    assert [argv[2] for argv in mac.ran if argv[0] == "defaults"] == [
+        str(mac.app / "Contents/Info")
+    ]
+    assert not found.keys() & {"ghostty", "gdbus", "Ghostty on D-Bus"}
+
+
+def test_no_ghostty_app_on_macos_fails_without_asking_further(
+    mac: Mac, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mac.app.rmdir()
+
+    check = _check("Ghostty.app")
+    code, out = _doctor(capsys)
+
+    assert (check.status, check.detail) == (
+        doctor.FAIL,
+        "not found in /Applications or ~/Applications",
+    )
+    assert "AppleScript" not in out
+    assert not {"defaults", "pgrep", "osascript"} & set(mac.programs())
+    assert code == 1
+
+
+def test_a_ghostty_app_too_old_for_applescript_fails(mac: Mac) -> None:
+    mac.replies["defaults"] = "1.2.3"
+
+    check = _check("Ghostty.app")
+
+    assert check.status == doctor.FAIL
+    assert check.detail == f"{mac.app}, version 1.2.3 (AppleScript needs 1.3+)"
+
+
+def test_applescript_is_not_asked_while_ghostty_does_not_run(mac: Mac) -> None:
+    mac.replies["pgrep"] = None
+
+    check = _check("AppleScript")
+
+    assert (check.status, check.detail) == (
+        doctor.WARN,
+        "Ghostty is not running: not checked",
+    )
+    # Asking would launch it.
+    assert "osascript" not in mac.programs()
+
+
+def test_automation_refused_on_macos_fails_with_where_to_allow_it(
+    mac: Mac, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mac.replies["osascript"] = None
+
+    check = _check("AppleScript")
+    code, _ = _doctor(capsys)
+
+    assert check.status == doctor.FAIL
+    assert "allow Automation for your terminal in System Settings" in check.detail
+    assert code == 1
