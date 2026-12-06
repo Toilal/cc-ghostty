@@ -78,9 +78,17 @@ gh pr merge --merge    # merge commit only: main and develop keep the same histo
 ```
 
 `main` is protected by a ruleset: pull request required (merge commit only), no force
-push or deletion, and these checks required: `main-guard` (the pull request comes from
-the owner, from this repository's `develop`), `lint`, `commitizen`, `mod` and the
-tests. Its only bypass is the release deploy key.
+push or deletion, and one check to require, `gate`. It fails unless `main-guard` (the
+pull request comes from the owner, from this repository's `develop`), `lint`,
+`commitizen`, `mod`, `build` and every test cell succeeded. GitHub counts a job its
+`if` skipped as successful, a required one too, and reads a required check from the
+latest run of the workflow on the commit: the release pull request therefore runs
+every job again, where a pull request from another branch of this repository leaves
+them to the branch's pushes (`gate` passes there, and says nothing). The ruleset's
+only bypass is the release deploy key.
+
+On a branch, `commitizen` checks every commit since the branch left `develop`, at
+each push.
 
 The merge pushes `main`, which runs the CI, then four jobs, with
 [python-semantic-release](https://python-semantic-release.readthedocs.io) (locked in

@@ -29,8 +29,8 @@ concurrency:
 
 jobs:
   main-guard:
-    # Required by the `main` ruleset: main only takes the owner's release pull requests,
-    # from this repository's develop branch.
+    # Required by the `main` ruleset, through `gate`: main only takes the owner's
+    # release pull requests, from this repository's develop branch.
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -50,8 +50,14 @@ jobs:
             exit 1
           fi
 
+  # A branch of this repository is checked by its pushes, not again by its pull
+  # request. The release's pull request is: a required check is read from the latest
+  # run of the workflow on the commit, where a skipped job counts as successful.
   lint:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+    if: >-
+      github.event_name == 'push' || (github.event_name == 'pull_request' && (
+        github.base_ref == 'main'
+        || github.event.pull_request.head.repo.full_name != github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -83,7 +89,10 @@ jobs:
           uv run --no-sync pytest tests/test_tooling.py
 
   test:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+    if: >-
+      github.event_name == 'push' || (github.event_name == 'pull_request' && (
+        github.base_ref == 'main'
+        || github.event.pull_request.head.repo.full_name != github.repository))
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
 
@@ -121,7 +130,11 @@ jobs:
           ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' && '--cov-fail-under=85' || '' }}
 
   mod:
-    if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+    if: >-
+      github.event_name == 'push' || github.event_name == 'schedule'
+      || (github.event_name == 'pull_request' && (
+        github.base_ref == 'main'
+        || github.event.pull_request.head.repo.full_name != github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -160,7 +173,10 @@ jobs:
         run: claude plugin test .
 
   commitizen:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+    if: >-
+      github.event_name == 'push' || (github.event_name == 'pull_request' && (
+        github.base_ref == 'main'
+        || github.event.pull_request.head.repo.full_name != github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -174,22 +190,23 @@ jobs:
           python-version: "3.14"
 
       - name: Check commit messages
-        # Push: the pushed range, or the last commit when "before" is unusable (a new
-        # branch, or a force-push whose "before" commit is unreachable).
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            RANGE="${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
-          elif [ "${{ github.event.before }}" = "0000000000000000000000000000000000000000" ] \
-            || ! git cat-file -e "${{ github.event.before }}^{commit}" 2>/dev/null; then
-            RANGE="HEAD~1..HEAD"
-          else
-            RANGE="${{ github.event.before }}..${{ github.event.after }}"
-          fi
+          RANGE="$(python3 .github/scripts/commit_range.py)"
           echo "Checking commit range: ${RANGE}"
           uv run cz check --rev-range "${RANGE}"
 
   build:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+    if: >-
+      github.event_name == 'push' || (github.event_name == 'pull_request' && (
+        github.base_ref == 'main'
+        || github.event.pull_request.head.repo.full_name != github.repository))
     needs: [ lint, test ]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -235,6 +252,28 @@ jobs:
         with:
           name: cc-ghostty-python
           path: ./dist
+
+  # GitHub counts a skipped job as successful, a required one too, and skips a job
+  # whose needs failed: this one runs whatever became of the others, and is the check
+  # the `main` ruleset requires.
+  gate:
+    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request')
+    needs: [ main-guard, lint, test, mod, commitizen, build ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check every job's result
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: python3 .github/scripts/gate.py
 
   release:
     # The release commit, pushed with the deploy key, triggers a run of its own: skip it.
