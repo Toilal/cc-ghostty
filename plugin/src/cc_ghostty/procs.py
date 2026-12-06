@@ -301,9 +301,21 @@ def _ps_environ_var(pid: int, name: str) -> str | None:
 
 
 def _ps_e(pid: int) -> str | None:
+    """The environment `ps -E` appends to a process's command line, the command line
+    cut off: its arguments (a prompt passed to claude) could hold `NAME=value` words."""
+    with_environment = _ps_command(pid, "-E")
+    command = _ps_command(pid)
+    if with_environment is None or command is None:
+        return None
+    if not with_environment.startswith(command):
+        return None
+    return with_environment[len(command) :].strip()
+
+
+def _ps_command(pid: int, *options: str) -> str | None:
     try:
         done = subprocess.run(
-            ["ps", "-E", "-ww", "-p", str(pid), "-o", "command="],
+            ["ps", *options, "-ww", "-p", str(pid), "-o", "command="],
             capture_output=True,
             text=True,
             timeout=5,

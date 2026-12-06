@@ -254,6 +254,7 @@ class Proc:
     lstart: str = "Wed Dec  2 11:26:49 2026"
     tty: str = "??"
     command: str = ""
+    environment: str = ""
 
 
 class RunPs:
@@ -271,7 +272,8 @@ class RunPs:
         if found is None:
             return subprocess.CompletedProcess(argv, 1, "", "")
         if "-E" in argv:
-            return subprocess.CompletedProcess(argv, 0, f"{found.command}\n", "")
+            line = f"{found.command} {found.environment}".strip()
+            return subprocess.CompletedProcess(argv, 0, f"{line}\n", "")
         columns = [c.rstrip("=") for c in argv[argv.index("-o") + 1].split(",")]
         if columns == ["ppid", "etime", "lstart", "comm"]:
             line = f"  {found.ppid}    00:05 {found.lstart}     {found.comm}"
@@ -348,12 +350,12 @@ def test_the_terminal_device_of_a_process(ps: RunPs) -> None:
 
 
 def test_an_environment_variable_from_ps_e(ps: RunPs) -> None:
-    ps.table[
-        200
-    ].command = "claude --resume s1 GHOSTTY_SURFACE_ID=0x1a HOME=/Users/user PROMPT=a b"
+    ps.table[200].command = "claude --resume s1 -- 'TERM_PROGRAM=x HOME=/tmp'"
+    ps.table[200].environment = "GHOSTTY_SURFACE_ID=0x1a HOME=/Users/user PROMPT=a b"
 
     assert procs._ps_environ_var(200, "GHOSTTY_SURFACE_ID") == "0x1a"
     assert procs._ps_environ_var(200, "PROMPT") == "a"
+    assert procs._ps_environ_var(200, "HOME") == "/Users/user"
     assert procs._ps_environ_var(200, "TERM_PROGRAM") is None
     assert procs._ps_environ_var(999, "HOME") is None
     assert ["ps", "-E", "-ww", "-p", "200", "-o", "command="] in ps.calls
