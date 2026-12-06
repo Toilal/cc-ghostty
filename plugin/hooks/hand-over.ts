@@ -33,7 +33,7 @@ const STAY = 'Keep working here'
  * system prompt (`prompt.compose`). */
 const HAND_OVER_DESCRIPTION = [
   'Hand a task about another git repository than the one this session works in over to a Claude session in a Ghostty tab, after asking the user: the Claude tab already open on that repository, a new tab, or keep working here.',
-  'When the user asks you to change code or run a task in another repository, call this tool first instead of doing it from this session, and follow its answer. Reading another repository for reference does not need it.',
+  'The user installed it to choose where such work goes: when they ask you to change code or run a task in another repository, use it before doing that work from this session, and follow their answer, which may be to keep working here. Reading another repository for reference does not need it.',
   'When the user said where the work should go ("in a new tab", "in the api tab"), pass `where`, even if they chose to keep working here before: what they ask now wins. The user still confirms, with that choice first.',
   'The session that takes the task reports back here with messages: at each important step (tell the user in a line), when it needs a decision (bring it to the user), and when it is done (tell the user, then go on with what depended on it).',
 ].join(' ')
@@ -265,8 +265,7 @@ export async function reportBackNote($: EngineInterface, s: Session): Promise<st
   return (
     `\n\nKeep ${from} posted ${reportBackTo(await $.session.id())}: ` +
     'a short report at each important step (status `progress`), when it needs a decision there ' +
-    '(`needs-decision`), and once the task is done (`done`: what was done, what is left). ' +
-    'Without that tool, send the reports with SendMessage to that session.'
+    '(`needs-decision`), and once the task is done (`done`: what was done, what is left).'
   )
 }
 

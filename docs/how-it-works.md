@@ -441,8 +441,8 @@ Either way, the task ends with how to keep the session that handed it over poste
 important step (`progress`), when it needs a decision there (`needs-decision`) and once
 done (`done`). The tool delivers each report there (`$.session.send`), as a message:
 that session tells you about it, brings a decision to you, and once the task is done
-goes on with what depended on it. A session without the plugin is told to use
-SendMessage instead.
+goes on with what depended on it. The plugin is enabled per Claude config
+directory: a session of the same account has the tool.
 
 `report_back` delivers only to a session that handed this one a task, whatever id the
 model gives: one named by a task message the plugin itself sent from another session
