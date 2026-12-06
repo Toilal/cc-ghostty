@@ -15,11 +15,13 @@ const PANE_RIGHT = 'Pane on the right'
 const PANE_BELOW = 'Pane below'
 const RUN_NEW_TAB = 'New tab'
 const RUN_HERE = 'Run it here'
+const RUN_IT = 'Run it'
+const DO_NOT_RUN = 'Do not run it'
 
 const RUN_DESCRIPTION = [
   'Run, in a Ghostty pane or tab, a command that keeps running (a dev server, a watcher, `tail -f`, logs), that the user will want to watch (a long build, a deploy), or that needs a human (a login, a password, a prompt, an interactive tool).',
   'Call it instead of Bash for such commands. Without `where`, it asks the user whether to run it in a pane on the right, a pane below, a new tab, or here; follow its answer.',
-  'Whether it starts follows Claude Code\'s permissions for the same command run with Bash, behind a `cd` to `directory` when one is given: the user is asked first when Claude Code would ask before running it with Bash, and it is refused when Claude Code would refuse it with Bash. A `directory` in another repository asks the user where that work goes, as a change there does.',
+  'Whether it starts follows Claude Code\'s permissions for the same command run with Bash, behind a `cd` to `directory` when one is given: the rules and the mode may have the user asked first or refuse it, and the PreToolUse hooks set on Bash see it and may ask or refuse too. A `directory` in another repository asks the user where that work goes, as a change there does.',
   "A command run in a pane or tab is the user's: you cannot read its output, so do not wait for it; ask the user when you need its result.",
 ].join(' ')
 
@@ -115,6 +117,54 @@ export async function runVerdict($: EngineInterface, own: Verdict, input: unknow
   return raised && bash.decision !== 'deny' ? own : bash
 }
 
+export const CHECK_DESCRIPTION = 'cc-ghostty: checked for a Ghostty pane or tab, not run here'
+
+/** Whether a Bash call is the one run_in_terminal makes of its command, which runs
+ * nothing: `name` is this plugin's, `origin` who made the call. The description
+ * tells it too, should the two names be spelled apart. */
+export function isTerminalCheck(name: string, origin: { plugin: string }, description: unknown): boolean {
+  return origin.plugin === name || (origin.plugin !== 'engine' && description === CHECK_DESCRIPTION)
+}
+
+/** What stands for Bash's result on the call run_in_terminal makes of its command:
+ * the line as the hooks left it, for the pane or tab to run. */
+export const checkedForTerminal = (command: unknown) => ({ checkedForTerminal: command })
+
+/** The verdict on the Bash call run_in_terminal makes of its command, `beneath`
+ * being Claude Code's. Such a call opens no dialog, a question on it running the
+ * command unasked: one a hook raised there (`PreToolUse`), which the check made for
+ * the tool could not see, is put to the user here; any other was answered when the
+ * tool was allowed. */
+export async function checkedVerdict(
+  $: EngineInterface,
+  s: Session,
+  input: unknown,
+  beneath: Verdict,
+): Promise<Verdict> {
+  if (beneath.decision !== 'ask') return beneath
+  if (!beneath.hook) return { decision: 'allow' }
+  const line = String((input as { command?: unknown } | undefined)?.command)
+  const why = beneath.reason ? `: ${beneath.reason}` : ''
+  const { label, words } = await choose(
+    $,
+    s,
+    `A ${beneath.hook} hook asks before \`${line}\` runs in a Ghostty pane or tab${why}. Run it?`,
+    'Command',
+    [
+      { label: RUN_IT, description: 'The command starts in the pane or tab.' },
+      { label: DO_NOT_RUN, description: 'Nothing starts, and Claude is told you refused.' },
+    ],
+  )
+  if (label === RUN_IT) return { decision: 'allow' }
+  return {
+    decision: 'deny',
+    reason:
+      words !== undefined
+        ? inOwnWords(`whether \`${line}\` may run, as a ${beneath.hook} hook asks`, words)
+        : `the user did not allow it, asked as a ${beneath.hook} hook wants${why}.`,
+  }
+}
+
 /** Starts `command` in `dir`, in a pane or a tab; resolves where it went. */
 async function place(
   $: EngineInterface,
@@ -161,7 +211,10 @@ export async function registerRunTool($: EngineInterface): Promise<void> {
 export type RunInput = { command: string; name?: string; directory?: string; where?: unknown }
 
 /** The run_in_terminal tool, served once Claude Code allowed the command: what
- * Claude is told of where it went, or why nothing started. */
+ * Claude is told of where it went, or why nothing started. Bound for a pane or a
+ * tab, the command is first handed to a Bash call that runs nothing, so that the
+ * hooks set on Bash (`PreToolUse`, other plugins') see it, refuse it or rewrite it
+ * as they would a command Bash runs. */
 export async function serveRunInTerminal(
   $: EngineInterface,
   s: Session,
@@ -178,7 +231,22 @@ export async function serveRunInTerminal(
     s.runHere.add(input.command).add(line)
     return { result: 'The user wants it run here, in this session: run it with Bash.' }
   }
-  const went = await place($, target, dir, input.command, input.name)
+  const checked = await $.tool.call({ tool: 'Bash', command: line, description: CHECK_DESCRIPTION })
+  if (checked.deny !== undefined) {
+    return { deny: `cc-ghostty: \`${input.command}\` was not started, refused as a Bash call: ${checked.deny}` }
+  }
+  const allowed = (checked.result as { checkedForTerminal?: unknown } | undefined)?.checkedForTerminal
+  if (typeof allowed !== 'string') {
+    return {
+      deny:
+        `cc-ghostty: \`${input.command}\` was not started in a pane or tab: the hooks set on Bash ` +
+        'could not be asked about it. Ask the user how to proceed.',
+    }
+  }
+  const went =
+    allowed === line
+      ? await place($, target, dir, input.command, input.name)
+      : await place($, target, dir, allowed, input.name ?? input.command)
   return { result: `Started in ${went}; the user watches it there. Do not run it again here, and do not wait for it.` }
 }
 

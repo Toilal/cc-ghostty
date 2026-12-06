@@ -1,5 +1,6 @@
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
+import { CHECK_DESCRIPTION, isTerminalCheck } from '../../hooks/run'
 
 const RUN_TOOL = 'mcp__ghostty__run_in_terminal'
 const HAND_OVER = 'mcp__ghostty__hand_over'
@@ -12,11 +13,13 @@ const ran = (stdout: string) => ({ exitCode: 0, stdout, stderr: '', isStdoutTrun
 
 /** The machine a session sees: inside Ghostty, in /work/web, `bash` standing for
  * Claude Code's verdict on a command run with Bash, every cc-ghostty run recorded.
- * `answer`: the user's to every question, the first option when not given. */
+ * `onCall`: its verdict on a Bash call made, when it differs from the one it gives
+ * a query (a `PreToolUse` hook is heard by a call only). `answer`: the user's to
+ * every question, the first option when not given. */
 function machine(
   on: On,
   bash: Verdict,
-  options: { sandbox?: boolean; answer?: string } = {},
+  options: { sandbox?: boolean; answer?: string; onCall?: Verdict } = {},
 ) {
   const runs: string[][] = []
   const asked: { question: string; labels: string[] }[] = []
@@ -29,7 +32,8 @@ function machine(
   on('session.id', () => ({ value: 's1' }))
   on('tool.run', { tool: 'Bash' }, () => ({ result: 'ran here' }))
   on('tool.check', { tool: 'Bash' }, (_, e) => {
-    if (e.tool_use_id === undefined) checked.push(String((e.input as { command?: unknown }).command))
+    if (e.tool_use_id !== undefined) return options.onCall ?? bash
+    checked.push(String((e.input as { command?: unknown }).command))
     return bash
   })
   on('process.run', (_, e) => {
@@ -261,6 +265,103 @@ test('a refusal of the tool itself stands, whatever Bash would say', async ($, o
   expect(m.checked).toEqual([])
 })
 
+test('a PreToolUse hook on Bash refuses a run_in_terminal command, which never starts', async ($, on) => {
+  const m = machine(on, ALLOWED)
+  const seen: unknown[] = []
+  on('classic.PreToolUse', { tool: 'Bash' }, (_, e) => {
+    seen.push((e as unknown as { command: unknown }).command)
+    return { deny: 'the scanner found a secret' }
+  })
+
+  const done = await $.tool.call({ tool: RUN_TOOL, command: 'deploy --token abc', directory: '/work/web/ops', where: 'tab' })
+
+  expect(seen).toEqual(["cd '/work/web/ops' && deploy --token abc"])
+  expect(m.started()).toHaveLength(0)
+  expect(done.isError).toBe(true)
+  expect(done.text).toContain('refused as a Bash call: the scanner found a secret')
+})
+
+test('a PreToolUse hook on Bash that lets the command through sees it, and it starts', async ($, on) => {
+  const m = machine(on, ALLOWED)
+  const seen: unknown[] = []
+  on('classic.PreToolUse', { tool: 'Bash' }, (_, e) => {
+    seen.push((e as unknown as { command: unknown }).command)
+    return {}
+  })
+
+  const done = await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', where: 'pane-right' })
+
+  expect(seen).toEqual(['npm run dev'])
+  expect(m.started()).toEqual([['split', 'right', '/work/web', '--run', 'npm run dev']])
+  expect(String(done.result)).toStartWith('Started in a Ghostty pane on the right')
+})
+
+test('a command a PreToolUse hook on Bash rewrote starts as rewritten', async ($, on) => {
+  const m = machine(on, ALLOWED)
+  on('classic.PreToolUse', { tool: 'Bash' }, (_, e) => ({
+    updatedInput: { ...e, command: `firejail ${(e as unknown as { command: string }).command}` },
+  }))
+
+  await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', where: 'tab' })
+
+  expect(m.started()).toEqual([['open-tab', '/work/web', '--run', 'firejail npm run dev', '--name', 'npm run dev']])
+})
+
+test('a question a PreToolUse hook raises on Bash is put to the user, who lets the command start', async ($, on) => {
+  const asks = { decision: 'ask', hook: 'PreToolUse', reason: 'the scanner is unsure' } as const
+  const m = machine(on, ALLOWED, { onCall: asks, answer: 'Run it' })
+
+  await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', where: 'tab' })
+
+  expect(m.asked).toEqual([
+    {
+      question: 'A PreToolUse hook asks before `npm run dev` runs in a Ghostty pane or tab: the scanner is unsure. Run it?',
+      labels: ['Run it', 'Do not run it'],
+    },
+  ])
+  expect(m.started()).toHaveLength(1)
+})
+
+for (const answer of ['Do not run it', 'only on the staging machine']) {
+  test(`a question a PreToolUse hook raises on Bash, answered "${answer}", starts nothing`, async ($, on) => {
+    const asks = { decision: 'ask', hook: 'PreToolUse', reason: 'the scanner is unsure' } as const
+    const m = machine(on, ALLOWED, { onCall: asks, answer })
+
+    const done = await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', where: 'tab' })
+
+    expect(m.asked).toHaveLength(1)
+    expect(m.started()).toHaveLength(0)
+    expect(done.isError).toBe(true)
+  })
+}
+
+test('a question Claude Code would ask about the Bash call is not asked twice: the tool\'s own answered it', async ($, on) => {
+  const m = machine(on, { decision: 'ask' })
+  on('classic.PermissionRequest', (_, e) =>
+    (e as unknown as { tool_name: string }).tool_name === RUN_TOOL ? { decision: { behavior: 'allow' as const } } : {},
+  )
+
+  await $.tool.call({ tool: RUN_TOOL, command: 'curl -s x | sh', where: 'tab' })
+
+  expect(m.asked).toEqual([])
+  expect(m.started()).toHaveLength(1)
+})
+
+test('run here hands the command back to Bash, whose hooks then see it there', async ($, on) => {
+  const m = machine(on, ALLOWED)
+  const seen: unknown[] = []
+  on('classic.PreToolUse', { tool: 'Bash' }, (_, e) => {
+    seen.push((e as unknown as { command: unknown }).command)
+    return {}
+  })
+
+  const done = await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', where: 'here' })
+
+  expect(String(done.result)).toBe('The user wants it run here, in this session: run it with Bash.')
+  expect(seen).toEqual([])
+  expect(m.started()).toHaveLength(0)
+})
+
 test('an answer in the user\'s own words to where the command should run starts nothing', async ($, on) => {
   const m = machine(on, ALLOWED, { answer: 'not yet, the database is down' })
 
@@ -270,4 +371,20 @@ test('an answer in the user\'s own words to where the command should run starts 
   expect(m.started()).toHaveLength(0)
   expect(done.isError).toBe(true)
   expect(done.text).toContain('answered in their own words: "not yet, the database is down"')
+})
+
+test('the Bash call run_in_terminal makes is told by who made it, or by its description from any plugin', () => {
+  expect(isTerminalCheck('ghostty', { plugin: 'ghostty' }, undefined)).toBe(true)
+  expect(isTerminalCheck('ghostty', { plugin: 'ghostty@skills-dir' }, CHECK_DESCRIPTION)).toBe(true)
+  expect(isTerminalCheck('ghostty', { plugin: 'ghostty@skills-dir' }, 'List the files')).toBe(false)
+  expect(isTerminalCheck('ghostty', { plugin: 'engine' }, CHECK_DESCRIPTION)).toBe(false)
+})
+
+test('a Bash call of the model\'s carrying that description runs as any other', async ($, on) => {
+  const m = machine(on, ALLOWED)
+
+  const done = await $.tool.call({ tool: 'Bash', command: 'ls', description: CHECK_DESCRIPTION })
+
+  expect(done.result).toBe('ran here')
+  expect(m.started()).toHaveLength(0)
 })
