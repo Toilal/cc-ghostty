@@ -121,7 +121,8 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     new-tab command.
   - `accounts.py` — the account a new terminal would start `claude` on in a
     directory (`direnv exec`, else the user's `$SHELL -i`), which new tabs pin.
-  - `repos.py` — repository root of a path, linked worktrees mapped to their main repo.
+  - `repos.py` — repository root of a path, linked worktrees mapped to their main repo,
+    those of a bare repository to its directory.
   - `procs.py` — process helpers, `/proc` on Linux and `ps` (C locale) on macOS: pid
     liveness with start time, environment variables, a tab's processes, Claude's pid,
     the boot time (`sysctl` on macOS).
