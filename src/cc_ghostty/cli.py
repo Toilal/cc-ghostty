@@ -194,8 +194,8 @@ def build_parser() -> argparse.ArgumentParser:
     waiting.add_argument(
         "--pause",
         action="store_true",
-        help="back, forward: also pause the switches until `resume` (the band shown "
-        "all the time walks so)",
+        help="back, forward, to: also pause the switches for 10 minutes, or until "
+        "`resume` (the band shown all the time walks so)",
     )
 
     _add_command(

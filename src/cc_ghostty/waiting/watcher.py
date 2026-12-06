@@ -307,7 +307,8 @@ class Watcher:
             waiting=roster.queue(live, states, leaving_out=current),
             trail=trail,
             gone_from_trail=trail is not on_disk,
-            paused=files.paused_until() is not None or files.by_hand(),
+            paused=files.paused_until() is not None
+            or files.by_hand_until() is not None,
         )
 
     def _heed_input(self, seen: Seen) -> None:

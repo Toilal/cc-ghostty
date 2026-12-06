@@ -178,7 +178,8 @@ Turn on `auto_switch` (`all`, or `questions` for questions and permissions only)
 once you stop typing for a few seconds, the band counts down to the next session
 waiting for you, then takes you there; once none is left, back where you were. Any
 key calls it off, a draft in the prompt keeps you where you are, and it never leaves
-a session that asks you something. Not now? `cc-ghostty waiting pause 1h`. It needs
+a session that asks you something. Walking the band yourself pauses the switches
+for 10 minutes after your last step. Not now? `cc-ghostty waiting pause 1h`. It needs
 GNOME on Linux (or macOS) to tell that you are idle; the details are in
 [the band](https://github.com/Toilal/cc-ghostty/blob/main/docs/band.md#taken-to-them-once-you-are-idle).
 

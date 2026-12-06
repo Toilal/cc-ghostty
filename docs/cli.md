@@ -17,7 +17,7 @@ cc-ghostty waiting status             # ... the same: paused or not, the watcher
 cc-ghostty waiting pause 2h           # no automatic switch for two hours (1h by default)
 cc-ghostty waiting resume             # switch again
 cc-ghostty waiting back               # back along the band's round (forward: ahead)
-cc-ghostty waiting forward --pause    # ... and pause the switches until `waiting resume`
+cc-ghostty waiting forward --pause    # ... and pause the switches for 10 minutes, or until `waiting resume`
 cc-ghostty waiting log                # what the watcher decided lately, and why
 cc-ghostty waiting log --full         # ... home paths and terminal titles unmasked
 cc-ghostty waiting reload             # every session with the band reloads its plugins

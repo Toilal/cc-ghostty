@@ -84,8 +84,9 @@ for you, then takes you there:
 - Once none is left, it brings you back where the round started. Do nothing in the
   session it took you to for 30 seconds and it takes you back to the one you were in:
   you did not see it, so it rings again and waits for you.
-- Walking the band yourself pauses the switches: while a session waits, **(5) ↻ Auto**
-  (or its key) switches again. Not now? `cc-ghostty waiting pause 1h`.
+- Walking the band yourself pauses the switches for 10 minutes after your last
+  step, which the band says (`switches paused`): **(5) ↻ Auto** (or its key) switches
+  again sooner. Not now? `cc-ghostty waiting pause 1h`.
 - The switches need GNOME on Linux (or macOS) to tell that you are idle.
 
 How the band and the switches work underneath (the watcher, the queue, the files the

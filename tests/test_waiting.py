@@ -5,6 +5,7 @@ import os
 import re
 import signal
 import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -737,7 +738,76 @@ def test_the_watcher_drops_the_sessions_gone_from_the_trail(desktop: Desktop) ->
     assert files.read_trail() is None
 
 
-def test_walking_the_round_pauses_the_switches_until_resumed(
+def _walked_ago(seconds: float) -> None:
+    """The last step of the walk by hand, moved back in time."""
+    path = files.state_dir() / "by-hand"
+    at = path.stat().st_mtime - seconds
+    os.utime(path, (at, at))
+
+
+def test_a_walk_pauses_the_switches_for_ten_minutes_and_no_longer(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    _record("docs", attention.DONE, at=2)
+    assert main(["waiting", "to", "id-api", "--from", "id-web", "--pause"]) == 0
+    watching = _watcher(desktop)
+
+    _walked_ago(files.BY_HAND_SECONDS - 5)
+    _run(watching, desktop, [(0, 8), (5, 13)])
+    assert files.read_pending() is None
+
+    _walked_ago(10)
+    _run(watching, desktop, [(6, 14)])
+    assert files.read_pending() is not None
+
+
+def test_each_step_of_a_walk_restarts_its_ten_minutes(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    assert main(["waiting", "forward", "id-api", "--pause"]) == 0
+    _walked_ago(files.BY_HAND_SECONDS - 5)
+
+    assert main(["waiting", "forward", "id-web", "--pause"]) == 0
+    _walked_ago(10)
+
+    until = files.by_hand_until()
+    assert until is not None
+    assert until - files.time.time() == pytest.approx(files.BY_HAND_SECONDS - 10, abs=2)
+    _walked_ago(files.BY_HAND_SECONDS)
+    assert files.by_hand_until() is None
+
+
+def test_status_tells_when_the_pause_of_a_walk_ends(
+    monkeypatch: pytest.MonkeyPatch,
+    desktop: Desktop,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from cc_ghostty import ghostty
+
+    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    assert main(["waiting", "back", "id-web", "--pause"]) == 0
+    until = files.by_hand_until()
+    assert until is not None
+    capsys.readouterr()
+
+    assert main(["waiting"]) == 0
+
+    out = capsys.readouterr().out
+    assert f"Paused until {datetime.fromtimestamp(until):%H:%M}: you walked" in out
+    _walked_ago(files.BY_HAND_SECONDS)
+    assert main(["waiting"]) == 0
+    assert "Paused" not in capsys.readouterr().out
+
+
+def test_resume_lifts_the_pause_of_a_walk_at_once(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
     from cc_ghostty import ghostty
@@ -810,7 +880,7 @@ def test_walking_without_pause_keeps_the_switches(
 
     assert main(["waiting", "back", "id-web"]) == 0
 
-    assert not files.by_hand()
+    assert files.by_hand_until() is None
 
 
 def test_the_round_is_over_once_nothing_waits(desktop: Desktop) -> None:

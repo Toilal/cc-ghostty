@@ -23,6 +23,8 @@ if TYPE_CHECKING:
     from cc_ghostty import sessions
 
 EVENTS_KEPT = 200
+# How long a walk of the band by hand holds the switches, from its last step.
+BY_HAND_SECONDS = 600.0
 HOME = "home"
 RETURN = "return"
 
@@ -352,14 +354,21 @@ def _by_hand_path() -> Path:
 
 
 def take_over() -> None:
-    """The user walks the round themselves: no switch until they resume."""
+    """The user walks the round themselves: no switch for BY_HAND_SECONDS after
+    this step, the file's last change dating it."""
     path = _by_hand_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.touch()
 
 
-def by_hand() -> bool:
-    return _by_hand_path().exists()
+def by_hand_until() -> float | None:
+    """When the pause set by walking the band lifts by itself, None when none
+    holds."""
+    try:
+        until = _by_hand_path().stat().st_mtime + BY_HAND_SECONDS
+    except OSError:
+        return None
+    return until if until > time.time() else None
 
 
 def paused_until() -> float | None:
