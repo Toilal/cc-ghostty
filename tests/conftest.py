@@ -41,29 +41,67 @@ def _program(args: Any, kwargs: dict[str, Any]) -> str:
     return Path(words[0]).name if words else ""
 
 
+STUB = """#!/bin/sh
+echo "$(basename "$0") $*" >> "$(dirname "$0")/reached"
+echo "a test's process reached the desktop: $(basename "$0") $*" >&2
+exit 97
+"""
+
+
+def desktop_stubs(tmp_path: Path) -> Path:
+    """A directory of programs named as the desktop's, each noting that it ran."""
+    stubs = tmp_path / "desktop-stubs"
+    if not stubs.exists():
+        stubs.mkdir()
+        for program in DESKTOP_PROGRAMS:
+            (stubs / program).write_text(STUB)
+            (stubs / program).chmod(0o755)
+    return stubs
+
+
+def fail_if_desktop_reached(stubs: Path) -> None:
+    reached = stubs / "reached"
+    if reached.exists():
+        commands = reached.read_text().splitlines()
+        reached.unlink()
+        pytest.fail(f"a process the test started reached the desktop: {commands}")
+
+
 @pytest.fixture(autouse=True)
-def no_stray_process(request, monkeypatch):
-    """Fail a test that reaches the desktop, leaves a process behind, starts a
-    program without `@pytest.mark.spawns` or signals a process it did not start."""
+def no_stray_process(request, monkeypatch, tmp_path):
+    """Fail a test that reaches the desktop, itself or through a program it starts,
+    leaves a process behind, starts a program without `@pytest.mark.spawns` or
+    signals a process it did not start."""
     if INTEGRATION in request.node.path.parents:
         yield
         return
     spawns = request.node.get_closest_marker("spawns") is not None
     started: set[int] = set()
 
+    def check(program: str, command: Any) -> None:
+        if program in DESKTOP_PROGRAMS:
+            pytest.fail(f"a test reached the desktop: {command!r}")
+        if not spawns and program not in HARMLESS_PROGRAMS:
+            pytest.fail(f"a test started {command!r} without @pytest.mark.spawns")
+
     class GuardedPopen(subprocess.Popen):
         def __init__(self, args: Any, *rest: Any, **kwargs: Any) -> None:
-            program = _program(args, kwargs)
-            if program in DESKTOP_PROGRAMS:
-                pytest.fail(f"a test reached the desktop: {args!r}")
             if kwargs.get("start_new_session") or (
                 kwargs.get("process_group") is not None
             ):
                 pytest.fail(f"a test started a detached process: {args!r}")
-            if not spawns and program not in HARMLESS_PROGRAMS:
-                pytest.fail(f"a test started {args!r} without @pytest.mark.spawns")
+            check(_program(args, kwargs), args)
             super().__init__(args, *rest, **kwargs)
             started.add(self.pid)
+
+    def guarded_spawn(spawn: Callable[..., int]) -> Callable[..., int]:
+        def call(path: Any, argv: Any, *rest: Any, **kwargs: Any) -> int:
+            check(Path(os.fsdecode(path)).name, argv)
+            pid = spawn(path, argv, *rest, **kwargs)
+            started.add(pid)
+            return pid
+
+        return call
 
     real_kill, real_killpg = os.kill, os.killpg
 
@@ -86,9 +124,19 @@ def no_stray_process(request, monkeypatch):
     monkeypatch.setattr(subprocess, "Popen", GuardedPopen)
     monkeypatch.setattr(os, "kill", kill)
     monkeypatch.setattr(os, "killpg", killpg)
-    for name in ("system", "execv", "execve", "execvp", "execvpe"):
+    # `subprocess` itself starts some programs through `os.posix_spawn`.
+    for name in ("posix_spawn", "posix_spawnp"):
+        if hasattr(os, name):
+            monkeypatch.setattr(os, name, guarded_spawn(getattr(os, name)))
+    for name in ("system", "execv", "execve", "execvp", "execvpe", "fork", "forkpty"):
         monkeypatch.setattr(os, name, refused(name))
+    if not spawns:
+        yield
+        return
+    stubs = desktop_stubs(tmp_path)
+    monkeypatch.setenv("PATH", f"{stubs}{os.pathsep}{os.environ.get('PATH', '')}")
     yield
+    fail_if_desktop_reached(stubs)
 
 
 def loaded_modules() -> dict[str, ModuleType]:
@@ -163,6 +211,8 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    # Where GLib's tools look for the session bus once its address is gone.
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
     for var in (
         "CLAUDE_CONFIG_DIR",
         "CLAUDE_PID",
