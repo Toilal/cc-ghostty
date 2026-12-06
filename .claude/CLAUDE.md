@@ -264,7 +264,11 @@ it needs and never import `cc_ghostty.commands` from library modules.
   starts any program (`ps` aside) without `@pytest.mark.spawns`.
 - Integration tests (`tests/integration/`, opt-in with `CC_GHOSTTY_INTEGRATION=1`, see
   `docs/development.md`) drive a real Ghostty, latest release only. Locally, only under
-  `dbus-run-session` on Linux; never point them at the user's desktop Ghostty.
+  `XDG_RUNTIME_DIR="$(mktemp -d)" dbus-run-session` on Linux; never point them at the
+  user's desktop Ghostty. Without the runtime directory of its own, the private bus's
+  accessibility bus takes the desktop's socket (`$XDG_RUNTIME_DIR/at-spi/bus`) and
+  removes it as it stops: the desktop's accessibility bus runs on, unreachable to
+  every application started since, until the user logs in again.
 - mypy is strict on `src/`, for Linux and `--platform darwin`; vermin holds `src/`
   and `bin/` to Python 3.9, older than mypy checks for. ruff (line length 88)
   formats and lints everything.
