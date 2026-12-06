@@ -137,7 +137,7 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
 ```sh
 uv sync                              # dev env (all groups)
 uv run pytest                        # tests
-uv run pre-commit run --all-files    # ruff check, ruff format, mypy
+uv run pre-commit run --all-files    # ruff check, ruff format, mypy, vermin
 claude plugin validate .             # manifest, hooks and the mod as the engine reads them
 claude plugin test .                 # the mod's tests (tests/mod/*.test.ts) against the engine
 ```
@@ -155,17 +155,18 @@ in CI): python-semantic-release derives versions and the changelog from them.
 ## Branches and releases
 
 - Work on `develop` (the default branch). Never commit or push to `main`: a ruleset
-  allows only the owner's pull requests from `develop` (merge commit only, checks
-  `main-guard`, `lint`, `commitizen`, tests); its one bypass is the release deploy key.
+  allows only the owner's pull requests from `develop` (merge commit only, check
+  `gate`, which fails unless `main-guard`, `lint`, `commitizen`, `mod`, `build` and
+  the tests succeeded); its one bypass is the release deploy key.
 - Releasing = the owner merging a pull request `develop` → `main`. The CI `release` job
   bumps the version (`pyproject.toml`, `__init__.py`, `.claude-plugin/plugin.json`),
   updates `CHANGELOG.md` and `uv.lock`, commits and tags `vX.Y.Z` (`semantic-release
   version --no-push`), then pushes both in one `git push --atomic` over SSH with the
   `RELEASE_DEPLOY_KEY` secret (environment `pypi`, limited to `main`); the run its
-  release commit triggers skips the job. `publish` (environment `pypi`, which PyPI's
-  trusted publisher names with `ci.yml`) builds from the tag, uploads to PyPI and
-  makes the GitHub release, each step safe to run twice: re-run it, or dispatch `ci`
-  on `main` with `tag`. `merge-back` merges `main` into `develop` with `GITHUB_TOKEN`.
+  release commit triggers skips the job. `package` builds from the tag with no right
+  but to read; `publish` (environment `pypi`, which PyPI's trusted publisher names
+  with `ci.yml`) uploads those files to PyPI and makes the GitHub release, each step
+  safe to run twice: re-run it, or dispatch `ci` on `main` with `tag`. `merge-back` merges `main` into `develop` with `GITHUB_TOKEN`.
   python-semantic-release is locked in `uv.lock` (group `release`), every action
   pinned to a commit. Never edit versions or `CHANGELOG.md` by hand.
 - `gh-pages` is an orphan branch holding the static site
@@ -201,17 +202,20 @@ it needs and never import `cc_ghostty.commands` from library modules.
 - **A hook must never break a Claude session**: `commands/hook.py` swallows every error
   and exits 0. Keep it fast (the hooks have a 10 s timeout).
 - **Tests never touch the real machine**: the autouse `isolated_home` fixture points
-  `HOME` and `XDG_STATE_HOME` at `tmp_path` and clears the Claude/Ghostty env vars. Never
+  `HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` at `tmp_path` and clears the
+  Claude/Ghostty env vars. Never
   spawn Ghostty in tests; test `ghostty.bootstrap_script()` output instead. It also
   stubs `procs.environ_var` (the test process runs in a real tab) and
   `claude.executable`; never send real signals (patch `os.kill`). The autouse
   `no_stray_process` fixture fails a unit test that runs `ghostty`, `gdbus` or
-  `osascript`, starts a detached process, signals a process it did not start, or
+  `osascript` (itself, or through a program it starts: stubs come first on `PATH`),
+  starts a detached process, forks, signals a process it did not start, or
   starts any program (`ps` aside) without `@pytest.mark.spawns`.
 - Integration tests (`tests/integration/`, opt-in with `CC_GHOSTTY_INTEGRATION=1`, see
   `docs/development.md`) drive a real Ghostty, latest release only. Locally, only under
   `dbus-run-session` on Linux; never point them at the user's desktop Ghostty.
-- mypy is strict on `src/`, for Linux and `--platform darwin`. ruff (line length 88)
+- mypy is strict on `src/`, for Linux and `--platform darwin`; vermin holds `src/`
+  and `bin/` to Python 3.9, older than mypy checks for. ruff (line length 88)
   formats and lints everything.
 - **Linux and macOS are both supported**: platform code goes in `ghostty/` or behind
   `procs.LINUX`; tests must pass on both (CI runs macOS too) and never call

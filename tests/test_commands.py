@@ -4,6 +4,7 @@ import io
 import json
 import os
 import signal
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -11,7 +12,16 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, ghostty, procs, registry, restore, runs, sessions
+from cc_ghostty import (
+    attention,
+    ghostty,
+    procs,
+    registry,
+    restore,
+    runs,
+    selfcmd,
+    sessions,
+)
 from cc_ghostty.cli import main
 from cc_ghostty.ghostty import linux
 from tests.test_delegate import _make_repo, _write_live_session
@@ -22,24 +32,44 @@ def not_in_claude(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(procs, "find_claude_pid", lambda: None)
 
 
-def test_help_imports_no_command(capsys: pytest.CaptureFixture[str]) -> None:
-    for name in [m for m in sys.modules if m.startswith("cc_ghostty.commands")]:
-        del sys.modules[name]
+def _command_modules_after(argv: list[str]) -> tuple[str, set[str]]:
+    """What `main(argv)` prints in a Python of its own, and the command modules that
+    Python has loaded by then."""
+    code = "\n".join(
+        [
+            f"import sys; sys.path.insert(0, {str(selfcmd.SRC)!r})",
+            "from cc_ghostty.cli import main",
+            "try:",
+            f"    main({argv!r})",
+            "except SystemExit:",
+            "    pass",
+            "print('\\nloaded:', *sorted(",
+            "    m for m in sys.modules if m.startswith('cc_ghostty.commands.')))",
+        ]
+    )
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    out, _, loaded = done.stdout.rpartition("\nloaded:")
+    return out, set(loaded.split())
 
-    with pytest.raises(SystemExit):
-        main(["restore", "--help"])
 
-    assert "--target" in capsys.readouterr().out
-    assert not [m for m in sys.modules if m.startswith("cc_ghostty.commands.")]
+@pytest.mark.spawns
+def test_help_imports_no_command() -> None:
+    out, loaded = _command_modules_after(["restore", "--help"])
+
+    assert "--target" in out
+    assert not loaded
 
 
-def test_runs_only_the_command_module(isolated_home: Path) -> None:
-    for name in [m for m in sys.modules if m.startswith("cc_ghostty.commands")]:
-        del sys.modules[name]
+@pytest.mark.spawns
+def test_runs_only_the_command_module() -> None:
+    _, loaded = _command_modules_after(["ps", "--json"])
 
-    assert main(["ps", "--json"]) == 0
-
-    loaded = {m for m in sys.modules if m.startswith("cc_ghostty.commands.")}
     assert loaded <= {"cc_ghostty.commands.ps", "cc_ghostty.commands._pick"}
     assert "cc_ghostty.commands.ps" in loaded
 

@@ -17,7 +17,7 @@ from cc_ghostty import (
     runs,
     sessions,
 )
-from cc_ghostty.cli import build_parser
+from cc_ghostty.cli import main
 from cc_ghostty.commands import doctor
 from cc_ghostty.ghostty import linux, macos
 from tests.conftest import write_account
@@ -98,8 +98,7 @@ def _record(session_id: str, **fields: object) -> None:
 
 
 def _doctor(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str]:
-    # The module patched, not one a test dropped from sys.modules imports anew.
-    code = doctor.run(build_parser().parse_args(["doctor", *args]))
+    code = main(["doctor", *args])
     return code, capsys.readouterr().out
 
 
@@ -444,3 +443,96 @@ def test_doctor_exits_0_on_warnings(
     assert "[warn]" in out
     assert "[FAIL]" not in out
     assert code == 0
+
+
+class Mac:
+    """What doctor would find on a Mac: the app, and the answers of the commands
+    its checks run there."""
+
+    def __init__(self, app: Path) -> None:
+        self.app = app
+        self.replies: dict[str, str | None] = {
+            "defaults": "1.4.0",
+            "pgrep": "4242",
+            "osascript": "1.4.0",
+        }
+        self.ran: list[list[str]] = []
+
+    def programs(self) -> list[str]:
+        return [argv[0] for argv in self.ran]
+
+
+@pytest.fixture
+def mac(machine: Machine, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Mac:
+    found = Mac(tmp_path / "Applications" / "Ghostty.app")
+    found.app.mkdir(parents=True)
+
+    def run(argv: list[str]) -> str | None:
+        found.ran.append(argv)
+        return found.replies.get(argv[0])
+
+    monkeypatch.setattr(doctor, "_run", run)
+    monkeypatch.setattr(doctor, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(macos, "APP_PATHS", (tmp_path / "elsewhere.app", found.app))
+    return found
+
+
+def test_the_ghostty_app_and_applescript_on_macos(mac: Mac) -> None:
+    found = {c.label: c for c in doctor.checks()}
+
+    app, applescript = found["Ghostty.app"], found["AppleScript"]
+    assert (app.status, app.detail) == (doctor.OK, f"{mac.app}, version 1.4.0")
+    assert (applescript.status, applescript.detail) == (doctor.OK, "Ghostty answers")
+    assert [argv[2] for argv in mac.ran if argv[0] == "defaults"] == [
+        str(mac.app / "Contents/Info")
+    ]
+    assert not found.keys() & {"ghostty", "gdbus", "Ghostty on D-Bus"}
+
+
+def test_no_ghostty_app_on_macos_fails_without_asking_further(
+    mac: Mac, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mac.app.rmdir()
+
+    check = _check("Ghostty.app")
+    code, out = _doctor(capsys)
+
+    assert (check.status, check.detail) == (doctor.FAIL, "not found in /Applications")
+    assert "AppleScript" not in out
+    assert not {"defaults", "pgrep", "osascript"} & set(mac.programs())
+    assert code == 1
+
+
+def test_a_ghostty_app_too_old_for_applescript_fails(mac: Mac) -> None:
+    mac.replies["defaults"] = "1.2.3"
+
+    check = _check("Ghostty.app")
+
+    assert check.status == doctor.FAIL
+    assert check.detail == f"{mac.app}, version 1.2.3 (AppleScript needs 1.3+)"
+
+
+def test_applescript_is_not_asked_while_ghostty_does_not_run(mac: Mac) -> None:
+    mac.replies["pgrep"] = None
+
+    check = _check("AppleScript")
+
+    assert (check.status, check.detail) == (
+        doctor.WARN,
+        "Ghostty is not running: not checked",
+    )
+    # Asking would launch it.
+    assert "osascript" not in mac.programs()
+
+
+def test_automation_refused_on_macos_fails_with_where_to_allow_it(
+    mac: Mac, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mac.replies["osascript"] = None
+
+    check = _check("AppleScript")
+    code, _ = _doctor(capsys)
+
+    assert check.status == doctor.FAIL
+    assert "allow Automation for your terminal in System Settings" in check.detail
+    assert code == 1
