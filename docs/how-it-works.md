@@ -27,8 +27,10 @@
   once, when first found gone (by the hooks, `list` and `restore`), together with
   the others found gone with them, however long each had been idle: when the
   Ghostty they ran under went, if it recorded the end of others; else at the boot,
-  for those last alive before it; else when the last of them was last alive. Records
-  are deleted 14 days after their end, never before they have one.
+  for those last alive before it; else when the last of them was last alive. The
+  first time cc-ghostty looks, nothing tells since when a session is gone: each is
+  dated when it was last alive. Records are deleted 14 days after their end, never
+  before they have one.
 - Sessions still running somewhere are skipped, using Claude Code's own registry of live
   sessions (`<config dir>/sessions/*.json`). So is a tab cc-ghostty opened whose
   session went on elsewhere since (resumed by hand): that session is restored only if
