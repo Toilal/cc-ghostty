@@ -59,6 +59,29 @@ const ROWS: [string, boolean][] = [
   ['kubectl logs -f pod | head -20', false],
   ['jest --watch', true],
   ['$RUNNER dev', false],
+
+  ['ng test --watch=false', false],
+  ['npm test -- --watchAll=false', false],
+  ['npx vitest run --watch=false', false],
+  ['grep -rn -- "--watch" src', false],
+  ['jest --watch=true', true],
+  ['jest --watchAll', true],
+
+  ['ng test --watch false', false],
+  ['jest --watchAll=0', false],
+  ['vitest --watch=no', false],
+  ['vitest --watch=False', false],
+  ['npm test -- --watch', true],
+  ['pnpm test -- --watchAll', true],
+  ['jest -- --watch', false],
+  ['node --watch server.js', true],
+  ['tsc -w', true],
+  ['tsc --watch false', false],
+  ['grep -rn "--watch" src', false],
+  ['rg -e --watchAll src', false],
+  ['git grep -n -e --watch', false],
+  ['echo --watch', false],
+  ['git status', false],
 ]
 
 for (const [command, asks] of ROWS) {
@@ -68,7 +91,7 @@ for (const [command, asks] of ROWS) {
 }
 
 test('never throws', () => {
-  for (const command of ['(', ')', '$(', '`', '"', "'", '\\', '|', '<<', 'sudo', 'env', 'uv run', 'npx', '${']) {
+  for (const command of ['(', ')', '$(', '`', '"', "'", '\\', '|', '<<', 'sudo', 'env', 'uv run', 'npx', '${', '--watch', 'jest --watch=', 'npm test --']) {
     expect(() => watched(command)).not.toThrow()
   }
 })

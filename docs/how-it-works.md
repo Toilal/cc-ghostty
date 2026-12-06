@@ -359,7 +359,10 @@ or **New tab** (each remembered and restored like any tab cc-ghostty opens). A g
 --watch`…). It reads each command of the line (after `&&`, `;`, a newline, inside
 `( )` or `$( )`, after `then`), past `VAR=value` and wrappers (`env`, `sudo`, `uv run`,
 `npx`…), its program by name whatever its path; text in quotes, heredocs and comments
-do not count. A command that ends by itself is let through: `--help` or `--version`,
+do not count, nor does a `--watch` among the words `grep`, `echo` or `git` are given, or
+after a bare `--` (but for `npm`, `pnpm`, `yarn`, `bun` and their kin, which hand these
+words on). A command that ends by itself is let through: `--help` or `--version`,
+`--watch=false`,
 `ssh host cmd`, `docker compose up -d`, `tail -f log | grep -m1 ready`, a login reading
 its secret from stdin. "Run it here" is remembered for that command in this session.
 

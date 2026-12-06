@@ -132,6 +132,32 @@ function hasOption(args: readonly string[], long: readonly string[], short = '',
   })
 }
 
+const OFF = new Set(['false', '0', 'no'])
+const WATCH_OPTION = /^--watch(?:All)?(?:=(.*))?$/
+
+/** Whether `args` turn a watch mode on: `--watch` or `--watchAll`, unless valued
+ * `false`, `0` or `no` (`--watch=false`, `--watch false`). */
+function watching(args: readonly string[]): boolean {
+  return args.some((arg, k) => {
+    const option = WATCH_OPTION.exec(arg)
+    return option !== null && !OFF.has((option[1] ?? args[k + 1] ?? '').toLowerCase())
+  })
+}
+
+/** Programs handing the words after a bare `--` to the command they run; to any
+ * other program these words are operands, never options. */
+const FORWARDERS = new Set(['npm', 'pnpm', 'yarn', 'bun', 'cargo', 'nx', 'turbo', 'task'])
+
+/** Programs whose words are text to find, print or record: a `--watch` among them
+ * is no option. */
+const TEXT_PROGRAMS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'echo', 'printf', 'git'])
+
+/** The words of `args` the program `name` may read as its options. */
+function optionWords(name: string, args: readonly string[]): readonly string[] {
+  const end = args.indexOf('--')
+  return end < 0 || FORWARDERS.has(name) ? args : args.slice(0, end)
+}
+
 /** Scripts and make targets that start a server or a watcher, compared whole:
  * `dev:build` is none. */
 const SCRIPTS = new Set(['dev', 'start', 'serve', 'watch'])
@@ -217,7 +243,7 @@ const RULES = new Map<string, Rule>([
   ['python', python],
   ['django-admin', args => first(args) === 'runserver'],
   ['make', args => SCRIPTS.has(first(args, ['-C', '--directory', '-f', '--file', '--makefile', '-I', '--include-dir', '-o', '-W']))],
-  ['tsc', args => hasOption(args, ['--watch'], 'w')],
+  ['tsc', args => hasOption(args, [], 'w')],
 ])
 
 /** A program that ends once it has what it wants, cutting short what pipes into it. */
@@ -240,7 +266,8 @@ function watchedSimple(command: readonly string[], then: readonly (readonly stri
   const [name = '', ...args] = command
   if (hasOption(args, ['--help', '--version']) || then.some(ends)) return false
   const program = /^python[0-9.]*$/.test(name) ? 'python' : name
-  return (RULES.get(program)?.(args) ?? false) || hasOption(args, ['--watch', '--watchAll'])
+  if (RULES.get(program)?.(args)) return true
+  return !TEXT_PROGRAMS.has(name) && watching(optionWords(name, args))
 }
 
 /** Whether a command line runs a command that keeps running, is watched or needs a
