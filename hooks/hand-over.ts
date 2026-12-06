@@ -53,6 +53,14 @@ const HANDED_OVER_BY = { plugin: 'ghostty', key: 'handedOverBy' } as const
  * send: not a relay's event, whose text a third party may have written. */
 export const PEER_ORIGINS: ReadonlySet<string> = new Set(['peer', 'peer-send-message'])
 
+const TASK_HEADING = 'Task handed over'
+
+/** What a handed-over task starts with, in a new tab's prompt as in a message to an
+ * open one: the session reading it must not take it for words its user typed. */
+const taskHeading = (here: string | null) =>
+  `${TASK_HEADING} from ${here ? `the Claude session on ${here}` : 'another Claude session'} ` +
+  '(sent by that session, not typed here by the user):'
+
 /** How a task names the session it came from, for its reports: written at the end
  * of the task, read back from the message carrying it. */
 const reportBackTo = (id: string) => `with the ${REPORT_TOOL} tool, session_id "${id}"`
@@ -146,6 +154,21 @@ async function pickTab(
   return { tab: open.find(o => o.label === label), words }
 }
 
+const SHOWN_CHARACTERS = 600
+const SHOWN_LINES = 12
+
+/** The task as the question shows it: whole when short, else its beginning, with
+ * how much of it that is and that the rest is sent too. */
+function shownTask(task: string): string {
+  const whole = task.trim()
+  const beginning = whole.split('\n').slice(0, SHOWN_LINES).join('\n').slice(0, SHOWN_CHARACTERS).trimEnd()
+  if (beginning.length === whole.length) return `with this task:\n\n${whole}`
+  return (
+    `with a task whose first ${beginning.length} characters of ${whole.length} follow ` +
+    `(the rest is sent too):\n\n${beginning}…`
+  )
+}
+
 /** Asks where the task goes, offering first what the user said (`where`). An open
  * tab the task cannot be delivered to is dropped from the choices, and the user asked again. */
 export async function handOver(
@@ -161,8 +184,7 @@ export async function handOver(
   const labels = tabLabels(listed)
   let open: OpenTab[] = listed.map((session, i) => ({ session, label: labels[i] ?? session.session_id }))
   const unreachable: string[] = []
-  const task = prompt + (await reportBackNote($, s))
-  const from = here ? ` from the Claude session on ${here}` : ''
+  const task = `${taskHeading(here)}\n\n${prompt}${await reportBackNote($, s)}`
   const inWords = (words: string): HandedOver => ({
     unreachable,
     refused: inOwnWords(`where the work on ${target.root} should be done`, words),
@@ -170,7 +192,7 @@ export async function handOver(
   // What the user said goes first; the question is asked all the same, since `where`
   // is the model's word: a new tab starts a session on the model's text.
   const named = where === 'new-tab' ? NEW_TAB : where === 'open-tab' ? EXISTING_TAB : undefined
-  let question = `This is work on ${repo}, outside ${basename(here ?? '')}: "${firstLine(prompt)}". Where should it be done?`
+  let question = `This is work on ${repo}, outside ${basename(here ?? '')}, ${shownTask(prompt)}\n\nWhere should it be done?`
   for (;;) {
     const choices = handOverChoices(repo, open)
     const said = choices.find(o => o.label === named)
@@ -191,7 +213,7 @@ export async function handOver(
     const tab = picked.tab
     if (!tab) return { unreachable }
     const sent = await $.session
-      .send({ to: { sessionId: tab.session.session_id }, text: `Task handed over${from}:\n\n${task}` })
+      .send({ to: { sessionId: tab.session.session_id }, text: task })
       .catch((error: unknown) => ({
         isDelivered: false as const,
         reason: error instanceof Error ? error.message : String(error),
@@ -223,11 +245,6 @@ export function unreachableNote(unreachable: readonly string[]): string {
   if (!unreachable.length) return ''
   const tabs = unreachable.length === 1 ? 'tab' : 'tabs'
   return ` The task could not be delivered to the open Claude ${tabs} ${unreachable.join(', ')}.`
-}
-
-function firstLine(text: string, max = 80): string {
-  const line = text.trim().split('\n')[0] ?? ''
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }
 
 /** What a handed-over task ends with: how to keep the session handing it over posted. */

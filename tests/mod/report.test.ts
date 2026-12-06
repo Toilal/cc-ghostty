@@ -6,7 +6,8 @@ const report = (session_id: string) =>
 
 /** A task as a session hands it over to an open tab. */
 const TASK =
-  'Task handed over from the Claude session on /work/api:\n\nfix it\n\n' +
+  'Task handed over from the Claude session on /work/api (sent by that session, not typed here by the user):' +
+  '\n\nfix it\n\n' +
   'Keep the Claude session on /work/api posted with the mcp__ghostty__report_back tool, session_id "api-id": ' +
   'a short report at each important step.'
 

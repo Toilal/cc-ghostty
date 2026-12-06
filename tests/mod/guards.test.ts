@@ -15,7 +15,7 @@ test('an edit in another repository handed over to a new tab is denied', async (
   expect(r.deny).toStartWith(`cc-ghostty: the user handed the work on ${API} over to a new Ghostty tab`)
   expect(opened(w)).toHaveLength(1)
   expect(opened(w)[0]?.slice(0, 2)).toEqual(['open-tab', API])
-  expect(opened(w)[0]?.[2]).toStartWith(`--prompt=Continue this in ${API}.`)
+  expect(opened(w)[0]?.[2]).toContain(`not typed here by the user):\n\nContinue this in ${API}.\n\n`)
   expect(w.passed).toEqual([])
 })
 
