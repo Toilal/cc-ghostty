@@ -417,7 +417,10 @@ Claude Code:
   Claude session sent a message:`, then `<cross-session-message from=… from-plugin=…>`
   around the text sent.
 - A mod's `$.tool.check` is a query: rules, mode and settings, no `PreToolUse` hook, no
-  classifier. Its `$.tool.call` raises `classic.PreToolUse` and the plugin's other
+  classifier. In auto mode it answers `ask` for a command no rule allows, a read
+  inside the working directories included, and a tool's `tool.check` answering that
+  `ask` goes to auto mode's classifier, no dialog (verified in a live session,
+  Claude Code 2.1.337). Its `$.tool.call` raises `classic.PreToolUse` and the plugin's other
   hooks (`next.origin.plugin` names the caller), and opens no dialog: per the API docs
   every ask on it becomes an allow and deny rules do not cover it, while `claude
   plugin test` refuses an ask nobody answers (verified there, not in a live session).
