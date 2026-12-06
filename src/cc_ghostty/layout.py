@@ -42,7 +42,9 @@ class Snapshot:
 
 
 def title_key(title: str) -> str:
-    """A tab title without the status glyph Claude Code puts in front (✳, ◐…)."""
+    """A tab title without the glyph in front: Claude Code's status (✳, ◐…) or a
+    command tab's ▶. A name is compared with a title through it too, since it may
+    start with such characters itself (`[api]`, `#42-fix`)."""
     return _GLYPHS.sub("", title).strip()
 
 
@@ -85,9 +87,9 @@ def match(
     by_name: dict[str, list[str]] = {}
     for session in live:
         if session.name:
-            by_name.setdefault(session.name, []).append(session.session_id)
+            by_name.setdefault(title_key(session.name), []).append(session.session_id)
     for record in command_tabs:
-        by_name.setdefault(record.name, []).append(record.key)
+        by_name.setdefault(title_key(record.name), []).append(record.key)
     by_title: dict[str, list[str]] | None = None
 
     def lookup(key: str) -> str | None:
@@ -102,13 +104,15 @@ def match(
                     if session.name:
                         continue
                     if title := _transcript_title(session):
-                        by_title.setdefault(title, []).append(session.session_id)
+                        by_title.setdefault(title_key(title), []).append(
+                            session.session_id
+                        )
             ids = by_title.get(key)
         return ids[0] if ids and len(ids) == 1 else None
 
     windows = []
     for window in titles:
-        ids = [sid for t in window if (sid := lookup(title_key(t)))]
+        ids = [sid for t in window if (key := title_key(t)) and (sid := lookup(key))]
         if ids:
             windows.append(list(dict.fromkeys(ids)))
     return windows

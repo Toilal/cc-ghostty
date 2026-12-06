@@ -312,13 +312,13 @@ def _known_tab_surface(title: str) -> str | None:
         found = {
             r.ghostty_surface_id
             for r in runs.live("command")
-            if r.name == key and r.ghostty_surface_id
+            if layout.title_key(r.name) == key and r.ghostty_surface_id
         }
     else:
         found = {
             s.ghostty_surface_id
             for s in sessions.live()
-            if s.name == key and s.ghostty_surface_id
+            if s.name and layout.title_key(s.name) == key and s.ghostty_surface_id
         }
     return found.pop() if len(found) == 1 else None
 
