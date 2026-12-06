@@ -10,14 +10,16 @@ import pytest
 from cc_ghostty import (
     __version__,
     attention,
+    ghostty,
     idle,
     procs,
     registry,
+    runs,
     sessions,
 )
 from cc_ghostty.cli import build_parser
 from cc_ghostty.commands import doctor
-from cc_ghostty.ghostty import linux
+from cc_ghostty.ghostty import linux, macos
 from tests.conftest import write_account
 
 EMAIL = "jane.doe@example.com"
@@ -54,7 +56,10 @@ def machine(monkeypatch: pytest.MonkeyPatch) -> Machine:
     monkeypatch.setattr(doctor, "sys", SimpleNamespace(platform="linux"))
     monkeypatch.setattr(shutil, "which", which)
     monkeypatch.setattr(linux, "pane_config_included", lambda: True)
-    monkeypatch.setattr(linux, "accessible_windows", lambda with_tabs: found.windows)
+    monkeypatch.setattr(
+        linux, "accessible_windows", lambda with_tabs=True: found.windows
+    )
+    monkeypatch.setattr(ghostty, "backend", linux.LinuxBackend)
     monkeypatch.setattr(idle, "seconds", lambda: found.idle)
     monkeypatch.setattr(
         "cc_ghostty.waiting.watcher.is_watching", lambda: found.watching
@@ -70,12 +75,14 @@ def _check(label: str) -> doctor.Check:
     return found[0]
 
 
-def _session(session_id: str, in_ghostty: bool = True) -> sessions.Session:
+def _session(
+    session_id: str, in_ghostty: bool = True, name: str | None = "api"
+) -> sessions.Session:
     return sessions.Session(
         session_id=session_id,
         pid=100,
         cwd="/work/api",
-        name="api",
+        name=name,
         account=None,
         config_dir=None,
         repo="/work/api",
@@ -285,6 +292,130 @@ def test_the_mod_not_loaded(machine: Machine) -> None:
 
     assert check.status == doctor.WARN
     assert "Claude Code 2.1.332+, then `/reload-plugins`" in check.detail
+
+
+def _tabs_shown(machine: Machine, *titles: str) -> None:
+    machine.windows = [{"title": titles[0], "active": True, "tabs": list(titles)}]
+
+
+def test_sessions_matched_to_their_tabs_are_counted(machine: Machine) -> None:
+    machine.live = [
+        _session("s1", name="api"),
+        _session("s2", name="web"),
+        _session("s3", in_ghostty=False, name="docs"),
+    ]
+    _tabs_shown(machine, "✳ api", "◐ web", "vim")
+
+    check = _check("tabs")
+
+    assert check.status == doctor.OK
+    assert check.detail == "2 of 2 sessions matched a tab"
+
+
+def test_a_session_no_tab_is_titled_after_is_named(machine: Machine) -> None:
+    machine.live = [
+        _session("s1", name="api"),
+        _session("s2", name="web"),
+        _session("0123456789", name=None),
+    ]
+    _tabs_shown(machine, "✳ api", "vim")
+
+    check = _check("tabs")
+
+    assert check.status == doctor.OK
+    assert check.detail == (
+        "1 of 3 sessions matched a tab; unmatched: 'web', an unnamed session (01234567)"
+    )
+
+
+def test_two_sessions_sharing_a_name_are_told_as_the_reason(machine: Machine) -> None:
+    machine.live = [
+        _session("s1", name="api"),
+        _session("s2", name="api"),
+        _session("s3", name="web"),
+    ]
+    _tabs_shown(machine, "✳ api", "✳ api", "◐ web")
+
+    check = _check("tabs")
+
+    assert check.status == doctor.WARN
+    assert check.detail == (
+        "1 of 3 sessions matched a tab; unmatched: 'api' (2 sessions share this name)"
+    )
+
+
+def test_a_command_tab_named_as_a_session_is_told_as_the_reason(
+    machine: Machine,
+) -> None:
+    machine.live = [_session("s1", name="dev"), _session("s2", name="web")]
+    tab = runs.create("command", "/work/api", "npm run dev", "dev")
+    tab.pid = 100
+    tab.save()
+    _tabs_shown(machine, "✳ dev", "▶ dev", "◐ web")
+
+    check = _check("tabs")
+
+    assert check.status == doctor.WARN
+    assert "unmatched: 'dev' (a command tab has this name too)" in check.detail
+
+
+def test_no_session_matching_a_tab_is_a_problem(
+    machine: Machine, capsys: pytest.CaptureFixture[str]
+) -> None:
+    machine.live = [_session("s1", name="api"), _session("s2", name="web")]
+    _tabs_shown(machine, "Claude Code", "Claude Code")
+
+    check = _check("tabs")
+    _, out = _doctor(capsys)
+
+    assert check.status == doctor.WARN
+    assert check.detail == (
+        "0 of 2 sessions matched a tab; unmatched: 'api', 'web': no tab order, no "
+        "automatic switch"
+    )
+    assert re.search(r"^\[warn\] tabs +0 of 2 sessions matched a tab", out, re.M)
+
+
+def test_tabs_that_cannot_be_read_are_not_matched(machine: Machine) -> None:
+    machine.live = [_session("s1")]
+    machine.windows = None
+
+    check = _check("tabs")
+
+    assert check.status == doctor.WARN
+    assert "not checked" in check.detail
+
+
+def test_tabs_are_not_read_without_a_session_in_ghostty(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    machine.live = [_session("s1", in_ghostty=False)]
+    monkeypatch.setattr(ghostty, "backend", lambda: pytest.fail("Ghostty asked"))
+
+    check = _check("tabs")
+
+    assert check.status == doctor.OK
+    assert check.detail == "no session in Ghostty to match"
+
+
+def test_on_macos_the_tabs_are_read_by_the_script_that_leaves_ghostty_closed(
+    machine: Machine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    machine.live = [_session("s1", name="api"), _session("s2", name="web")]
+    scripts: list[str] = []
+
+    def osascript(script: str, *args: str) -> str:
+        scripts.append(script)
+        return "1\t✳ api\n1\t◐ web\n2\tvim"
+
+    monkeypatch.setattr(macos, "osascript", osascript)
+    monkeypatch.setattr(ghostty, "backend", macos.MacOSBackend)
+
+    check = _check("tabs")
+
+    assert check.detail == "2 of 2 sessions matched a tab"
+    assert scripts == [macos.LAYOUT]
+    assert macos.NOT_RUNNING_GUARD in macos.LAYOUT
 
 
 def test_sessions_on_another_plugin_version_warn(machine: Machine) -> None:

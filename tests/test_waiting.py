@@ -566,6 +566,39 @@ def test_the_log_tells_why_a_switch_was_called_off(
     assert "call off the switch to web: Stay pressed" in out
 
 
+def _unmatched_title_events() -> list[str]:
+    return [e for e in files.events(50) if "has matched no session" in e]
+
+
+def test_a_focused_title_matching_no_session_for_a_minute_is_logged_once(
+    desktop: Desktop,
+) -> None:
+    desktop.focused = "Claude Code"
+    watching = _watcher(desktop)
+
+    _run(watching, desktop, [(second, 0) for second in range(59)])
+    assert _unmatched_title_events() == []
+    _run(watching, desktop, [(second, 0) for second in range(59, 200)])
+
+    (event,) = _unmatched_title_events()
+    assert "title '✳ Claude Code' has matched no session for 60 s" in event
+    assert "`cc-ghostty doctor`" in event
+
+
+def test_a_title_matching_a_session_now_and_then_is_no_mismatch(
+    desktop: Desktop,
+) -> None:
+    watching = _watcher(desktop)
+
+    for second in range(200):
+        desktop.focused = "api" if second % 50 == 0 else "vim"
+        watching.tick(T0 + second)
+    desktop.focused = None
+    _run(watching, desktop, [(second, 0) for second in range(200, 300)])
+
+    assert _unmatched_title_events() == []
+
+
 @pytest.mark.parametrize(
     ("change", "why"),
     [

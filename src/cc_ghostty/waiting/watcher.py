@@ -83,9 +83,36 @@ class Decision:
     switch: files.Pending | None = None
 
 
+UNMATCHED_TITLE_SECONDS = 60.0
+
+
+class UnmatchedTitle:
+    """Logs, once, a focused terminal whose title has led to no session for
+    UNMATCHED_TITLE_SECONDS while sessions run in Ghostty: a shell, or titles that
+    no longer show the sessions' names."""
+
+    def __init__(self) -> None:
+        self.since: float | None = None
+        self.logged = False
+
+    def note(self, seen: Seen) -> None:
+        if not seen.title or seen.current or not any(s.in_ghostty for s in seen.live):
+            self.since = None
+        elif self.since is None:
+            self.since = seen.now
+        elif not self.logged and seen.now - self.since >= UNMATCHED_TITLE_SECONDS:
+            self.logged = True
+            files.log_event(
+                f"the focused terminal's title {seen.title!r} has matched no session "
+                f"for {UNMATCHED_TITLE_SECONDS:g} s: `cc-ghostty doctor` tells which "
+                "sessions match a tab"
+            )
+
+
 class Watcher:
     def __init__(self, backend: Backend) -> None:
         self.backend = backend
+        self.unmatched_title = UnmatchedTitle()
         self.home: str | None = None
         self.pending: files.Pending | None = None
         self.activity = idle.Activity()
@@ -267,6 +294,7 @@ class Watcher:
         band's list (`sessions.json`), which it returns."""
         if seen.gone_from_trail:
             files.write_trail(seen.trail)
+        self.unmatched_title.note(seen)
         self.follow_tabs(seen.now, seen.title, seen.live)
         if seen.current and seen.current in seen.states:
             attention.mark_served(seen.current, seen.states[seen.current])
