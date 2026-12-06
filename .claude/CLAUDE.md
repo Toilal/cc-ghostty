@@ -219,6 +219,12 @@ it needs and never import `cc_ghostty.commands` from library modules.
   function declarations (in an imported file too), `$` never stored, and a state
   value the state library reads or writes (`read`, `update`) named by an `atom` in
   the file that uses it: `register.ts` and `watcher.ts` each name the band's two.
+- **The mod and the CLI are tested against the same fixtures** (`tests/fixtures/*.ts`,
+  JSON after `export default`: a mod test imports only code): the command lines the
+  mod and `hooks/hooks.json` run (`cli-forms.ts`), `route`'s output and the watcher's
+  files. `tests/mod/world.ts` refuses a `cc-ghostty` command line that follows no
+  form, `tests/test_contract.py` parses each form and compares what Python writes.
+  A command line the mod runs, or a file it reads, changes there first.
 
 ## Hard-won facts (verified on Ghostty 1.4.0 GTK, Claude Code 2.1)
 
@@ -299,15 +305,15 @@ Claude Code:
 - A mod hears `session.state` (`busy`, `waiting` with `waitingFor`, `idle`) on each
   change; a session starts `idle` without the event. `prompt.edit` fires on each key
   typed in the prompt box, `$.prompt.read()` gives the draft.
+- The mod test kit (Claude Code 2.1.337) raises no `ui.key`: a test reaches the
+  walking keys through `$.prompt.edit` (the keypad's digits), the band's buttons
+  (the same `walk`) and the pure `walkStep` and `takesKeys`.
 - A mod's `$.session.send({ to: { sessionId } })` delivers a message to another local
   session, as SendMessage does (per the API docs; not yet verified across
   `CLAUDE_CONFIG_DIR`s). Per the same docs, the receiver's `session.receive` reads it
   with the origin `{ kind: 'peer', plugin }`, the plugin's name being the sender's claim.
 - A mod's `$.tool.check` is a query: rules, mode and settings, no `PreToolUse` hook, no
   classifier. Its `$.tool.call` raises `classic.PreToolUse` and the plugin's other
-- The mod test kit (Claude Code 2.1.337) raises no `ui.key`: a test reaches the
-  walking keys through `$.prompt.edit` (the keypad's digits), the band's buttons
-  (the same `walk`) and the pure `walkStep` and `takesKeys`.
   hooks (`next.origin.plugin` names the caller), and opens no dialog: per the API docs
   every ask on it becomes an allow and deny rules do not cover it, while `claude
   plugin test` refuses an ask nobody answers (verified there, not in a live session).
