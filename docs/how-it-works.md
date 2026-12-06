@@ -411,7 +411,12 @@ leaves a Ghostty you quit closed.
   terminal may control Ghostty. `macos-applescript = false` in Ghostty's config turns
   AppleScript off, and cc-ghostty with it.
 - A split opens beside the calling session's terminal, whichever tab is selected,
-  then gives the focus back to the terminal that had it.
+  then gives the focus back to the terminal that had it. When that terminal cannot
+  be told (no title or directory of its own), the split fails and opens nothing;
+  from outside any session, it splits the focused terminal.
+- A script that fails or does not answer within 30 s ends the command with one line
+  (a refused Automation permission is named), and `close` then leaves the session
+  recorded as running.
 - Process information comes from `ps` (there is no `/proc`): one per process, or,
   for a poll looking at many (the watcher, a tab's launcher, `signal`), one table of
   every process. Claude Code's `procStart` cannot be compared with what `ps` gives,
@@ -441,7 +446,8 @@ Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):
   (`pane-pending.sh`, with a deadline), points `command` at a dispatcher
   (`ghostty-pane.sh`), reloads the config (D-Bus `reload-config`), brings this
   session's pane to the front, splits its window, waits for the pending script to be
-  taken, then empties `command` and reloads again. The dispatcher takes the pending
+  taken, then empties `command` and reloads again; a script no pane took within
+  10 s is taken back and the split fails. The dispatcher takes the pending
   script by renaming it and runs it in a login shell, unless its deadline is past;
   with nothing pending it gives a login shell. A lock keeps two splits apart; a tab
   you would open in that instant would start the session instead of the pane.

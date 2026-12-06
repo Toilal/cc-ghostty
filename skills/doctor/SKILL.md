@@ -33,6 +33,9 @@ Summarize: what is fine in one line, then each `warn` or `FAIL` with what to do:
 - `watcher` warning: run `cc-ghostty waiting log` and summarize its last lines.
 - `mod` warning: Claude Code too old, or the plugin not reloaded: `/reload-plugins`
   in each session.
+- `tabs` warning: sessions are matched to Ghostty's tabs by the name in the tab's
+  title. Sessions sharing a name: `/rename` one. None matched: no tab order, no
+  automatic switch, no restoring tabs in their windows.
 - `versions` warning: sessions run another plugin version than this cc-ghostty;
   `/reload-plugins` in them, or update the CLI (`uv tool upgrade cc-ghostty`).
 - A login shell finding another `claude`: informational, new tabs run the one shown.

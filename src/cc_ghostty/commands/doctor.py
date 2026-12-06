@@ -14,9 +14,12 @@ from cc_ghostty import (
     __version__,
     attention,
     claude,
+    ghostty,
     idle,
+    layout,
     redact,
     registry,
+    runs,
     sessions,
 )
 from cc_ghostty.waiting import watcher
@@ -282,6 +285,47 @@ def _mod(in_ghostty: list[sessions.Session], watching: bool) -> Check:
     return Check(OK, "mod", f"{reporting} of {len(recorded)} report their state")
 
 
+def _tabs(live: list[sessions.Session]) -> Check:
+    """Whether tab titles lead to sessions: the tab order, the session that has the
+    keyboard, the visited mark and the layout `restore` follows all come from it."""
+    label = "tabs"
+    in_ghostty = [s for s in live if s.in_ghostty]
+    if not in_ghostty:
+        return Check(OK, label, "no session in Ghostty to match")
+    titles = ghostty.backend().layout()
+    if not any(titles):
+        return Check(WARN, label, "not checked: Ghostty's tabs cannot be read")
+    tabs = runs.live("command")
+    matched = {sid for window in layout.match(titles, live, tabs) for sid in window}
+    missing = [s for s in in_ghostty if s.session_id not in matched]
+    detail = (
+        f"{len(in_ghostty) - len(missing)} of {len(in_ghostty)} sessions matched a tab"
+    )
+    if not missing:
+        return Check(OK, label, detail)
+    named = Counter(s.name for s in live if s.name)
+    tab_names = {tab.name for tab in tabs}
+    told, clashes = [], False
+    for session in missing:
+        if not session.name:
+            told.append(f"an unnamed session ({session.session_id[:8]})")
+        elif named[session.name] > 1:
+            clashes = True
+            told.append(
+                f"'{session.name}' ({named[session.name]} sessions share this name)"
+            )
+        elif session.name in tab_names:
+            clashes = True
+            told.append(f"'{session.name}' (a command tab has this name too)")
+        else:
+            told.append(f"'{session.name}'")
+    detail += f"; unmatched: {', '.join(dict.fromkeys(told))}"
+    if len(missing) == len(in_ghostty):
+        return Check(WARN, label, f"{detail}: no tab order, no automatic switch")
+    # Not a problem by itself: on Linux a tab is titled after one of its panes only.
+    return Check(WARN if clashes else OK, label, detail)
+
+
 def _versions(records: list[registry.SessionRecord]) -> Check:
     running = Counter(
         r.plugin_version for r in records if r.plugin_version and r.running
@@ -313,6 +357,7 @@ def checks() -> list[Check]:
         _idle_time(options),
         _watcher(in_ghostty, options, watching),
         _mod(in_ghostty, watching),
+        _tabs(live),
         _versions(records),
     ]
 

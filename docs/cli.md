@@ -167,7 +167,8 @@ cc-ghostty setup          # Linux: let split open panes (one include line in Gho
 Linux, Ghostty.app and AppleScript on macOS), the pane include, which `claude` new
 tabs run and its version, the Claude accounts, the hook records, the idle time
 `auto_switch` needs, whether the watcher runs and the mod reports the sessions'
-states, and whether the running sessions' plugin is this cc-ghostty's version. It
+states, how many sessions it matched to a Ghostty tab by their title (naming the
+others), and whether the running sessions' plugin is this cc-ghostty's version. It
 exits 1 on a `FAIL` only.
 
 `doctor` and `waiting log` print what an issue needs: by default, the home directory
