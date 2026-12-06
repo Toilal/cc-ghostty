@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The band of your sessions · cc-ghostty</title>
+  <meta name="description" content="The band of your Claude Code sessions under the prompt in Ghostty: what it shows, the keys that walk it, its options and the automatic switches.">
+  <meta name="theme-color" content="#1d1f25">
+  <link rel="icon" href="../favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="The band of your sessions · cc-ghostty">
+  <meta property="og:description" content="The band of your Claude Code sessions under the prompt in Ghostty: what it shows, the keys that walk it, its options and the automatic switches.">
+  <meta property="og:image" content="https://toilal.github.io/cc-ghostty/media/social.jpg">
+  <meta property="og:url" content="https://toilal.github.io/cc-ghostty/docs/band.html">
+  <meta property="og:site_name" content="cc-ghostty">
+  <meta property="og:image:alt" content="Claude Code in Ghostty, with one tab per project and each dev server in a pane on the right">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="The band of your sessions · cc-ghostty">
+  <meta name="twitter:description" content="The band of your Claude Code sessions under the prompt in Ghostty: what it shows, the keys that walk it, its options and the automatic switches.">
+  <link rel="canonical" href="https://toilal.github.io/cc-ghostty/docs/band.html">
+  <link rel="preload" href="../fonts/ubuntu-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/ubuntu-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../docs.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+
+  <div class="window">
+    <header class="tabbar">
+      <nav aria-label="Documentation">
+        <ul>
+          <li><a href="../"><img src="../favicon-32.png" alt="" width="18" height="18">cc-ghostty</a></li>
+          <li><a href="band.html" aria-current="page">The band</a></li>
+          <li><a href="cli.html">Command line reference</a></li>
+          <li><a href="configuration.html">Configuration</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="how-it-works.html">How it works</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </nav>
+      <a class="repo" href="https://github.com/Toilal/cc-ghostty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+    </header>
+
+    <main id="content" class="doc with-toc">
+      <nav class="toc toc-fold" aria-label="On this page">
+        <details>
+          <summary>On this page</summary>
+          <ol>
+            <li class="level-2"><a href="#what-it-shows">What it shows</a></li>
+            <li class="level-2"><a href="#keys">Keys</a></li>
+            <li class="level-3"><a href="#keys-that-may-not-reach-claude-code">Keys that may not reach Claude Code</a></li>
+            <li class="level-2"><a href="#options">Options</a></li>
+            <li class="level-2"><a href="#taken-to-them-once-you-are-idle">Taken to them once you are idle</a></li>
+          </ol>
+        </details>
+      </nav>
+      <nav class="toc toc-side" aria-label="On this page">
+        <p class="toc-title">On this page</p>
+        <ol>
+          <li class="level-2"><a href="#what-it-shows">What it shows</a></li>
+          <li class="level-2"><a href="#keys">Keys</a></li>
+          <li class="level-3"><a href="#keys-that-may-not-reach-claude-code">Keys that may not reach Claude Code</a></li>
+          <li class="level-2"><a href="#options">Options</a></li>
+          <li class="level-2"><a href="#taken-to-them-once-you-are-idle">Taken to them once you are idle</a></li>
+        </ol>
+      </nav>
+      <article class="prose">
+        <svg class="prompt" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 6 L28 18 L4 30" /><path d="M36 36 H62" /></svg>
+<h1 id="the-band-of-your-sessions">The band of your sessions</h1>
+<p>Once a second Claude session is open in Ghostty, every session shows the band: at the
+right end of the line under the prompt, where Claude Code shows its modes, the
+sessions before and after this one; on the row below, the sessions at work, the
+questions waiting and a dot per session.</p>
+<img src="media/band.svg" alt="The band under the prompt: the sessions before and after this one, 3 sessions working, a question from api, a dot per session" width="760">
+<h2 id="what-it-shows">What it shows <a class="anchor" href="#what-it-shows" aria-label="Link to this section: What it shows">#</a></h2>
+<ul>
+<li><strong>A dot per session</strong>, the full one the session you are in: a heavy orange <code>⭘</code> asks
+you something (a question, a permission), a dotted green <code>◌</code> finished its turn and
+waits for a prompt, a heavy red <code>⭘</code> is at work. Past a few sessions, the band counts
+them instead.</li>
+<li><strong>The session picked and its neighbours</strong>: the name of the session shown, between
+the ones before and after it, with the keys that reach them.</li>
+<li><strong>The questions waiting</strong>, in orange: <code>? api, web (Ctrl ↑)</code>, the oldest first, three
+named at most, then <code>+N</code>.</li>
+<li><strong>How many sessions are at work</strong>, from two: <code>3 sessions working (Ctrl ↓)</code>, a
+session asking a question counting as at work.</li>
+<li><strong>The countdown of an automatic switch</strong> (<code>auto_switch</code>), by the session it goes to.</li>
+</ul>
+<h2 id="keys">Keys <a class="anchor" href="#keys" aria-label="Link to this section: Keys">#</a></h2>
+<p>Typed at the prompt, with the keys the <code>keyboard</code> plugin option picks: with a modifier, even with a draft in the box; the keypad's keys alone (<code>pad</code>), in the empty box only.</p>
+<div class="table-scroll" role="region" aria-label="Table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th><code>ctrl-arrow</code> (default)</th>
+<th><code>shift-arrow</code>, <code>alt-arrow</code></th>
+<th><code>pad</code>, <code>ctrl-pad</code>, <code>shift-pad</code>, <code>alt-pad</code></th>
+<th>Takes you to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ctrl+← Ctrl+→</td>
+<td>Shift or Alt with ← →</td>
+<td><code>4</code> <code>6</code></td>
+<td>the session before or after, round the list</td>
+</tr>
+<tr>
+<td>Ctrl+Home Ctrl+End, Alt+← Alt+→</td>
+<td>Shift or Alt with Home, End</td>
+<td><code>7</code> <code>9</code></td>
+<td>the first or the last</td>
+</tr>
+<tr>
+<td>Ctrl+↑</td>
+<td>Shift or Alt with ↑</td>
+<td><code>0</code></td>
+<td>the questions waiting, one after the other</td>
+</tr>
+<tr>
+<td>Ctrl+↓</td>
+<td>Shift or Alt with ↓</td>
+<td><code>1</code></td>
+<td>the next session at work, round them: to follow your agents</td>
+</tr>
+<tr>
+<td></td>
+<td></td>
+<td><code>5</code></td>
+<td>the automatic switches again, after walking by hand (with the arrows, the band's ↻ Auto)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li>With <code>ctrl-pad</code>, <code>shift-pad</code> or <code>alt-pad</code>, the keypad's keys need that modifier. The
+band names the keys of the option's choice; the others type as ever.</li>
+<li>Hold a key down to run along the list, the session picked shown between the
+arrows: its tab comes to the front once you let go. A key typed as the band goes
+away is dropped, not typed.</li>
+<li>Answer the question Ctrl+↑ took you to and you go on to the next one waiting, then
+back where you were once none is left; a question you dismiss, or chat about, keeps
+you there.</li>
+</ul>
+<h3 id="keys-that-may-not-reach-claude-code">Keys that may not reach Claude Code <a class="anchor" href="#keys-that-may-not-reach-claude-code" aria-label="Link to this section: Keys that may not reach Claude Code">#</a></h3>
+<ul>
+<li>Ghostty binds Alt with the digits to its tabs (<code>goto_tab</code>) and Ctrl+0 to
+<code>reset_font_size</code>; with Num Lock on, Shift turns the keypad's digits into arrows.</li>
+<li>Ghostty binds Shift with the arrows to <code>adjust_selection</code>, and Shift with Home and End
+to scrolling: with <code>shift-arrow</code>, unbind them in Ghostty's config
+(<code>keybind = shift+arrow_left=unbind</code>, …).</li>
+<li>Ctrl+Alt with the arrows never reaches Claude Code: Ghostty moves between panes with
+it, GNOME between workspaces.</li>
+</ul>
+<p>Unbind them, or pick another <code>keyboard</code> choice.</p>
+<h2 id="options">Options <a class="anchor" href="#options" aria-label="Link to this section: Options">#</a></h2>
+<ul>
+<li><strong><code>order</code></strong>: as Ghostty's tabs, window by window, the panes of a tab together
+(<code>tabs</code>, the default); the sessions waiting for you first (<code>waiting</code>: questions and
+permissions, then finished turns, each the longest waiting first, then the sessions
+at work); by start (<code>oldest</code>, <code>newest</code>).</li>
+<li><strong><code>band</code></strong>: at the right end of the line under the prompt, keys only (<code>hint</code>, the
+default); on a line of its own above every prompt, with buttons to click (<code>above</code>:
+<code>[ghostty] ○●○ (Ctrl ←) ◀ api  web  docs ▶ (Ctrl →)</code>); above the prompt only around
+automatic switches (<code>switches</code>).</li>
+<li><strong><code>keyboard</code></strong>: the keys above.</li>
+</ul>
+<h2 id="taken-to-them-once-you-are-idle">Taken to them once you are idle <a class="anchor" href="#taken-to-them-once-you-are-idle" aria-label="Link to this section: Taken to them once you are idle">#</a></h2>
+<p>Turn on <code>auto_switch</code> (<code>all</code>, or <code>questions</code> for questions and permissions only; <code>off</code>
+by default) and, once you have touched neither keyboard nor mouse for a few seconds
+(<code>auto_switch_delay</code>, 3), the band counts down 5 seconds to the next session waiting
+for you, then takes you there:</p>
+<blockquote>
+<p>[ghostty] ●○ (Ctrl ←) ◀ Back  api  <strong>web ▶ (Ctrl →)</strong> ⠋ 5s    <em>web waits for your answer · any key stays</em></p>
+</blockquote>
+<ul>
+<li>Any key or a mouse move calls it off, and a draft in the prompt keeps you where you
+are. A key pressed always counts as being at work; the mouse only when it really
+moves, not when it is nudged.</li>
+<li>It never leaves a session that asks you something, never switches while another
+application has the focus, and switches once per idle spell: the next waits until
+you have done something and stopped again.</li>
+<li>Once none is left, it brings you back where the round started. Do nothing in the
+session it took you to for 30 seconds and it takes you back to the one you were in:
+you did not see it, so it rings again and waits for you.</li>
+<li>Walking the band yourself pauses the switches: while a session waits, <strong>(5) ↻ Auto</strong>
+(or its key) switches again. Not now? <code>cc-ghostty waiting pause 1h</code>.</li>
+<li>The switches need GNOME on Linux (or macOS) to tell that you are idle.</li>
+</ul>
+<p>How the band and the switches work underneath (the watcher, the queue, the files the
+mod reads): <a href="how-it-works.html">How it works</a>.</p>
+
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/band.md"><code>docs/band.md</code></a>, as of v0.8.0.</p>
+      </article>
+    </main>
+
+    <footer>
+      <ul>
+        <li><a href="band.html" aria-current="page">The band</a></li>
+        <li><a href="cli.html">Command line reference</a></li>
+        <li><a href="configuration.html">Configuration</a></li>
+        <li><a href="troubleshooting.html">Troubleshooting</a></li>
+        <li><a href="how-it-works.html">How it works</a></li>
+        <li><a href="changelog.html">Changelog</a></li>
+        <li><a href="https://pypi.org/project/cc-ghostty/">PyPI</a></li>
+        <li><a href="https://github.com/Toilal/cc-ghostty/issues">Issues and ideas</a></li>
+      </ul>
+      <p>MIT licensed. An unofficial plugin, not affiliated with the <a href="https://ghostty.org">Ghostty</a> project.</p>
+    </footer>
+  </div>
+</body>
+</html>

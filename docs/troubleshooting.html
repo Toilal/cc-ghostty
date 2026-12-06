@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Troubleshooting · cc-ghostty</title>
+  <meta name="description" content="cc-ghostty troubleshooting: symptoms, causes and fixes for the band, tabs and panes, the automatic switches and restore.">
+  <meta name="theme-color" content="#1d1f25">
+  <link rel="icon" href="../favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Troubleshooting · cc-ghostty">
+  <meta property="og:description" content="cc-ghostty troubleshooting: symptoms, causes and fixes for the band, tabs and panes, the automatic switches and restore.">
+  <meta property="og:image" content="https://toilal.github.io/cc-ghostty/media/social.jpg">
+  <meta property="og:url" content="https://toilal.github.io/cc-ghostty/docs/troubleshooting.html">
+  <meta property="og:site_name" content="cc-ghostty">
+  <meta property="og:image:alt" content="Claude Code in Ghostty, with one tab per project and each dev server in a pane on the right">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Troubleshooting · cc-ghostty">
+  <meta name="twitter:description" content="cc-ghostty troubleshooting: symptoms, causes and fixes for the band, tabs and panes, the automatic switches and restore.">
+  <link rel="canonical" href="https://toilal.github.io/cc-ghostty/docs/troubleshooting.html">
+  <link rel="preload" href="../fonts/ubuntu-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../fonts/ubuntu-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="../docs.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+
+  <div class="window">
+    <header class="tabbar">
+      <nav aria-label="Documentation">
+        <ul>
+          <li><a href="../"><img src="../favicon-32.png" alt="" width="18" height="18">cc-ghostty</a></li>
+          <li><a href="band.html">The band</a></li>
+          <li><a href="cli.html">Command line reference</a></li>
+          <li><a href="configuration.html">Configuration</a></li>
+          <li><a href="troubleshooting.html" aria-current="page">Troubleshooting</a></li>
+          <li><a href="how-it-works.html">How it works</a></li>
+          <li><a href="changelog.html">Changelog</a></li>
+        </ul>
+      </nav>
+      <a class="repo" href="https://github.com/Toilal/cc-ghostty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+    </header>
+
+    <main id="content" class="doc">
+      <article class="prose">
+        <svg class="prompt" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 6 L28 18 L4 30" /><path d="M36 36 H62" /></svg>
+<h1 id="troubleshooting">Troubleshooting</h1>
+<p>Start with <code>/ghostty:doctor</code> in Claude Code (or <code>cc-ghostty doctor</code> from a shell): it
+checks Ghostty, Claude Code, the accounts, the watcher and the mod, and says what to
+do about each warning. Its output masks your home directory and emails, so it can be
+pasted into an issue as is.</p>
+<div class="table-scroll" role="region" aria-label="Table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>No band under the prompt</td>
+<td>a single Claude session in Ghostty; a session outside Ghostty; <code>band</code> set to <code>switches</code>, which shows it only around automatic switches</td>
+<td>open a second session in Ghostty; set <code>band</code> to <code>hint</code> or <code>above</code> (<a href="configuration.html">options</a>)</td>
+</tr>
+<tr>
+<td>No band at all, no session names, no hand-over</td>
+<td>a Claude Code older than 2.1.332, or the plugin not loaded in the session</td>
+<td>update Claude Code, then <code>/reload-plugins</code></td>
+</tr>
+<tr>
+<td>The band's keys type characters, or do nothing</td>
+<td>Ghostty or GNOME keep them for themselves (<a href="band.html#keys-that-may-not-reach-claude-code">the keys</a>)</td>
+<td>unbind them in Ghostty's config, or pick another <code>keyboard</code></td>
+</tr>
+<tr>
+<td><code>split</code> refuses: &quot;run <code>cc-ghostty setup</code> once&quot; (Linux)</td>
+<td>Ghostty's config does not include cc-ghostty's pane config, through which a pane runs a command</td>
+<td><code>cc-ghostty setup</code> (or <code>/ghostty:doctor</code>, which offers it), then restart Ghostty</td>
+</tr>
+<tr>
+<td>&quot;cannot tell which Ghostty window is active&quot; (Linux)</td>
+<td>several Ghostty windows, and the accessibility bus does not answer</td>
+<td>install <code>at-spi2-core</code> (there on every desktop); <code>doctor</code>'s <code>accessibility bus</code> line tells when it answers</td>
+</tr>
+<tr>
+<td>A new tab stays empty</td>
+<td>Ghostty starts a tab's process only once the tab is shown</td>
+<td>select the tab</td>
+</tr>
+<tr>
+<td>A new tab's session runs on the wrong Claude account</td>
+<td>a new tab starts on the account a new terminal would pick in its directory (<a href="how-it-works.html#account-of-new-sessions">details</a>)</td>
+<td>turn on <code>same_account</code> to use the account of the session opening it</td>
+</tr>
+<tr>
+<td>No automatic switch</td>
+<td><code>auto_switch</code> is <code>off</code> (the default); the desktop cannot tell that you are idle (GNOME or macOS needed); switches paused (<code>waiting pause</code>, or after walking the band yourself); another application has the focus; a draft in the prompt</td>
+<td><code>cc-ghostty waiting</code> tells whether they are paused, <code>cc-ghostty waiting log</code> what the watcher decided and why</td>
+</tr>
+<tr>
+<td><code>restore</code> finds nothing</td>
+<td>the sessions started before the plugin was installed; they stopped over 24 hours ago; they were closed on purpose (<code>/exit</code>, a closed tab or window)</td>
+<td><code>--scan</code>, <code>--since HOURS</code>, <code>--closed</code> (<a href="cli.html#restoring">restoring</a>)</td>
+</tr>
+<tr>
+<td><code>ps</code> shows <code>-</code> as a session's state</td>
+<td>the session has not reported a state since the plugin loaded in it (started before it, or not changed state yet)</td>
+<td><code>/reload-plugins</code> in it, or restart it; it shows once its state changes</td>
+</tr>
+<tr>
+<td><code>doctor</code> warns about plugin versions</td>
+<td>sessions run another version of the plugin than the CLI you ran</td>
+<td><code>/reload-plugins</code> in them, or update the CLI (<code>uv tool upgrade cc-ghostty</code>)</td>
+</tr>
+<tr>
+<td>macOS: nothing opens</td>
+<td>macOS was not allowed to let your terminal control Ghostty</td>
+<td>System Settings &gt; Privacy &amp; Security &gt; Automation: allow your terminal to control Ghostty; keep Ghostty's <code>macos-applescript</code> enabled</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Still stuck? Open an issue at <a href="https://github.com/Toilal/cc-ghostty/issues">https://github.com/Toilal/cc-ghostty/issues</a> with
+<code>cc-ghostty doctor</code>'s output and, for the band or the switches, the last lines of
+<code>cc-ghostty waiting log</code>.</p>
+
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/troubleshooting.md"><code>docs/troubleshooting.md</code></a>, as of v0.8.0.</p>
+      </article>
+    </main>
+
+    <footer>
+      <ul>
+        <li><a href="band.html">The band</a></li>
+        <li><a href="cli.html">Command line reference</a></li>
+        <li><a href="configuration.html">Configuration</a></li>
+        <li><a href="troubleshooting.html" aria-current="page">Troubleshooting</a></li>
+        <li><a href="how-it-works.html">How it works</a></li>
+        <li><a href="changelog.html">Changelog</a></li>
+        <li><a href="https://pypi.org/project/cc-ghostty/">PyPI</a></li>
+        <li><a href="https://github.com/Toilal/cc-ghostty/issues">Issues and ideas</a></li>
+      </ul>
+      <p>MIT licensed. An unofficial plugin, not affiliated with the <a href="https://ghostty.org">Ghostty</a> project.</p>
+    </footer>
+  </div>
+</body>
+</html>
