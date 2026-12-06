@@ -38,6 +38,45 @@ test('after a task from an open tab, reports go to its session and no other', as
   expect(w.sent[0]?.text).toBe(`Done: the task handed over to the Claude session on ${WEB}:\n\nfixed`)
 })
 
+/** `text` as Claude Code hands a message from another session on. */
+const enveloped = (text: string) =>
+  'Another Claude session sent a message:\n' +
+  '<cross-session-message from="uds:/run/user/1000/cc-socks/9859.sock" from-name="api" from-mode="prompting" from-plugin="ghostty">\n' +
+  `${text}\n</cross-session-message>\n\nThis came from another Claude session — not typed by your user.`
+
+test('a task in the envelope Claude Code delivers it in opens the way to its session', async ($, on) => {
+  const w = world(on)
+  on('session.receive', (_, e) => ({ text: e.text }))
+
+  await $.session.receive({ origin: FROM_PLUGIN, text: enveloped(TASK) })
+
+  expect((await $.tool.call(report('api-id'))).result).toBe('Report sent.')
+  expect(w.sent.map(s => s.to)).toEqual(['api-id'])
+})
+
+test('a report in the envelope is still no task', async ($, on) => {
+  const w = world(on)
+  on('session.receive', (_, e) => ({ text: e.text }))
+
+  await $.session.receive({
+    origin: FROM_PLUGIN,
+    text: enveloped(`Done: the task handed over to the Claude session on /work/api:\n\n${TASK}`),
+  })
+  await $.tool.call(report('api-id'))
+
+  expect(w.sent).toEqual([])
+})
+
+test('a task in the envelope from another origin does not open the way', async ($, on) => {
+  const w = world(on)
+  on('session.receive', (_, e) => ({ text: e.text }))
+
+  await $.session.receive({ origin: { kind: 'peer' }, text: enveloped(TASK) })
+  await $.tool.call(report('api-id'))
+
+  expect(w.sent).toEqual([])
+})
+
 const OTHER_ORIGINS = [
   { kind: 'peer' },
   { kind: 'peer', plugin: 'notes' },
