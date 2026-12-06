@@ -170,8 +170,7 @@ def snapshot_soon(min_interval: float = MIN_INTERVAL_SECONDS) -> bool:
             return False
     except OSError:
         pass
-    stamp.parent.mkdir(parents=True, exist_ok=True)
-    stamp.touch()
+    state.touch(stamp)
     subprocess.Popen(
         selfcmd.argv("snapshot"),
         stdin=subprocess.DEVNULL,
