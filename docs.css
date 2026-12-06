@@ -102,10 +102,6 @@
 
 footer a[aria-current="page"] { color: var(--dim); text-decoration: none; }
 
-/* Beside the window, level with the title, below the bar's two rows. */
-@media (min-width: 1680px) {
-  .doc .toc-side { top: 14.3rem; max-height: calc(100vh - 16.3rem); }
-}
 @media (max-width: 900px) {
   .doc.with-toc { display: block; }
   .doc .toc-side { display: none; }

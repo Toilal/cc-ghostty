@@ -111,12 +111,15 @@ p code, dd code, li code { color: var(--chalk); background: var(--raised); paddi
   scrollbar-width: none;
   padding: 0 clamp(0.9rem, 2.5vw, 1.6rem);
   border-top: 1px solid #2a2b31;
+  box-shadow: inset 0 calc(-1 * var(--stroke)) var(--frame);
 }
+/* The row draws the bar's lower edge itself, for its underline to lie over it. */
+.tabbar:has(.subbar) { border-bottom: 0; }
 .subbar ul { gap: 1.5rem; padding: 0 2px; }
 .subbar a {
   display: block;
   padding: 0.65rem 0 0.55rem;
-  border-bottom: 2px solid transparent;
+  border-bottom: var(--stroke) solid transparent;
   color: var(--dim);
   font-size: 0.9rem;
   font-weight: 500;
@@ -351,19 +354,14 @@ footer p { margin: 0; }
 .toc-title { margin: 0 0 0.8rem; }
 .toc-side {
   position: fixed;
-  top: 11rem;
+  top: 14.3rem;
   left: calc(50% + 560px + 2.5rem);
   width: min(15rem, calc(50% - 560px - 4.5rem));
-  max-height: calc(100vh - 13rem);
+  max-height: calc(100vh - 16.3rem);
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #4a4c56 transparent;
 }
 @media (max-width: 1679.98px) {
   .toc-side { display: none; }
-}
-/* The home page's sections are in the list beside the window, where it shows. */
-@media (min-width: 1680px) {
-  .subbar.sections { display: none; }
-  html:has(.subbar.sections) { scroll-padding-top: 5.5rem; }
 }
