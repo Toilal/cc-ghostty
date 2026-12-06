@@ -40,6 +40,18 @@
   scrollbar-color: #4a4c56 transparent;
 }
 .toc-fold { display: none; margin-bottom: 2rem; }
+/* Where the page leaves room beside the window, the list sits there and the text
+   takes the window's whole width. A fixed element escapes the window's clip. */
+@media (min-width: 1680px) {
+  .doc.with-toc { display: block; }
+  .toc-side {
+    position: fixed;
+    top: 11rem;
+    left: calc(50% + 560px + 2.5rem);
+    width: min(15rem, calc(50% - 560px - 4.5rem));
+    max-height: calc(100vh - 13rem);
+  }
+}
 .toc summary { padding: 0.7rem 1rem; border: 1px solid var(--edge); border-radius: 10px; cursor: pointer; }
 .toc details[open] summary { margin-bottom: 0.9rem; }
 
