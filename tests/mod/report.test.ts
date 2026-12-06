@@ -183,3 +183,18 @@ test('a tab opened for a task reports to the session that handed it over, howeve
 
   expect(w.sent.map(s => s.to)).toEqual(['api-id', 'api-id'])
 })
+
+test('a report the session that handed the task over cannot get by its id goes to its socket', async ($, on) => {
+  const socket = 'uds:/run/user/1000/cc-socks/42.sock'
+  const w = world(on, {
+    send: to => (to === socket ? { isDelivered: true } : { isDelivered: false, reason: 'gone' }),
+    addresses: { 'api-id': socket },
+  })
+  on('session.receive', (_, e) => ({ text: e.text }))
+
+  await $.session.receive({ origin: FROM_PLUGIN, text: TASK })
+  const r = await $.tool.call(report('api-id'))
+
+  expect(r.result).toBe('Report sent.')
+  expect(w.sent.map(s => s.to)).toEqual(['api-id', socket])
+})

@@ -219,12 +219,7 @@ export async function handOver(
     if (picked.words !== undefined) return inWords(picked.words)
     const tab = picked.tab
     if (!tab) return { unreachable }
-    const sent = await $.session
-      .send({ to: { sessionId: tab.session.session_id }, text: task })
-      .catch((error: unknown) => ({
-        isDelivered: false as const,
-        reason: error instanceof Error ? error.message : String(error),
-      }))
+    const sent = await sendTo($, tab.session.session_id, task)
     if (sent.isDelivered) {
       if (tab.session.ghostty_surface_id) {
         await cli($, ['focus', tab.session.session_id]).catch(() => undefined)
@@ -245,6 +240,24 @@ function failedNewTab(root: string, error: unknown): string {
     `cc-ghostty: the hand-over failed: the user chose a new Ghostty tab for the work on ${root}, ` +
     `which could not be opened (${why}). Do not do that work from this session: ask the user how to proceed.`
   )
+}
+
+/** Sends `text` to the session `sessionId`: by its id, else at its socket's address,
+ * which reaches a session of another Claude account, where Claude Code finds no
+ * session by that id. */
+async function sendTo($: EngineInterface, sessionId: string, text: string): Promise<{ isDelivered: boolean; reason?: string }> {
+  const failed = (error: unknown) => ({
+    isDelivered: false,
+    reason: error instanceof Error ? error.message : String(error),
+  })
+  const sent = await $.session.send({ to: { sessionId }, text }).catch(failed)
+  if (sent.isDelivered) return sent
+  const address = await cli($, ['address', sessionId])
+    .then(out => (JSON.parse(out) as { address?: unknown }).address)
+    .catch(() => undefined)
+  if (typeof address !== 'string' || !address) return sent
+  const again = await $.session.send({ to: address, text }).catch(failed)
+  return again.isDelivered ? again : sent
 }
 
 /** What Claude is told of the open tabs a task could not be delivered to. */
@@ -381,10 +394,7 @@ export async function serveReportBack($: EngineInterface, s: Session, input: Rep
   }
   const here = await currentRoot($, s)
   const to = here ? ` to the Claude session on ${here}` : ''
-  const sent = await $.session.send({
-    to: { sessionId: input.session_id },
-    text: `${REPORT_HEADINGS[status]}${to}:\n\n${input.report}`,
-  })
+  const sent = await sendTo($, input.session_id, `${REPORT_HEADINGS[status]}${to}:\n\n${input.report}`)
   if (!sent.isDelivered) return `The report was not delivered: ${sent.reason}`
   await rememberHandedOverBy($, input.session_id).catch(() => undefined)
   return 'Report sent.'

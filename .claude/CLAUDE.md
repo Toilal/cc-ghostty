@@ -370,9 +370,15 @@ Claude Code:
   walking keys through `$.prompt.edit` (the keypad's digits), the band's buttons
   (the same `walk`) and the pure `walkStep` and `takesKeys`.
 - A mod's `$.session.send({ to: { sessionId } })` delivers a message to another local
-  session, as SendMessage does (per the API docs; not yet verified across
-  `CLAUDE_CONFIG_DIR`s). Per the same docs, the receiver's `session.receive` reads it
-  with the origin `{ kind: 'peer', plugin }`, the plugin's name being the sender's claim.
+  session, as SendMessage does, of its own `CLAUDE_CONFIG_DIR` only: one of another
+  config dir is "no live session on this machine has id …". Every session listens on
+  `$XDG_RUNTIME_DIR/cc-socks/<pid>.sock`, one folder for every config dir, and a send
+  to `uds:<that path>` (a received `from` address) reaches it: hence `cc-ghostty
+  address`, tried once the id fails (Claude Code 2.1.337). The receiver's
+  `session.receive` reads the message with the origin `{ kind: 'peer', plugin }`, the
+  plugin's name being the sender's claim, and its text inside an envelope: `Another
+  Claude session sent a message:`, then `<cross-session-message from=… from-plugin=…>`
+  around the text sent.
 - A mod's `$.tool.check` is a query: rules, mode and settings, no `PreToolUse` hook, no
   classifier. Its `$.tool.call` raises `classic.PreToolUse` and the plugin's other
   hooks (`next.origin.plugin` names the caller), and opens no dialog: per the API docs

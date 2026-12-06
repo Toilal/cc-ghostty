@@ -19,6 +19,7 @@ export default {
     { "argv": ["hook", "stop"] },
     { "argv": ["hook", "session-end"] },
     { "argv": ["route", "<path>"] },
+    { "argv": ["address", "<session>"] },
     {
       "argv": [
         "signal", "<state>", "--session", "<session>",
