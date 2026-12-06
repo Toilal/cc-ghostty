@@ -83,12 +83,17 @@ tell application "Ghostty"
     set cfg to new surface configuration
     set command of cfg to item 2 of argv
     set previous to focused terminal of selected tab of front window
-    set current to previous
-    repeat with term in terminals
-        if (id of term as text) is (item 3 of argv) then
-            set current to contents of term
-        end if
-    end repeat
+    set current to missing value
+    if (item 3 of argv) is "" then
+        set current to previous
+    else
+        repeat with term in terminals
+            if (id of term as text) is (item 3 of argv) then
+                set current to contents of term
+            end if
+        end repeat
+    end if
+    if current is missing value then return "gone"
     set wanted to item 1 of argv
     if wanted is "right" then
         split current direction right with configuration cfg
@@ -295,6 +300,27 @@ def find_terminal(terminals: Sequence[Terminal], session: Session) -> Terminal |
     return in_dir[0] if len(in_dir) == 1 else None
 
 
+def _to_split(
+    terminals: Sequence[Terminal], beside: Beside | None, caller: Session | None
+) -> tuple[Terminal | None, str]:
+    """The terminal a split is asked for, `beside` else the calling session's, and
+    what to say when it is not there."""
+    if beside is not None:
+        titled = [t for t in terminals if t.title == beside.title]
+        if len(titled) > 1:
+            return None, (
+                f"cannot split beside '{beside.title}': {len(titled)} terminals "
+                "have this title"
+            )
+        missing = f"cannot split beside '{beside.title}': no terminal has this title"
+        return (titled[0] if titled else None), missing
+    assert caller is not None
+    return find_terminal(terminals, caller), (
+        "cannot tell which terminal runs the session "
+        f"'{caller.name or caller.cwd}': nothing was split"
+    )
+
+
 def _shell_command(command: str) -> str:
     return shlex.join([os.environ.get("SHELL") or "/bin/zsh", "-lc", command])
 
@@ -318,12 +344,22 @@ class MacOSBackend:
     def split(
         self, command: str, direction: SplitDirection, beside: Beside | None = None
     ) -> None:
-        """Splits `beside`, else the caller's terminal, else the focused one, and
-        gives the focus back to the terminal that had it."""
-        caller = self._titled(beside.title) if beside else self._caller_terminal()
-        done = osascript(
-            SPLIT, direction, _shell_command(command), caller.id if caller else ""
-        )
+        """Splits `beside`, else the calling session's terminal, and gives the focus
+        back to the terminal that had it; the focused terminal only when no session
+        calls."""
+        target, missing = "", ""
+        caller = None if beside else self._caller()
+        if beside or caller:
+            listed = self.terminals()
+            found, missing = _to_split(listed, beside, caller)
+            if found is None and listed:
+                raise Error(missing)
+            # With no terminal listed, the script tells a Ghostty that is not running
+            # from one that has not this terminal.
+            target = found.id if found else NO_TERMINAL
+        done = osascript(SPLIT, direction, _shell_command(command), target)
+        if done == "gone":
+            raise Error(missing)
         if done != "ok":
             raise Unsupported("Ghostty is not running")
 

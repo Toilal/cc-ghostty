@@ -411,7 +411,12 @@ leaves a Ghostty you quit closed.
   terminal may control Ghostty. `macos-applescript = false` in Ghostty's config turns
   AppleScript off, and cc-ghostty with it.
 - A split opens beside the calling session's terminal, whichever tab is selected,
-  then gives the focus back to the terminal that had it.
+  then gives the focus back to the terminal that had it. When that terminal cannot
+  be told (no title or directory of its own), the split fails and opens nothing;
+  from outside any session, it splits the focused terminal.
+- A script that fails or does not answer within 30 s ends the command with one line
+  (a refused Automation permission is named), and `close` then leaves the session
+  recorded as running.
 - Process information comes from `ps` (there is no `/proc`): one per process, or,
   for a poll looking at many (the watcher, a tab's launcher, `signal`), one table of
   every process. Claude Code's `procStart` cannot be compared with what `ps` gives,

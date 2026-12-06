@@ -103,6 +103,76 @@ def test_split_targets_the_caller_terminal(
     assert "focus previous" in osascript_calls[-1]["script"]
 
 
+def test_a_split_from_outside_any_session_splits_the_focused_terminal(
+    osascript_calls: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(macos.procs, "find_claude_pid", lambda: None)
+    monkeypatch.setattr(macos.sessions, "live", lambda: [_session("api", "/src/api")])
+
+    macos.MacOSBackend().split("npm run dev", "right")
+
+    (call,) = osascript_calls
+    assert call["script"] == macos.SPLIT
+    assert call["argv"][-1] == ""
+
+
+def test_a_split_beside_a_name_no_terminal_has_fails_naming_it_and_opens_nothing(
+    osascript_calls: list[dict[str, Any]],
+) -> None:
+    with pytest.raises(Error, match="beside 'api-server': no terminal has this title"):
+        macos.MacOSBackend().split("tail -f log", "down", Beside(None, "api-server"))
+
+    assert [c["script"] for c in osascript_calls] == [macos.LIST_TERMINALS]
+
+
+def test_a_split_beside_a_name_two_terminals_have_fails_naming_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    listing = "21\t▶ dev\t/src/web\n22\t▶ dev\t/src/api\n"
+    scripts: list[str] = []
+
+    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        scripts.append(kwargs["input"])
+        return subprocess.CompletedProcess(argv, 0, stdout=listing, stderr="")
+
+    monkeypatch.setattr(macos.subprocess, "run", fake_run)
+
+    with pytest.raises(Error, match="beside 'dev': 2 terminals have this title"):
+        macos.MacOSBackend().split("tail -f log", "down", Beside(None, "dev"))
+
+    assert scripts == [macos.LIST_TERMINALS]
+
+
+def test_a_split_from_a_session_whose_terminal_cannot_be_told_opens_nothing(
+    osascript_calls: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(macos.procs, "find_claude_pid", lambda: 1)
+    monkeypatch.setattr(macos.sessions, "live", lambda: [_session(None, "/src/api")])
+
+    with pytest.raises(Error, match="which terminal runs the session '/src/api'"):
+        macos.MacOSBackend().split("npm run dev", "right")
+
+    assert [c["script"] for c in osascript_calls] == [macos.LIST_TERMINALS]
+
+
+def test_a_split_whose_terminal_went_since_it_was_listed_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        stdout = LISTING if kwargs["input"] == macos.LIST_TERMINALS else "gone"
+        return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr="")
+
+    monkeypatch.setattr(macos.subprocess, "run", fake_run)
+
+    with pytest.raises(Error, match="beside 'api2': no terminal has this title"):
+        macos.MacOSBackend().split("tail -f log", "down", Beside(None, "api2"))
+
+
+def test_the_split_script_splits_the_terminal_asked_for_or_none() -> None:
+    assert 'if (item 3 of argv) is "" then' in macos.SPLIT
+    assert 'if current is missing value then return "gone"' in macos.SPLIT
+
+
 def test_focus_finds_then_focuses_by_id(osascript_calls: list[dict[str, Any]]) -> None:
     assert macos.MacOSBackend().focus(_session("api", "/src/api"))
 
