@@ -239,3 +239,9 @@ def test_a_walk_holds_the_switches_as_long_as_the_mod_s_tests_have_it() -> None:
     assert _fixture("waiting")["by_hand_seconds"] == files.BY_HAND_SECONDS
     source = (PLUGIN / "hooks" / "watcher.ts").read_text()
     assert f"BY_HAND_MS = {files.BY_HAND_SECONDS / 60:g} * 60_000" in source
+
+
+def test_a_value_starting_with_a_dash_parses_in_one_argument() -> None:
+    parsed = build_parser().parse_args(["open-tab", "/p", "--run=--watch", "--name=-x"])
+
+    assert (parsed.run, parsed.name) == ("--watch", "-x")
