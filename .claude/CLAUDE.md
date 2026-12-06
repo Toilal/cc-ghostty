@@ -266,9 +266,8 @@ it needs and never import `cc_ghostty.commands` from library modules.
   `docs/development.md`) drive a real Ghostty, latest release only. Locally, only under
   `XDG_RUNTIME_DIR="$(mktemp -d)" dbus-run-session` on Linux; never point them at the
   user's desktop Ghostty. Without the runtime directory of its own, the private bus's
-  accessibility bus takes the desktop's socket (`$XDG_RUNTIME_DIR/at-spi/bus`) and
-  removes it as it stops: the desktop's accessibility bus runs on, unreachable to
-  every application started since, until the user logs in again.
+  accessibility bus can take the desktop's socket path (see the accessibility bus
+  below) and remove the file as it stops.
 - mypy is strict on `src/`, for Linux and `--platform darwin`; vermin holds `src/`
   and `bin/` to Python 3.9, older than mypy checks for. ruff (line length 88)
   formats and lints everything.
@@ -344,11 +343,17 @@ Ghostty:
   at 100 % of a core. Ask the bus for apps' pids (`GetConnectionUnixProcessID`) and
   call Ghostty alone; GTK4 refuses direct connections.
 - The accessibility bus's address (`org.a11y.Bus` `GetAddress` on the session bus)
-  is `unix:path=$XDG_RUNTIME_DIR/at-spi/bus` (at-spi2-core 2.60). An
-  `at-spi-bus-launcher` that another session bus activates in the same runtime
-  directory binds that path over the desktop's socket and removes the file as it
-  stops: the desktop's bus runs on, out of reach of every process not yet connected
-  to it, until the user logs in again (`a11y.unreachable` tells it).
+  is `unix:path=$XDG_RUNTIME_DIR/at-spi/bus` followed by the launcher's `$DISPLAY`,
+  its `:` made `_` (at-spi2-core 2.60, `bus/at-spi-bus-launcher.c`): `bus` when the
+  launcher started without `DISPLAY`, as it does at a GNOME Wayland login, `bus_0`
+  under `DISPLAY=:0`, as after `systemctl --user restart at-spi-dbus-bus.service`.
+  An `at-spi-bus-launcher` that another session bus activates in the same runtime
+  directory with the same `DISPLAY` binds that path over the desktop's socket and
+  removes the file as it stops: the desktop's bus runs on, out of reach of every
+  process not yet connected to it (`a11y.unreachable` tells it). Logging in again
+  mends it; so does restarting `at-spi-dbus-bus.service`, a new bus on a new socket,
+  but Ghostty (GTK4) stays on the old one, even for its new windows, until it is
+  started again.
 - GNOME's idle time: `org.gnome.Mutter.IdleMonitor` `GetIdletime` on
   `/org/gnome/Mutter/IdleMonitor/Core` (ms, keyboard and mouse, Wayland too). A tty's
   atime is no substitute: the kernel updates it at most every few seconds.
