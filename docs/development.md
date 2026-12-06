@@ -170,7 +170,8 @@ there, not in the script. Along the way it:
 The `site` job runs it at each release, on the released tag: a document changed on
 `develop` changes nothing on the site until then. To add a document, add it to
 `DOCUMENTS` in the script; the path of a page is public (`llms.txt`, `sitemap.xml`
-and the site's footer name it), so keep it.
+and the site's home page name it), so keep it. `DOCUMENTS` lists them by priority:
+the documents' row on the site follows its order.
 
 To see the pages before a release, render them into a worktree of `gh-pages` and
 serve it:

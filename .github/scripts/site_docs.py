@@ -49,7 +49,8 @@ class Document:
     description: str
 
 
-# The pages' paths are public: llms.txt, sitemap.xml and the site's footer name them.
+# The pages' paths are public: llms.txt, sitemap.xml and the site's home page name them.
+# Their order, by priority, is the documents' row on the site.
 DOCUMENTS = (
     Document(
         "docs/band.md",
@@ -57,13 +58,6 @@ DOCUMENTS = (
         "The band",
         "The band of your Claude Code sessions under the prompt in Ghostty: what it "
         "shows, the keys that walk it, its options and the automatic switches.",
-    ),
-    Document(
-        "docs/cli.md",
-        "docs/cli.html",
-        "Command line reference",
-        "Every cc-ghostty command and option: list, focus and close sessions, open "
-        "tabs and panes, restore them after a crash, check the setup.",
     ),
     Document(
         "docs/configuration.md",
@@ -85,6 +79,13 @@ DOCUMENTS = (
         "How it works",
         "How cc-ghostty works: what counts as an interrupted session, naming, the "
         "band and its watcher, the hand-over, driving Ghostty on Linux and macOS.",
+    ),
+    Document(
+        "docs/cli.md",
+        "docs/cli.html",
+        "Command line reference",
+        "Every cc-ghostty command and option: list, focus and close sessions, open "
+        "tabs and panes, restore them after a crash, check the setup.",
     ),
     Document(
         "CHANGELOG.md",
