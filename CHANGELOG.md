@@ -2,6 +2,32 @@
 
 <!-- version list -->
 
+## v0.11.1 (2026-12-06)
+
+### Bug Fixes
+
+- A command or a name starting with a dash opens its pane or tab
+  ([`fca156d`](https://github.com/Toilal/cc-ghostty/commit/fca156d8430e69a64de6fea5e01c159b8655b31b))
+
+- A failure in the Bash run hook never runs the command run_in_terminal checks
+  ([`0dbe7fa`](https://github.com/Toilal/cc-ghostty/commit/0dbe7fa97641cbbfdce5951cf497ac589b582f08))
+
+- Reach another account's session only through a socket of the user's own
+  ([`0fa7bb6`](https://github.com/Toilal/cc-ghostty/commit/0fa7bb6e3e710a14b9ff2287f18a01cff67ac664))
+
+- The hand-over question shows the whole task
+  ([`a45898a`](https://github.com/Toilal/cc-ghostty/commit/a45898a92b18b8ed8a967dd91654ca282565b51e))
+
+- **linux**: A pane runs its command under fish and other shells not like sh
+  ([`6041842`](https://github.com/Toilal/cc-ghostty/commit/604184204a94266fa9b862fe73c347ce503ee86d))
+
+- **linux**: Close a tab with SIGHUP, as closing it yourself would
+  ([`3dad077`](https://github.com/Toilal/cc-ghostty/commit/3dad077bf79320e21a7f817c0182076e6d13b47c))
+
+- **macos**: Read a process's environment past its command line
+  ([`81e2eac`](https://github.com/Toilal/cc-ghostty/commit/81e2eac97646c1d643659394efc0b2c648474e9a))
+
+
 ## v0.11.0 (2026-12-06)
 
 ### Features
