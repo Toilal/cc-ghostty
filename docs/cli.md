@@ -192,5 +192,5 @@ Not meant to be run by hand:
 - `snapshot`: the hooks recording where each session's tab is (`snapshot --show`
   prints the last one);
 - the mod's band: `waiting cancel WHY`, `waiting id SESSION`,
-  `waiting to SESSION --from SESSION --answer`, `waiting start --order ORDER`,
-  `waiting where`.
+  `waiting to SESSION --from SESSION --answer`, `waiting start --order ORDER
+  --session SESSION --auto-switch SETTING --delay SECONDS`, `waiting where`.

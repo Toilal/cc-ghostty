@@ -340,6 +340,90 @@ def test_the_delay_is_the_session_option(desktop: Desktop) -> None:
     assert files.read_pending() is not None
 
 
+def _start_with(session: str, *options: str) -> None:
+    assert main(["waiting", "start", "--session", f"id-{session}", *options]) == 0
+
+
+def test_options_given_at_a_load_leave_the_state_its_date_and_the_visit_alone(
+    live: list[sessions.Session],
+) -> None:
+    _record("web", attention.DONE, at=T0 - 60)
+    attention.mark_served("id-web")
+
+    _start_with("web", "--auto-switch", "questions", "--delay", "9")
+
+    assert attention.recorded("id-web") == attention.Attention(
+        attention.DONE,
+        at=T0 - 60,
+        auto_switch=attention.SETTING_QUESTIONS,
+        delay=9.0,
+        served=True,
+    )
+
+
+def test_options_given_for_a_session_that_recorded_no_state_record_none(
+    live: list[sessions.Session],
+) -> None:
+    _start_with("web", "--auto-switch", "all", "--delay", "9")
+
+    assert attention.recorded("id-web") is None
+
+
+def test_an_option_left_out_at_a_load_keeps_the_one_recorded(
+    live: list[sessions.Session],
+) -> None:
+    _record("web", attention.DONE, at=T0 - 60, delay=20.0)
+
+    _start_with("web", "--auto-switch", "off")
+    assert main(["waiting", "start", "--order", "tabs"]) == 0
+
+    found = attention.recorded("id-web")
+    assert found is not None
+    assert (found.auto_switch, found.delay) == (attention.SETTING_OFF, 20.0)
+
+
+def test_after_a_load_with_auto_switch_off_a_session_still_done_is_not_switched_to(
+    desktop: Desktop,
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watching = _watcher(desktop)
+
+    _start_with("web", "--auto-switch", "off", "--delay", "8")
+    _run(watching, desktop, [(0, 8), (5, 13), (10, 18)])
+
+    assert files.read_pending() is None
+    assert desktop.focused_sessions == []
+
+
+def test_after_a_load_with_auto_switch_off_the_session_is_not_switched_from(
+    desktop: Desktop,
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watching = _watcher(desktop)
+
+    _start_with("api", "--auto-switch", "off", "--delay", "8")
+    _run(watching, desktop, [(0, 8), (5, 13)])
+
+    assert files.read_pending() is None
+
+
+def test_after_a_load_with_a_new_delay_the_next_switch_waits_for_it(
+    desktop: Desktop,
+) -> None:
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watching = _watcher(desktop)
+
+    _start_with("api", "--auto-switch", "all", "--delay", "20")
+    _run(watching, desktop, [(0, 8), (5, 13)])
+    assert files.read_pending() is None
+
+    _run(watching, desktop, [(12, 20)])
+    assert files.read_pending() is not None
+
+
 def test_paused_it_announces_nothing(desktop: Desktop) -> None:
     _record("api", attention.DONE, at=0)
     _record("web", attention.DONE, at=1)

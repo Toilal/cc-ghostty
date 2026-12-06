@@ -92,6 +92,12 @@ def run(args: argparse.Namespace) -> int:
     elif args.action == "start":
         if args.order:
             roster.set_order(args.order)
+        if args.session:
+            attention.set_options(
+                sessions.canonical_id(args.session),
+                args.auto_switch,
+                args.delay,
+            )
         watcher.ensure_watching()
     elif args.action == "where":
         print(files.state_dir())

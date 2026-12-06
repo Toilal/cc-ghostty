@@ -133,7 +133,7 @@ whose terminal it finds and marks it visited: the next call goes to the one afte
 ### The band and the automatic switches
 
 The watcher, `cc-ghostty watch`, runs while sessions are open in Ghostty: each one
-starts it as it starts (`waiting start`) and on each change of state, unless one runs
+starts it as it starts (`waiting start`, which also sets the session's `auto_switch` and delay as its mod has them, in the record of its state) and on each change of state, unless one runs
 (a lock file, `waiting/watch.lock`): one per machine, whatever the account. It stops
 once no session runs in Ghostty, and restarts itself when cc-ghostty's code changes
 on disk. It records its version and the folder it runs from (`waiting/watcher.json`):

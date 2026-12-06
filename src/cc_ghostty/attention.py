@@ -101,6 +101,29 @@ def mark_served(
     state.update(path, serve)
 
 
+def set_options(
+    session_id: str, auto_switch: str | None = None, delay: float | None = None
+) -> None:
+    """The session's `auto_switch` option and its delay as its mod has them now,
+    set in the record of its state, which keeps its state, its date and its
+    visited mark. A session that recorded no state gets none."""
+    path = _path(session_id)
+
+    def change(data: Any) -> Any:
+        found = _parse(path, data)
+        if found is None:
+            return None
+        before = (found.auto_switch, found.delay)
+        if auto_switch is not None:
+            found.auto_switch = auto_switch
+        if delay is not None:
+            found.delay = delay
+        return asdict(found) if (found.auto_switch, found.delay) != before else None
+
+    if path.exists():
+        state.update(path, change)
+
+
 def forget(session_id: str) -> None:
     _path(session_id).unlink(missing_ok=True)
 

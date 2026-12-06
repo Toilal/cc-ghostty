@@ -197,6 +197,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="back, forward, to: also pause the switches for 10 minutes, or until "
         "`resume` (the band shown all the time walks so)",
     )
+    waiting.add_argument(
+        "--session", help="start: the session whose options the next two are"
+    )
+    waiting.add_argument(
+        "--auto-switch",
+        choices=["all", "questions", "off"],
+        help="start: that session's auto_switch option",
+    )
+    waiting.add_argument(
+        "--delay", type=float, help="start: that session's auto_switch_delay option"
+    )
 
     _add_command(
         sub,
