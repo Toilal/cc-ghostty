@@ -180,6 +180,98 @@ def test_a_failed_split_leaves_no_pending_pane_and_the_config_idle(
     assert not list(linux.registry.state_dir().glob("pane-*"))
 
 
+def _no_pane(path: str, action: str, parameter: str = "[]") -> None:
+    """Ghostty taking every call, and no terminal ever running the dispatcher."""
+
+
+def test_a_split_whose_pane_never_takes_its_script_fails_after_the_wait(
+    monkeypatch: pytest.MonkeyPatch, fake_clock: Any
+) -> None:
+    _split_ready(monkeypatch)
+    monkeypatch.setattr(linux, "_gdbus_activate", _no_pane)
+
+    with pytest.raises(Error, match="no pane ran the command within 10 s"):
+        linux.LinuxBackend().split("npm run dev", "down")
+
+    assert fake_clock.slept == pytest.approx(linux.PANE_START_TIMEOUT, abs=0.2)
+    assert not list(linux.registry.state_dir().glob("pane-pending*"))
+    assert linux.pane_config().read_text() == linux.PANE_CONFIG_IDLE
+
+
+class _TakenAsTheWaitEnds:
+    """A clock of its own, a terminal taking the pending pane once it was last seen
+    still there."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        if self.now >= linux.PANE_START_TIMEOUT:
+            linux.pending_pane().unlink(missing_ok=True)
+        return self.now
+
+    def time(self) -> float:
+        return 1_000_000.0 + self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now = round(self.now + seconds, 3)
+
+
+def test_a_pane_taking_its_script_as_the_wait_ends_has_started(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _split_ready(monkeypatch)
+    monkeypatch.setattr(linux, "_gdbus_activate", _no_pane)
+    clock = _TakenAsTheWaitEnds()
+    monkeypatch.setattr(linux, "time", clock)
+
+    linux.LinuxBackend().split("npm run dev", "down")
+
+    assert clock.now == linux.PANE_START_TIMEOUT
+
+
+def test_the_pending_pane_outlives_the_wait_for_it(
+    monkeypatch: pytest.MonkeyPatch, fake_clock: Any
+) -> None:
+    _split_ready(monkeypatch)
+    deadlines: list[int] = []
+
+    def activate(path: str, action: str, parameter: str = "[]") -> None:
+        if action.startswith("split-"):
+            first_line = linux.pending_pane().read_text().splitlines()[0]
+            deadlines.append(int(first_line.split()[-1]))
+            linux.pending_pane().unlink()
+
+    monkeypatch.setattr(linux, "_gdbus_activate", activate)
+    before = fake_clock.time()
+
+    linux.LinuxBackend().split("npm run dev", "down")
+
+    assert deadlines[0] >= before + linux.PANE_START_TIMEOUT
+
+
+def test_split_exits_1_and_closes_its_record_when_the_pane_never_runs_its_command(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    isolated_home: Path,
+) -> None:
+    _split_ready(monkeypatch)
+    monkeypatch.setattr(linux, "_gdbus_activate", _no_pane)
+    monkeypatch.setattr(linux.LinuxBackend, "missing", lambda self: None)
+    monkeypatch.setattr("cc_ghostty.ghostty.backend", linux.LinuxBackend)
+
+    assert main(["split", "down", str(isolated_home), "--run", "npm run dev"]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == (
+        "cc-ghostty: no pane ran the command within 10 s of the split: a pane "
+        "Ghostty opened anyway does not run it.\n"
+    )
+    (record,) = linux.runs.all_records()
+    assert record.end_reason == linux.registry.CLOSED
+
+
 def test_a_split_gives_up_on_a_lock_held_too_long(
     monkeypatch: pytest.MonkeyPatch, fake_clock: Any
 ) -> None:

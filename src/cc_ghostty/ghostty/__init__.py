@@ -56,7 +56,8 @@ class Backend(Protocol):
         self, command: str, direction: SplitDirection, beside: Beside | None = None
     ) -> None:
         """Split the calling session's terminal, or `beside`, the new pane running a
-        shell command."""
+        shell command; raises `Error` when that terminal is not found or the pane
+        does not run the command."""
 
     def equalize_splits(self, beside: Beside) -> bool:
         """Give the panes of `beside`'s tab equal sizes; False where Ghostty offers

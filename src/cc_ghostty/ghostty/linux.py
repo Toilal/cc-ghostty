@@ -332,6 +332,16 @@ def _focused_known_surface() -> str | None:
     return _known_tab_surface(str(active[0].get("title") or ""))
 
 
+def _take_back(pending: Path) -> bool:
+    """Whether the pending pane was still there, taken from under the dispatcher
+    (its `mv` now fails): no terminal ran it, and none will."""
+    try:
+        pending.unlink()
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def _shell_argv(command: str) -> list[str]:
     return [os.environ.get("SHELL") or "bash", "-lc", command]
 
@@ -420,7 +430,10 @@ class LinuxBackend:
             window = active_window_path()
             _write_pane_dispatcher()
             pending = pending_pane()
-            until = int(time.time() + PANE_START_TIMEOUT)
+            deadline = time.monotonic() + PANE_START_TIMEOUT
+            # A second past the wait, whatever the rounding: a terminal taking the
+            # script as the wait ends still runs it.
+            until = int(time.time() + PANE_START_TIMEOUT) + 1
             pending.write_text(f'# until {until}\nrm -f -- "$0"\n{command}\n')
             dispatch = shlex.join(["/bin/sh", str(pane_dispatcher())])
             pane_config().write_text(f"{PANE_CONFIG_IDLE}command = {dispatch}\n")
@@ -431,9 +444,13 @@ class LinuxBackend:
                 if surface:
                     self.present_surface(surface)
                 _gdbus_activate(window, f"split-{direction}")
-                deadline = time.monotonic() + PANE_START_TIMEOUT
                 while pending.exists() and time.monotonic() < deadline:
                     time.sleep(0.1)
+                if _take_back(pending):
+                    raise Error(
+                        f"no pane ran the command within {PANE_START_TIMEOUT:g} s "
+                        "of the split: a pane Ghostty opened anyway does not run it"
+                    )
                 if previous and previous != surface:
                     self.present_surface(previous)
             finally:

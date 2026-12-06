@@ -441,7 +441,8 @@ Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):
   (`pane-pending.sh`, with a deadline), points `command` at a dispatcher
   (`ghostty-pane.sh`), reloads the config (D-Bus `reload-config`), brings this
   session's pane to the front, splits its window, waits for the pending script to be
-  taken, then empties `command` and reloads again. The dispatcher takes the pending
+  taken, then empties `command` and reloads again; a script no pane took within
+  10 s is taken back and the split fails. The dispatcher takes the pending
   script by renaming it and runs it in a login shell, unless its deadline is past;
   with nothing pending it gives a login shell. A lock keeps two splits apart; a tab
   you would open in that instant would start the session instead of the pane.
