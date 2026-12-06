@@ -319,6 +319,14 @@ export async function registerReportTool($: EngineInterface): Promise<void> {
   })
 }
 
+/** The message as its sender wrote it: Claude Code hands it on inside an envelope,
+ * `Another Claude session sent a message:` then `<cross-session-message …>`. */
+const ENVELOPE = /^[^<]*<cross-session-message\b[^>]*>\n?([\s\S]*?)\n?<\/cross-session-message>/
+
+function messageBody(text: string): string {
+  return ENVELOPE.exec(text)?.[1] ?? text
+}
+
 /** A task handed over by an open tab arrives as a message: the session it names is
  * remembered, for report_back to deliver to. Only a message this plugin composed
  * counts, and only a task: a model's own message, or a report, whose body is a
@@ -329,8 +337,9 @@ export async function noteTaskSender(
   e: { text: string; agentId?: string; origin: { kind: string; plugin?: string } },
 ): Promise<void> {
   if (e.agentId !== undefined || e.origin.kind !== 'peer' || e.origin.plugin !== $.plugin.name) return
-  if (!e.text.trimStart().startsWith(TASK_HEADING)) return
-  const id = [...e.text.matchAll(REPORT_BACK_TO)].pop()?.[1]
+  const body = messageBody(e.text)
+  if (!body.trimStart().startsWith(TASK_HEADING)) return
+  const id = [...body.matchAll(REPORT_BACK_TO)].pop()?.[1]
   if (id) await rememberHandedOverBy($, id)
 }
 
