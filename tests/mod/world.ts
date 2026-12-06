@@ -99,6 +99,8 @@ export type Setup = {
   /** How a send to a session ends, delivered unless said otherwise; `reject` leaves
    * it unanswered, which rejects the mod's call. */
   send?: (to: string) => SessionSendResult | 'reject'
+  /** The socket address `address` gives for a session id; none for the others. */
+  addresses?: Record<string, string>
   env?: Record<string, string>
   /** The watcher's files, by name, each as the value its JSON holds. */
   files?: Record<string, unknown>
@@ -201,6 +203,7 @@ export function world(on: On, setup: Setup = {}): World {
     }
     const stdout =
       command === 'route' ? JSON.stringify(route)
+      : command === 'address' ? JSON.stringify({ address: setup.addresses?.[args[1] ?? ''] ?? null })
       : command === 'auto-name' ? 'web\n'
       : command === 'waiting' && args[1] === 'where' ? `${WAITING_DIR}\n`
       : command === 'waiting' && args[1] === 'id' ? `${args[2]}\n`
@@ -246,7 +249,7 @@ export async function inGhostty($: Engine, on: On, setup: Setup = {}): Promise<W
 }
 
 /** The cc-ghostty commands run but the routes asked. */
-export const opened = (w: World) => w.ran.filter(args => args[0] !== 'route')
+export const opened = (w: World) => w.ran.filter(args => args[0] !== 'route' && args[0] !== 'address')
 
 /** The paths routed, the session's own repository's left out. */
 export const routes = (w: World) => w.ran.filter(args => args[0] === 'route' && args[1] !== WEB).map(args => args[1])

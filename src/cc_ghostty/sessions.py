@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import contextlib
+import os
+import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 
 from cc_ghostty import claude, procs, registry, repos
 
@@ -91,3 +94,15 @@ def find(query: str, candidates: list[Session] | None = None) -> list[Session]:
     if exact or len(query) < MIN_ID_PREFIX:
         return exact
     return [s for s in pool if s.session_id.startswith(query)]
+
+
+def address(session_id: str) -> str | None:
+    """Where another Claude Code process reaches the live session `session_id`,
+    whatever its config dir: the socket Claude Code listens on, named after its
+    pid. Claude Code addresses a session by its id only within its own config dir."""
+    found = next((s for s in live() if s.session_id == session_id), None)
+    if found is None:
+        return None
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+    socket = Path(runtime) / "cc-socks" / f"{found.pid}.sock"
+    return f"uds:{socket}" if socket.exists() else None

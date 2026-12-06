@@ -424,7 +424,10 @@ depending on what runs:
   dismissed counts as this answer.
 - **Send to an open tab**: the Claude sessions already open on that repository (any
   account) are listed; the prompt is delivered to the one you pick, as a message from a
-  peer session, and its Ghostty tab comes to the front.
+  peer session, and its Ghostty tab comes to the front. Claude Code finds a session by
+  its id only among those of its own account: one of another account gets the task,
+  and later its reports go back, at the socket that session listens on
+  (`cc-ghostty address`), tried once the id fails.
 - **Open a new tab**: a session named after the repository (`claude --name api`, or
   `api2`, `api3`… when the name is taken) starts with the prompt.
 

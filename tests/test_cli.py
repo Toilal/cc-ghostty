@@ -287,6 +287,7 @@ USER_COMMANDS = [
 ]
 INTERNAL_COMMANDS = {
     "route": ["/work/api"],
+    "address": ["api-id"],
     "hook": ["stop"],
     "signal": ["working", "--session", "s1"],
     "watch": [],

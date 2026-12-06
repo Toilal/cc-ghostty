@@ -286,3 +286,41 @@ test('through the guard, undelivered then a new tab: the edit is denied, naming 
   expect(opened(w).map(c => c[0])).toEqual(['open-tab'])
   expect(w.passed).toEqual([])
 })
+
+const SOCKET = 'uds:/run/user/1000/cc-socks/42.sock'
+/** A session of another Claude account: Claude Code reaches it at its socket only. */
+const otherAccount = (to: string) => (to === SOCKET ? { isDelivered: true as const } : GONE)
+
+test('a tab Claude Code cannot reach by its id gets the task at its socket', async ($, on) => {
+  const w = world(on, {
+    sessions: [tab('api')],
+    answers: ['Send to an open tab'],
+    send: otherAccount,
+    addresses: { 'api-id': SOCKET },
+  })
+
+  const r = await $.tool.call(handOver())
+
+  expect(w.sent.map(s => s.to)).toEqual(['api-id', SOCKET])
+  expect(w.ran).toContainEqual(['address', 'api-id'])
+  expect(w.asked).toHaveLength(1)
+  expect(r.result).toStartWith(`Handed over to the open Claude tab "api (api)" on ${API}.`)
+})
+
+test('a tab reached by its id is not looked up by its socket', async ($, on) => {
+  const w = world(on, { sessions: [tab('api')], answers: ['Send to an open tab'], addresses: { 'api-id': SOCKET } })
+
+  await $.tool.call(handOver())
+
+  expect(w.sent.map(s => s.to)).toEqual(['api-id'])
+  expect(w.ran.filter(args => args[0] === 'address')).toEqual([])
+})
+
+test('with no socket either, the tab is unreachable for the reason its id gave', async ($, on) => {
+  const w = world(on, { sessions: [tab('api')], answers: ['Send to an open tab', 'Keep working here'], send: () => GONE })
+
+  const r = await $.tool.call(handOver())
+
+  expect(w.sent.map(s => s.to)).toEqual(['api-id'])
+  expect(r.result).toContain('"api (api)" (gone)')
+})

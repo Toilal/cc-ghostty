@@ -333,6 +333,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     route.add_argument("path")
 
+    address = _add_command(
+        sub,
+        "address",
+        "JSON: the socket a live session of any Claude account is reached at",
+        internal=True,
+    )
+    address.add_argument("session", help="the session's id")
+
     hook = _add_command(sub, "hook", "entry point for Claude Code hooks", internal=True)
     hook.add_argument("event", choices=["session-start", "session-end", "stop"])
 
