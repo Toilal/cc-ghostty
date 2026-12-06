@@ -16,15 +16,16 @@ Requirements: Claude Code 2.1.332 or later, Python 3.9 or later as `python3`; on
 ## Docs
 
 - [README](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/README.md): features, install, what it runs, reads and stores
-- [The band](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/band.md): the band of the sessions, its keys and options, the automatic switches
-- [Command line reference](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/cli.md): every `cc-ghostty` command and option
-- [Configuration](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/configuration.md): every plugin option and environment variable, the state directory
-- [Troubleshooting](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/troubleshooting.md): symptoms, causes and fixes
-- [How it works](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/how-it-works.md): what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS
+- [The band](https://toilal.github.io/cc-ghostty/docs/band.html): the band of the sessions, its keys and options, the automatic switches
+- [Command line reference](https://toilal.github.io/cc-ghostty/docs/cli.html): every `cc-ghostty` command and option
+- [Configuration](https://toilal.github.io/cc-ghostty/docs/configuration.html): every plugin option and environment variable, the state directory
+- [Troubleshooting](https://toilal.github.io/cc-ghostty/docs/troubleshooting.html): symptoms, causes and fixes
+- [How it works](https://toilal.github.io/cc-ghostty/docs/how-it-works.html): what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS
 
 ## Optional
 
-- [Changelog](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/CHANGELOG.md)
+- [Changelog](https://toilal.github.io/cc-ghostty/docs/changelog.html)
+- [The same documents as markdown](https://github.com/Toilal/cc-ghostty/tree/main/docs): the files these pages are rendered from
 - [Development](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/development.md): setup, running a working copy as the plugin, releases
 - [Source code](https://github.com/Toilal/cc-ghostty/tree/main)
 - [PyPI package](https://pypi.org/project/cc-ghostty/)
