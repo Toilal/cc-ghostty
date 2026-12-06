@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
-import { askingIndexes, bandModel, nextQuestion, nextWorking, position, reason, takesKeys } from '../../hooks/band-model'
-import type { Walked } from '../../hooks/band-model'
+import { askingIndexes, bandModel, cut, fitNames, fitQuestions, nextQuestion, nextWorking, position, reason, takesKeys } from '../../hooks/band-model'
+import type { BandModel, Walked } from '../../hooks/band-model'
 import { KEYBOARDS } from '../../hooks/options'
 
 const trail = (states: string[], index = 0, extra: Partial<Walked> = {}): Walked => ({
@@ -123,4 +123,49 @@ test('with a draft in the box, the keys held with a modifier still walk, the key
 test('a walking key pressed as the band goes away is still the band’s for a moment', () => {
   expect(takesKeys(ALONE, null, 'ctrl-arrow', null, true, 1499)).toBe(true)
   expect(takesKeys(ALONE, null, 'ctrl-arrow', null, true, 1500)).toBe(false)
+})
+
+const LONG = ['a', 'b', 'c'].map(letter => letter.repeat(40))
+const named = (m: BandModel) => [m.back.label, m.here, m.forth.label]
+const columns = (m: BandModel) => named(m).join('  ').length
+
+function longNamed(): BandModel {
+  const m = bandModel({ ...trail(['done', 'done', 'done'], 1), names: LONG }, null, 'ctrl-arrow', null)
+  if (m === null) throw new Error('no band')
+  return m
+}
+
+test('cut shortens a name to an ellipsis', () => {
+  expect(cut('documentation', 6)).toBe('docum…')
+  expect(cut('api', 6)).toBe('api')
+})
+
+test('a row wide enough keeps every name whole', () => {
+  expect(named(fitNames(longNamed(), 200, columns))).toEqual([`(Ctrl ←) ◀ ${LONG[0]}`, LONG[1], `${LONG[2]} ▶ (Ctrl →)`])
+})
+
+test('a narrower row cuts the neighbours’ names, the session shown keeping its own', () => {
+  const fit = fitNames(longNamed(), 100, columns)
+  expect(columns(fit)).toBe(100)
+  expect(fit.here).toBe(LONG[1])
+  expect(fit.back.label).toBe(`(Ctrl ←) ◀ ${'a'.repeat(16)}…`)
+  expect(fit.forth.label).toBe(`${'c'.repeat(16)}… ▶ (Ctrl →)`)
+})
+
+test('narrower still, the neighbours’ names give way and the session shown is cut last', () => {
+  const dropped = fitNames(longNamed(), 70, columns)
+  expect(named(dropped)).toEqual(['(Ctrl ←) ◀', LONG[1], '▶ (Ctrl →)'])
+  const cutHere = fitNames(longNamed(), 40, columns)
+  expect(columns(cutHere)).toBe(40)
+  expect(named(cutHere)).toEqual(['(Ctrl ←) ◀', `${'b'.repeat(15)}…`, '▶ (Ctrl →)'])
+})
+
+test('the names of the questions are cut, then give way to their count', () => {
+  const asked = bandModel({ ...trail(['waiting', 'done', 'waiting'], 1), names: LONG }, null, 'ctrl-arrow', null)
+  if (asked === null) throw new Error('no band')
+  const label = (m: BandModel) => m.questions?.[0] ?? ''
+  const width = (m: BandModel) => label(m).length
+  expect(label(fitQuestions(asked, 200, width))).toBe(`? ${LONG[0]}, ${LONG[2]}`)
+  expect(label(fitQuestions(asked, 24, width))).toBe(`? ${'a'.repeat(9)}…, ${'c'.repeat(9)}…`)
+  expect(label(fitQuestions(asked, 8, width))).toBe('? 2')
 })

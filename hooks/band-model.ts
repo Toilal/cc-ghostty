@@ -219,3 +219,48 @@ export function takesKeys(
   const shown = bandModel(trail, announced, keyboard, picked) !== null
   return (draftEmpty || !typed) && (shown || goneForMs < WALK_KEY_GRACE_MS)
 }
+
+/** The fewest columns a name is cut to. */
+const NAME_MIN = 4
+
+/** A name cut to `width` columns, an ellipsis its last. */
+export const cut = (name: string, width: number) => (name.length <= width ? name : `${name.slice(0, Math.max(width - 1, 0))}…`)
+
+function named(m: BandModel, back: string | undefined, here: string, forth: string | undefined): BandModel {
+  return {
+    ...m,
+    here,
+    back: { ...m.back, label: backLabel(m.back.keys, back) },
+    forth: { ...m.forth, label: forthLabel(m.forth.keys, forth) },
+  }
+}
+
+/** The band with its names cut for a row of `columns`, as `width` measures it: the
+ * neighbours' first, each to an ellipsis, then left out (the dots still place
+ * them); the session shown keeps its name the longest. */
+export function fitNames(m: BandModel, columns: number, width: (m: BandModel) => number): BandModel {
+  if (width(m) <= columns) return m
+  const back = m.back.name
+  const forth = m.forth.name
+  for (let n = Math.max(back?.length ?? 0, forth?.length ?? 0) - 1; n >= NAME_MIN; n--) {
+    const fit = named(m, back && cut(back, n), m.here, forth && cut(forth, n))
+    if (width(fit) <= columns) return fit
+  }
+  for (let n = m.here.length; n > NAME_MIN; n--) {
+    const fit = named(m, back && '', cut(m.here, n), forth && '')
+    if (width(fit) <= columns) return fit
+  }
+  return named(m, back && '', cut(m.here, NAME_MIN), forth && '')
+}
+
+/** The band with the names of the questions waiting cut for a row of `columns`,
+ * then giving way to their count. */
+export function fitQuestions(m: BandModel, columns: number, width: (m: BandModel) => number): BandModel {
+  if (m.questions === null || width(m) <= columns) return m
+  const press = m.questions[1]
+  for (let n = Math.max(...m.asking.map(a => a.length)) - 1; n >= NAME_MIN; n--) {
+    const fit: BandModel = { ...m, questions: [questionsLabel(m.asking.map(a => cut(a, n))), press] }
+    if (width(fit) <= columns) return fit
+  }
+  return { ...m, questions: [`? ${m.asking.length}`, press] }
+}

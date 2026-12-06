@@ -2,7 +2,7 @@
  * prompt, with buttons, or at the right end of the hint line under it. */
 
 import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
-import { QUESTION_COLOR } from './band-model'
+import { fitNames, fitQuestions, QUESTION_COLOR } from './band-model'
 import type { BandModel, BandStep, Dot } from './band-model'
 import type { WalkStep } from './keys'
 import type { Options } from './options'
@@ -42,16 +42,20 @@ function aboveRow(m: BandModel) {
 }
 
 /** The band above the prompt: one row after a blank one, the tag, the dots and the
- * buttons on the left, the longest of the notes that fits on the right. */
+ * buttons on the left, the longest of the notes that fits on the right. In a row
+ * too narrow for them, the names of the questions give way first, then the
+ * neighbours'. */
 export function drawAbove(
   $: EngineInterface,
   s: Session,
   o: Options,
   e: RenderInput<'AbovePrompt'>,
-  m: BandModel,
+  model: BandModel,
 ): RenderElement {
   const { Box, Button, Text } = $.ui.resolve(e)
   const columns = e.props.bodyColumns - TAG_WIDTH
+  const rowWidth = (m: BandModel) => aboveRow(m).width
+  const m = fitNames(fitQuestions(model, columns, rowWidth), columns, rowWidth)
   const { where, here, counting, resume, answer, press, working, width } = aboveRow(m)
   const band = (notes: string[], ...row: unknown[]) => {
     const room = columns - width
@@ -119,15 +123,15 @@ const HINT_LOOKS = { plain: { dimColor: true }, greyed: { color: 'subtle' }, mar
 
 /** The band's buttons as styled text, for the hint line: no buttons there, the keys
  * walk it. Walked by hand, it says the switches are paused, with the key that
- * resumes them when the layout has one. */
-function hintParts(m: BandModel): HintPart[] {
+ * resumes them when the layout has one; `short`: in fewer words. */
+function hintParts(m: BandModel, short: boolean): HintPart[] {
   const counting = m.countdown === null ? '' : ` ${m.countdown.text}`
   const step = (side: BandStep): HintPart =>
     side.name === undefined
       ? { text: side.label, look: 'greyed' }
       : { text: `${side.label}${side.marked ? counting : ''}`, look: side.marked ? 'marked' : 'plain' }
   const resume = m.resume ? `${m.resume}↻ Auto` : ''
-  const paused = `switches paused${resume && ` · ${resume}`}`
+  const paused = short ? resume || 'paused' : `switches paused${resume && ` · ${resume}`}`
   return [
     step(m.back),
     { text: m.here ? `  ${m.here}  ` : '  ', look: 'here' },
@@ -138,6 +142,12 @@ function hintParts(m: BandModel): HintPart[] {
     ...(m.resume !== null ? [{ text: `  ${paused}`, look: 'marked' as const }] : []),
   ]
 }
+
+const width = (parts: { text: string }[]) => parts.reduce((columns, p) => columns + p.text.length, 0)
+
+/** The columns Claude Code's own hint is left at the start of the footer's line. */
+const FOOTER_HINT_COLUMNS = 20
+const MODES_GAP = ' · '
 
 /** The session at work and the questions waiting, before the dots. */
 function belowParts(m: BandModel): { text: string; props: { color: string } | { dimColor: true } }[] {
@@ -162,17 +172,23 @@ function belowParts(m: BandModel): { text: string; props: { color: string } | { 
 /** The band at the right end of the hint line, before Claude Code's mode labels
  * (`modes`, when it shows some), its dots on the row below: the names around the
  * buttons change from one session to the next, the dots stay put. The sessions at
- * work and the questions waiting come before the dots. */
+ * work and the questions waiting come before the dots. Both rows fit the width the
+ * surface measured, less the room of Claude Code's own hint: the pause said in
+ * fewer words, then the names cut. */
 export function drawHint(
   $: EngineInterface,
   e: RenderInput<'SessionMode'>,
-  m: BandModel,
+  model: BandModel,
   modes: RenderElement | null,
 ): RenderElement {
   const { Box, Text } = $.ui.resolve(e)
-  const labels = modes === null ? [] : [h(Text, { dimColor: true }, ' · '), modes]
-  const drawn = hintParts(m).map(p => h(Text, HINT_LOOKS[p.look], p.text))
-  const below = belowParts(m)
+  const labels = modes === null ? [] : [h(Text, { dimColor: true }, MODES_GAP), modes]
+  const labelled = modes === null ? 0 : MODES_GAP.length + e.props.modes.join(' & ').length
+  const columns = e.viewport === undefined ? Infinity : e.viewport.columns - FOOTER_HINT_COLUMNS
+  const short = width(hintParts(model, false)) + labelled > columns
+  const m = fitNames(model, columns, c => width(hintParts(c, short)) + labelled)
+  const drawn = hintParts(m, short).map(p => h(Text, HINT_LOOKS[p.look], p.text))
+  const below = belowParts(fitQuestions(m, columns, c => width(belowParts(c))))
   const dots = m.alone ? [] : [h(Box, { flexDirection: 'row' }, ...below.map(p => h(Text, p.props, p.text)))]
   return h(
     Box,
