@@ -452,3 +452,79 @@ jobs:
           git fetch origin main
           git merge --ff --no-edit origin/main
           git push origin develop
+
+  # The site's pages of the documents, rendered from the released tag with the tag's
+  # script and the template found on gh-pages. Nothing waits for this job: the release
+  # is out whether it succeeds or not. It can run again for the same tag: "Re-run
+  # failed jobs", or a dispatch with the tag.
+  site:
+    needs: [ release, publish ]
+    if: >-
+      !cancelled() && needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # the push to gh-pages
+    env:
+      TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+    steps:
+      - name: Checkout the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout the site
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: gh-pages
+          path: site
+
+      # The site describes the latest release: an older tag published again leaves
+      # its pages alone, and so does a tag from before the script.
+      - name: Check that the tag is the latest release
+        id: latest
+        working-directory: source
+        run: |
+          latest="$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1)"
+          if [ "$TAG" != "$latest" ]; then
+            echo "::notice::$TAG is not the latest release ($latest): the site keeps its pages."
+          elif [ ! -f .github/scripts/site_docs.py ]; then
+            echo "::notice::$TAG has no script to render its documents: the site keeps its pages."
+          else
+            echo "render=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install uv
+        if: steps.latest.outputs.render == 'true'
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          python-version: "3.14"
+          enable-cache: false
+
+      # docs/ on the site holds nothing but these pages: a document dropped from the
+      # list loses its page.
+      - name: Render the documents
+        if: steps.latest.outputs.render == 'true'
+        working-directory: source
+        run: |
+          rm -rf ../site/docs
+          uv run --locked --only-group site python .github/scripts/site_docs.py \
+            --source . --template ../site/docs.template.html --output ../site \
+            --release "$TAG"
+
+      - name: Push the pages
+        if: steps.latest.outputs.render == 'true'
+        working-directory: site
+        run: |
+          git add --all docs
+          if git diff --cached --quiet; then
+            echo "The site's pages are up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "docs: the documents of $TAG"
+          git push origin HEAD:gh-pages
