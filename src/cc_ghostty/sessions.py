@@ -38,6 +38,8 @@ def live() -> list[Session]:
             continue
         root = repos.repo_root(entry.cwd) if entry.cwd else None
         surface = procs.environ_var(entry.pid, "GHOSTTY_SURFACE_ID")
+        terminal = procs.environ_var(entry.pid, "TERM_PROGRAM")
+        in_ghostty = procs.in_ghostty(surface, terminal)
         found[entry.session_id] = Session(
             session_id=entry.session_id,
             pid=entry.pid,
@@ -46,9 +48,8 @@ def live() -> list[Session]:
             account=claude.account_email(entry.config_dir),
             config_dir=entry.config_dir,
             repo=str(root) if root else None,
-            ghostty_surface_id=surface,
-            in_ghostty=bool(surface)
-            or procs.environ_var(entry.pid, "TERM_PROGRAM") == "ghostty",
+            ghostty_surface_id=surface if in_ghostty else None,
+            in_ghostty=in_ghostty,
             started_at=entry.started_at or 0.0,
         )
     return sorted(found.values(), key=lambda s: (s.repo or s.cwd, s.name or ""))

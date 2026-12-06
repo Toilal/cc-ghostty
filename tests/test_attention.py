@@ -71,6 +71,31 @@ def test_outside_ghostty_nothing_rings(
     assert attention.recorded("s1") is not None
 
 
+@pytest.mark.parametrize(
+    ("surface_id", "term_program", "inside"),
+    [("0x1a", "vscode", False), (None, "ghostty", True), ("0x1a", None, True)],
+)
+def test_a_hook_is_in_ghostty_by_the_one_rule_and_doctor_says_the_same(
+    monkeypatch: pytest.MonkeyPatch,
+    surface_id: str | None,
+    term_program: str | None,
+    inside: bool,
+) -> None:
+    from cc_ghostty.commands import doctor
+
+    for name, value in (
+        ("GHOSTTY_SURFACE_ID", surface_id),
+        ("TERM_PROGRAM", term_program),
+    ):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+
+    assert attention.in_ghostty() is inside
+    assert doctor._inside_ghostty().detail == ("yes" if inside else "no")
+
+
 def test_any_state_of_a_session_in_ghostty_starts_the_watcher(
     monkeypatch: pytest.MonkeyPatch, tty: Path
 ) -> None:

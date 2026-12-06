@@ -53,6 +53,25 @@ def test_an_unreadable_etime_leaves_the_start_unknown(fake_ps: FakePs) -> None:
     assert found.started_at is None
 
 
+@pytest.mark.parametrize(
+    ("surface_id", "term_program", "inside"),
+    [
+        ("0x1a", "ghostty", True),
+        ("0x1a", None, True),
+        (None, "ghostty", True),
+        ("0x1a", "vscode", False),
+        ("0x1a", "tmux", False),
+        (None, "Apple_Terminal", False),
+        (None, None, False),
+        ("", "", False),
+    ],
+)
+def test_a_surface_or_ghostty_s_name_tells_a_ghostty_terminal_another_name_wins(
+    surface_id: str | None, term_program: str | None, inside: bool
+) -> None:
+    assert procs.in_ghostty(surface_id, term_program) is inside
+
+
 def test_ps_runs_in_the_c_locale(monkeypatch: pytest.MonkeyPatch) -> None:
     seen = {}
 

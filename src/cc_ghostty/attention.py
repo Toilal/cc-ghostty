@@ -140,8 +140,8 @@ def applies(state: str, value: str) -> bool:
 
 def in_ghostty() -> bool:
     """Whether this process, a hook or the mod's command, runs in a Ghostty tab."""
-    return bool(os.environ.get("GHOSTTY_SURFACE_ID")) or (
-        os.environ.get("TERM_PROGRAM") == "ghostty"
+    return procs.in_ghostty(
+        os.environ.get("GHOSTTY_SURFACE_ID"), os.environ.get("TERM_PROGRAM")
     )
 
 

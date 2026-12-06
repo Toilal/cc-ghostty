@@ -674,6 +674,26 @@ def test_a_tab_whose_conversation_goes_on_elsewhere_is_not_restored(isolated_hom
     assert [c.session_id for c in found] == ["other"]
 
 
+@pytest.mark.parametrize(
+    ("terminal", "surface"), [("ghostty", "0x1"), ("vscode", None), (None, None)]
+)
+def test_a_recorded_surface_is_the_session_s_tab_only_under_ghostty_s_name(
+    isolated_home, terminal, surface
+):
+    _dead_record(
+        "s-1",
+        "/repo",
+        ended_at=time.time(),
+        end_reason="other",
+        ghostty_surface_id="0x1",
+        terminal=terminal,
+    )
+
+    (candidate,) = restore.from_registry(0)
+
+    assert candidate.surface == surface
+
+
 def test_a_tab_cc_ghostty_opened_is_restored_once(isolated_home):
     record = runs.create("command", "/repo", "claude --resume s-1", "op")
     record.pid, record.ended_at, record.end_reason = 1, time.time(), runs.INTERRUPTED

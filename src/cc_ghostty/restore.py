@@ -72,6 +72,17 @@ def _transcript_of(
     return (found, written_at) if written_at is not None else (None, None)
 
 
+def _tab_of(record: registry.SessionRecord) -> str | None:
+    """The tab the session ran in. With no terminal recorded, its surface is not
+    its own: the hooks of a background job get the environment of Claude Code's
+    daemon, the surface of whichever tab started it and no `TERM_PROGRAM`."""
+    if record.terminal is None:
+        return None
+    if not procs.in_ghostty(record.ghostty_surface_id, record.terminal):
+        return None
+    return record.ghostty_surface_id
+
+
 def _being_restored() -> set[str]:
     """What the tabs `restore` reopened a moment ago bring back, their launchers
     not started yet."""
@@ -108,9 +119,7 @@ def from_registry(since: float, closed: bool = False) -> list[Candidate]:
                 config_dir=record.config_dir,
                 interrupted_at=interrupted_at,
                 title=claude.transcript_title(transcript) if transcript else None,
-                surface=record.ghostty_surface_id
-                if record.terminal == "ghostty"
-                else None,
+                surface=_tab_of(record),
             )
         )
     return candidates

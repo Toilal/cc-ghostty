@@ -248,6 +248,29 @@ def test_auto_name_leaves_a_session_in_a_tab_cc_ghostty_opened(
     assert suggested_name() is None
 
 
+@pytest.mark.parametrize(
+    ("surface_id", "term_program", "inside"),
+    [("0x1a", "vscode", False), (None, "ghostty", True), ("0x1a", None, True)],
+)
+def test_a_live_session_is_in_ghostty_by_the_one_rule(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_home: Path,
+    surface_id: str | None,
+    term_program: str | None,
+    inside: bool,
+) -> None:
+    from cc_ghostty import sessions
+
+    _write_live_session(isolated_home / ".claude", "s1", isolated_home)
+    environment = {"GHOSTTY_SURFACE_ID": surface_id, "TERM_PROGRAM": term_program}
+    monkeypatch.setattr(procs, "environ_var", lambda pid, name: environment.get(name))
+
+    (session,) = sessions.live()
+
+    assert session.in_ghostty is inside
+    assert session.ghostty_surface_id == (surface_id if inside else None)
+
+
 def test_auto_name_can_be_turned_off(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:

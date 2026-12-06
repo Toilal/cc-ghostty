@@ -166,9 +166,7 @@ def _macos() -> list[Check]:
 
 
 def _inside_ghostty() -> Check:
-    inside = os.environ.get("TERM_PROGRAM") == "ghostty" or bool(
-        os.environ.get("GHOSTTY_SURFACE_ID")
-    )
+    inside = attention.in_ghostty()
     return Check(OK if inside else WARN, "inside Ghostty", "yes" if inside else "no")
 
 

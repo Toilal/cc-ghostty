@@ -302,6 +302,16 @@ def environ_var(pid: int, name: str) -> str | None:
     return None
 
 
+def in_ghostty(surface_id: str | None, term_program: str | None) -> bool:
+    """Whether a process whose environment holds these `GHOSTTY_SURFACE_ID` and
+    `TERM_PROGRAM` draws in a Ghostty terminal, which sets both. Another terminal
+    started from a Ghostty tab (an editor's, a multiplexer) inherits the surface
+    and names itself: the tab is not its own."""
+    if term_program:
+        return term_program == "ghostty"
+    return bool(surface_id)
+
+
 def terminal_of(pid: int, terminal: str = "ghostty") -> tuple[int, str] | None:
     """The terminal emulator `pid` runs under: its pid and start time."""
     parent = _parent_pid(pid)

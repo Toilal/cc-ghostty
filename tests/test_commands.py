@@ -790,7 +790,11 @@ def test_next_brings_up_a_question_before_a_finished_turn(
     config = isolated_home / ".claude"
     for session_id, name in (("s-done", "web"), ("s-ask", "api"), ("s-busy", "docs")):
         _write_live_session(config, session_id, repo, name=name)
-    monkeypatch.setattr(procs, "environ_var", lambda pid, var: "1a2b")
+    monkeypatch.setattr(
+        procs,
+        "environ_var",
+        lambda pid, var: "1a2b" if var == "GHOSTTY_SURFACE_ID" else None,
+    )
     attention.record("s-done", attention.DONE)
     attention.record("s-ask", attention.WAITING)
     attention.record("s-busy", attention.WORKING)

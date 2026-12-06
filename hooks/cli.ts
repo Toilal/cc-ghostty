@@ -89,6 +89,11 @@ export async function resolvePath($: EngineInterface, raw: string): Promise<stri
   return joinPath(await $.session.cwd(), path)
 }
 
+/** Whether the session draws in a Ghostty terminal, which sets both variables
+ * (`procs.in_ghostty` in the CLI). Another terminal started from a Ghostty tab (an
+ * editor's, a multiplexer) inherits the surface and names itself. */
 export async function insideGhostty($: EngineInterface): Promise<boolean> {
+  const terminal = await $.env.get('TERM_PROGRAM')
+  if (terminal) return terminal === 'ghostty'
   return Boolean(await $.env.get('GHOSTTY_SURFACE_ID'))
 }
