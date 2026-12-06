@@ -14,7 +14,7 @@ def run(args: argparse.Namespace) -> int:
             session_id = sessions.canonical_id(args.session)
             live = sessions.live()
         tab = next((s for s in live if s.session_id == session_id), None)
-        auto_switch = attention.setting(args.auto_switch or "")
+        auto_switch = attention.auto_switch_setting(args.auto_switch or "")
         attention.signal(
             session_id,
             args.state,

@@ -79,6 +79,7 @@ DELAY = 8.0
 
 def _record(name: str, state: str, at: float, **options: object) -> None:
     options.setdefault("delay", DELAY)
+    options.setdefault("auto_switch", attention.SETTING_ALL)
     attention.record(f"id-{name}", state, **options)  # type: ignore[arg-type]
     found = attention.recorded(f"id-{name}")
     assert found is not None

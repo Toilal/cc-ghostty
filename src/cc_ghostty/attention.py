@@ -29,6 +29,7 @@ SETTING_ALL = "all"
 SETTING_QUESTIONS = "questions"
 SETTING_OFF = "off"
 SETTINGS = (SETTING_ALL, SETTING_QUESTIONS, SETTING_OFF)
+DEFAULT_AUTO_SWITCH = SETTING_OFF
 
 DEFAULT_DELAY_SECONDS = 3.0
 
@@ -37,7 +38,7 @@ DEFAULT_DELAY_SECONDS = 3.0
 class Attention:
     state: str
     at: float = field(default_factory=time.time)
-    auto_switch: str = SETTING_ALL
+    auto_switch: str = DEFAULT_AUTO_SWITCH
     delay: float = DEFAULT_DELAY_SECONDS
     served: bool = False
 
@@ -61,7 +62,7 @@ def _parse(path: Path, data: Any) -> Attention | None:
         return Attention(
             state=str(data["state"]),
             at=float(data["at"]),
-            auto_switch=setting(str(data.get("auto_switch", ""))),
+            auto_switch=auto_switch_setting(str(data.get("auto_switch", ""))),
             delay=float(data.get("delay", DEFAULT_DELAY_SECONDS)),
             served=bool(data.get("served", False)),
         )
@@ -73,7 +74,7 @@ def _parse(path: Path, data: Any) -> Attention | None:
 def record(
     session_id: str,
     state: str,
-    auto_switch: str = SETTING_ALL,
+    auto_switch: str = DEFAULT_AUTO_SWITCH,
     delay: float = DEFAULT_DELAY_SECONDS,
 ) -> Attention:
     attention = Attention(state, auto_switch=auto_switch, delay=delay)
@@ -119,9 +120,10 @@ def all_recorded() -> dict[str, Attention]:
     return found
 
 
-def setting(value: str) -> str:
-    """A `notify` or `auto_switch` option's value, `all` when unset or unknown."""
-    return value if value in SETTINGS else SETTING_ALL
+def auto_switch_setting(value: str) -> str:
+    """An `auto_switch` option's value, `off` when unset or unknown: a session
+    whose option did not reach its record is never switched to or from."""
+    return value if value in SETTINGS else DEFAULT_AUTO_SWITCH
 
 
 def applies(state: str, value: str) -> bool:
@@ -161,7 +163,7 @@ def signal(
     state: str,
     *,
     bell: bool,
-    auto_switch: str = SETTING_ALL,
+    auto_switch: str = DEFAULT_AUTO_SWITCH,
     delay: float = DEFAULT_DELAY_SECONDS,
     claude_pid: int | None = None,
 ) -> Attention:

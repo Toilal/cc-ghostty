@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import argparse
+import json
 import threading
 import time
 from pathlib import Path
@@ -7,8 +9,9 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, locks, procs
-from cc_ghostty.cli import main
+from cc_ghostty import attention, cli, locks, procs
+from cc_ghostty.cli import build_parser, main
+from cc_ghostty.waiting import roster
 
 
 @pytest.fixture
@@ -34,10 +37,90 @@ def test_which_states_a_setting_covers(setting: str, waiting: bool, done: bool) 
     assert not attention.applies(attention.WORKING, setting)
 
 
-def test_settings_default_to_all() -> None:
-    assert attention.setting("") == "all"
-    assert attention.setting("bogus") == "all"
-    assert attention.setting("off") == "off"
+def test_an_unset_or_unknown_auto_switch_reads_as_off() -> None:
+    assert attention.auto_switch_setting("") == "off"
+    assert attention.auto_switch_setting("bogus") == "off"
+    assert attention.auto_switch_setting("questions") == "questions"
+    assert attention.auto_switch_setting("all") == "all"
+
+
+def test_a_signal_without_its_options_is_never_switched_to(tty: Path) -> None:
+    assert main(["signal", "done", "--session", "s1"]) == 0
+
+    found = attention.recorded("s1")
+    assert found is not None
+    assert found.auto_switch == attention.SETTING_OFF
+    assert not attention.applies(found.state, found.auto_switch)
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        {"state": "done", "at": 5.0},
+        {"state": "waiting", "at": 5.0, "auto_switch": "always"},
+        {"state": "waiting", "at": 5.0, "auto_switch": None},
+    ],
+)
+def test_a_record_without_a_known_auto_switch_reads_as_off(
+    written: dict[str, Any],
+) -> None:
+    path = attention._path("s1")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(written))
+
+    found = attention.recorded("s1")
+
+    assert found is not None
+    assert found.auto_switch == attention.SETTING_OFF
+
+
+USER_CONFIG = json.loads(
+    (Path(__file__).parent.parent / ".claude-plugin" / "plugin.json").read_text()
+)["userConfig"]
+
+
+def _signal_option(name: str) -> argparse.Action:
+    parser = build_parser()
+    commands = next(
+        a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
+    )
+    return next(
+        a for a in commands.choices["signal"]._actions if name in a.option_strings
+    )
+
+
+def test_the_orders_are_those_of_the_plugin_option() -> None:
+    declared = USER_CONFIG["order"]
+
+    assert list(roster.ORDERS) == declared["options"]
+    assert list(cli.ORDERS) == declared["options"]
+    assert list(_signal_option("--order").choices or []) == declared["options"]
+    assert roster.order() == declared["default"]
+
+
+def test_the_auto_switch_values_are_those_of_the_plugin_option() -> None:
+    declared = USER_CONFIG["auto_switch"]
+
+    assert sorted(attention.SETTINGS) == sorted(declared["options"])
+    assert sorted(_signal_option("--auto-switch").choices or []) == sorted(
+        declared["options"]
+    )
+    assert declared["default"] == attention.DEFAULT_AUTO_SWITCH
+    assert attention.Attention("done").auto_switch == declared["default"]
+
+
+def test_the_notify_values_are_those_of_the_plugin_option() -> None:
+    declared = USER_CONFIG["notify"]
+
+    assert sorted(attention.SETTINGS) == sorted(declared["options"])
+
+
+def test_the_default_delay_is_the_plugin_option_s() -> None:
+    declared = USER_CONFIG["auto_switch_delay"]["default"]
+
+    assert declared == attention.DEFAULT_DELAY_SECONDS
+    assert _signal_option("--delay").default == declared
+    assert attention.Attention("done").delay == declared
 
 
 def test_signal_records_the_state_and_rings_the_tab(tty: Path) -> None:
