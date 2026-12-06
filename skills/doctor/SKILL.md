@@ -20,13 +20,13 @@ Summarize: what is fine in one line, then each `warn` or `FAIL` with what to do:
   Automation for the terminal in System Settings > Privacy & Security, keep
   `macos-applescript` enabled.
 - `panes (split)` warning (Linux): offer to run `cc-ghostty setup`, which adds one
-  `config-file` include line to Ghostty's config, then restart Ghostty.
+  `config-file` include line to Ghostty's config, then to reload Ghostty's config
+  (Ctrl+Shift+, by default) or restart Ghostty, as `setup` says.
 - `pane config` warning (Linux): a split left its command in cc-ghostty's pane
   config. Unless a split is under way, offer to run `cc-ghostty setup`, which empties
   it.
 - `inside Ghostty` warning (`no`): this session's terminal is not Ghostty: no band
-  and no automatic switch for it, and `restore` prints its commands instead of
-  opening tabs. Run Claude Code in a Ghostty terminal.
+  and no automatic switch for it. Run Claude Code in a Ghostty terminal.
 - `claude` FAIL (`not found`): no `claude` on `PATH`, so tabs cannot start Claude:
   install Claude Code, or fix `PATH`.
 - `config …` warning (`no account`): no account email in that Claude config

@@ -42,5 +42,6 @@ so panes of several projects tell apart: `--name api-server`, `--name web-tests`
 
 - On Linux, an error ending "run `cc-ghostty setup` once, then restart Ghostty":
   offer to run `cc-ghostty setup` (it adds one include line to Ghostty's config), then
-  to restart Ghostty, and to open the command in a new tab meanwhile (tab skill).
+  to reload Ghostty's config (Ctrl+Shift+, by default) or restart Ghostty, as `setup`
+  says, and to open the command in a new tab meanwhile (tab skill).
 - Panes are remembered like tabs: a crash does not lose them (restore skill).
