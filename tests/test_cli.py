@@ -153,6 +153,53 @@ def test_list_json(
     assert [c["session_id"] for c in json.loads(capsys.readouterr().out)] == ["s1"]
 
 
+def test_list_json_carries_no_more_of_a_prompt_or_a_reply_than_the_summary_shows(
+    capsys: pytest.CaptureFixture[str], isolated_home: Path
+) -> None:
+    prompt = "fix the login test\n" + "and tell me why it failed " * 40
+    reply = "The fixture was stale.\n\n" + "It read last year's session. " * 40
+    transcript = write_transcript(isolated_home / ".claude", "s1", "/repo")
+    entries = [
+        {"type": "user", "cwd": "/repo", "message": {"content": prompt}},
+        {
+            "type": "assistant",
+            "message": {"content": [{"type": "text", "text": reply}]},
+        },
+    ]
+    transcript.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
+    registry.SessionRecord(
+        session_id="s1", cwd="/repo", ended_at=time.time(), end_reason="other"
+    ).save()
+
+    assert main(["list", "--summary"]) == 0
+    shown = dict(
+        line.strip().split(": ", 1)
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith("    ")
+    )
+    assert main(["list", "--summary", "--json"]) == 0
+    (listed,) = json.loads(capsys.readouterr().out)
+
+    assert listed["summary"]["last_prompt"] == shown["asked"]
+    assert listed["summary"]["last_reply"] == shown["replied"]
+    assert len(shown["asked"]) < len(" ".join(prompt.split()))
+    assert len(shown["replied"]) < len(" ".join(reply.split()))
+
+
+def test_list_json_of_a_tab_without_a_conversation_has_no_prompt(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    registry.SessionRecord(
+        session_id="s1", cwd="/repo", ended_at=time.time(), end_reason="other"
+    ).save()
+
+    assert main(["list", "--summary", "--json"]) == 0
+
+    (listed,) = json.loads(capsys.readouterr().out)
+    assert listed["summary"]["last_prompt"] is None
+    assert listed["summary"]["last_reply"] is None
+
+
 def test_open_tab_dry_run(
     capsys: pytest.CaptureFixture[str], isolated_home: Path
 ) -> None:

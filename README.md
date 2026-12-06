@@ -261,6 +261,8 @@ nothing anywhere.
   transcripts of the sessions it lists or restores (titles, and the last prompt and
   reply for "where you stopped"), the account email in `.claude.json`, and the
   environment of Claude processes (their Ghostty tab, through `GHOSTTY_SURFACE_ID`).
+  When Claude lists interrupted sessions for you, it is shown a short excerpt of each
+  one's last prompt and reply, the sessions of your other Claude accounts included.
 - **What it stores:** session, tab, layout and session state records in its state
   directory: `~/.local/state/cc-ghostty/` on Linux, `~/Library/Application
   Support/cc-ghostty/` on macOS, `$XDG_STATE_HOME/cc-ghostty/` when that is set.
