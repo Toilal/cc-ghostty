@@ -4,7 +4,7 @@ import { expect, test } from 'claude-code/testing'
 const RUN_TOOL = 'mcp__ghostty__run_in_terminal'
 const HAND_OVER = 'mcp__ghostty__hand_over'
 
-type Verdict = { decision: 'allow' | 'ask' | 'deny'; reason?: string; rule?: string }
+type Verdict = { decision: 'allow' | 'ask' | 'deny'; reason?: string; rule?: string; hook?: string; setting?: string }
 
 const ALLOWED = { decision: 'allow', rule: 'Bash(npm run dev:*)' } as const
 
@@ -20,13 +20,17 @@ function machine(
 ) {
   const runs: string[][] = []
   const asked: { question: string; labels: string[] }[] = []
+  const checked: string[] = []
   on('env.get', (_, e) => ({ value: e.name === 'GHOSTTY_SURFACE_ID' ? '1a' : e.name === 'HOME' ? '/home/user' : undefined }))
   on('settings.read', () => ({ value: options.sandbox ? { sandbox: { enabled: true } } : {} }))
   on('session.cwd', () => ({ value: '/work/web' }))
   on('session.root', () => ({ value: '/work/web' }))
   on('session.id', () => ({ value: 's1' }))
   on('tool.run', { tool: 'Bash' }, () => ({ result: 'ran here' }))
-  on('tool.check', { tool: 'Bash' }, () => bash)
+  on('tool.check', { tool: 'Bash' }, (_, e) => {
+    if (e.tool_use_id === undefined) checked.push(String((e.input as { command?: unknown }).command))
+    return bash
+  })
   on('process.run', (_, e) => {
     runs.push(e.argv.slice(2))
     if (e.argv[2] === 'route') {
@@ -40,7 +44,13 @@ function machine(
     asked.push({ question: q.question, labels: q.options.map(o => o.label) })
     return { result: { questions: [q], answers: { [q.question]: options.answer ?? q.options[0]?.label } } }
   })
-  return { runs, asked, started: () => runs.filter(r => r.some(a => a === '--run' || a.startsWith('--prompt'))) }
+  return {
+    runs,
+    asked,
+    /** The command lines Claude Code was asked about, as Bash calls. */
+    checked,
+    started: () => runs.filter(r => r.some(a => a === '--run' || a.startsWith('--prompt'))),
+  }
 }
 
 test('a command Claude Code allows runs where the model says, unasked', async ($, on) => {
@@ -126,6 +136,52 @@ test('hand_over to a new tab starts it once the user says so', async ($, on) => 
   expect(m.asked).toHaveLength(1)
   expect(m.started()).toHaveLength(1)
   expect(m.started()[0]).toContain('open-tab')
+})
+
+for (const raised of [{ hook: 'PreToolUse' }, { setting: 'permissions.blockReadsOutsideWorkingDirectories' }, { rule: `${RUN_TOOL}` }]) {
+  test(`a question a ${Object.keys(raised)[0]} raises on the tool stands, though a rule allows the command as Bash`, async ($, on) => {
+    const m = machine(on, ALLOWED)
+    const own = { decision: 'ask', reason: 'someone asks', ...raised } as const
+    on('tool.check', { tool: RUN_TOOL }, () => own)
+
+    const verdict = await $.tool.check({ tool: RUN_TOOL, input: { command: 'npm run dev', where: 'tab' } })
+    const done = await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', where: 'tab' })
+
+    expect(verdict).toEqual(own)
+    expect(m.started()).toHaveLength(0)
+    expect(done.isError).toBe(true)
+  })
+}
+
+test('with nothing decided for the tool, its default question gives way to Bash\'s verdict', async ($, on) => {
+  const m = machine(on, ALLOWED)
+  on('tool.check', { tool: RUN_TOOL }, () => ({ decision: 'ask' as const }))
+
+  const verdict = await $.tool.check({ tool: RUN_TOOL, input: { command: 'npm run dev', where: 'tab' } })
+  await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', where: 'tab' })
+
+  expect(verdict.decision).toBe('allow')
+  expect(m.started()).toHaveLength(1)
+})
+
+test('a question raised on the tool does not hide a command Claude Code refuses as Bash', async ($, on) => {
+  machine(on, { decision: 'deny', reason: 'Bash(rm:*) is denied' })
+  on('tool.check', { tool: RUN_TOOL }, () => ({ decision: 'ask' as const, hook: 'PreToolUse' }))
+
+  const verdict = await $.tool.check({ tool: RUN_TOOL, input: { command: 'rm -rf /work', where: 'tab' } })
+
+  expect(verdict.decision).toBe('deny')
+  expect(verdict.reason).toContain('Bash(rm:*) is denied')
+})
+
+test('a refusal of the tool itself stands, whatever Bash would say', async ($, on) => {
+  const m = machine(on, ALLOWED)
+  on('tool.check', { tool: RUN_TOOL }, () => ({ decision: 'deny' as const, reason: 'the tool is denied' }))
+
+  const verdict = await $.tool.check({ tool: RUN_TOOL, input: { command: 'npm run dev' } })
+
+  expect(verdict).toEqual({ decision: 'deny', reason: 'the tool is denied' })
+  expect(m.checked).toEqual([])
 })
 
 test('an answer in the user\'s own words to where the command should run starts nothing', async ($, on) => {

@@ -69,7 +69,7 @@ async function sandboxed($: EngineInterface): Promise<boolean> {
  * that command run with Bash. `where` and `run_commands` pick the place, never
  * whether it runs. A Bash allow that may rest on the sandbox is no allow here: a pane
  * runs outside it. */
-export async function commandVerdict($: EngineInterface, command: string): Promise<Verdict> {
+async function commandVerdict($: EngineInterface, command: string): Promise<Verdict> {
   const bash = await $.tool.check({ tool: 'Bash', input: { command } })
   if (bash.decision === 'deny') {
     return {
@@ -82,6 +82,20 @@ export async function commandVerdict($: EngineInterface, command: string): Promi
     decision: 'ask',
     reason: `Run \`${command}\` in a Ghostty pane or tab? Claude Code would ask before running it with Bash.`,
   }
+}
+
+/** run_in_terminal's permission check, `own` being Claude Code's decision for the
+ * tool itself. A refusal stands. A question someone raised on the tool (a rule, a
+ * hook, a setting, a plugin) stands too, unless Bash's verdict on the command is a
+ * refusal; the default question of a tool nobody decided on gives way to that
+ * verdict. */
+export async function runVerdict($: EngineInterface, own: Verdict, input: unknown): Promise<Verdict> {
+  if (own.decision === 'deny') return own
+  const command = (input as { command?: unknown } | undefined)?.command
+  if (typeof command !== 'string') return { decision: 'deny', reason: 'cc-ghostty: no command given.' }
+  const bash = await commandVerdict($, command)
+  const raised = own.decision === 'ask' && Boolean(own.rule || own.hook || own.setting || own.plugin)
+  return raised && bash.decision !== 'deny' ? own : bash
 }
 
 /** Starts `command` in `dir`, in a pane or a tab; resolves where it went. */

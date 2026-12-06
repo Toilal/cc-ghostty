@@ -22,7 +22,7 @@ import { WALK_DIGITS, walkStep } from './keys'
 import { nameAfterRepository } from './naming'
 import { BANDS, DEFAULT_AUTO_SWITCH_DELAY, HAND_OVER_MODES, KEYBOARDS, ORDERS, RUN_TARGETS, SETTINGS } from './options'
 import type { Options } from './options'
-import { bashInTerminal, commandVerdict, registerRunTool, RUN_TOOL, serveRunInTerminal } from './run'
+import { bashInTerminal, registerRunTool, RUN_TOOL, runVerdict, serveRunInTerminal } from './run'
 import type { RunInput } from './run'
 import { newSession } from './session'
 import { attentionOf, signal } from './signal'
@@ -169,13 +169,7 @@ export const register: Register = (on, options) => {
     next.called ? next(e) : { result: 'cc-ghostty: the report could not be sent; tell the user.' },
   )
 
-  on('tool.check', { tool: RUN_TOOL }, async ($, e, next) => {
-    const own = await next(e)
-    if (own.decision === 'deny' || (own.rule && own.decision === 'ask')) return own
-    const command = (e.input as { command?: unknown } | undefined)?.command
-    if (typeof command !== 'string') return { decision: 'deny' as const, reason: 'cc-ghostty: no command given.' }
-    return commandVerdict($, command)
-  }).catch(() => ({
+  on('tool.check', { tool: RUN_TOOL }, async ($, e, next) => runVerdict($, await next(e), e.input)).catch(() => ({
     decision: 'ask' as const,
     reason: 'cc-ghostty could not ask Claude Code about this command: run it in a Ghostty pane or tab?',
   }))
