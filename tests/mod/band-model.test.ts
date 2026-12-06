@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
-import { askingIndexes, bandModel, nextWorking, position, questionsLabel, reason } from '../../hooks/band-model'
+import { askingIndexes, bandModel, nextQuestion, nextWorking, position, reason, takesKeys } from '../../hooks/band-model'
 import type { Walked } from '../../hooks/band-model'
+import { KEYBOARDS } from '../../hooks/options'
 
 const trail = (states: string[], index = 0, extra: Partial<Walked> = {}): Walked => ({
   sessions: states.map((_, i) => `s${i}`),
@@ -21,8 +22,30 @@ test('position: the full dot is the session shown, the others in their state', (
 test('the questions waiting elsewhere, the oldest first', () => {
   const t = trail(['waiting', 'waiting', 'done', 'waiting', 'waiting', 'waiting'], 0, { since: [1, 30, 0, 10, 20, 40] })
   expect(askingIndexes(t)).toEqual([3, 4, 1, 5])
-  expect(questionsLabel(t)).toBe('? n3, n4, n1 +1')
-  expect(questionsLabel(trail(['', 'done']))).toBe('')
+  expect(bandModel(t, null, 'ctrl-arrow', null)?.questions).toEqual(['? n3, n4, n1 +1', '(Ctrl ↑)'])
+  expect(bandModel(trail(['', 'done']), null, 'ctrl-arrow', null)?.questions).toBeNull()
+})
+
+test('the question key visits the questions one after the other, the oldest first, then round again', () => {
+  const asked = (index: number) => trail(['done', 'waiting', 'waiting', 'waiting'], index, { since: [0, 30, 10, 20] })
+  const visited: number[] = []
+  let at = 0
+  for (let press = 0; press < 4; press++) {
+    at = nextQuestion(asked(at), null)
+    visited.push(at)
+  }
+  expect(visited).toEqual([2, 3, 1, 2])
+})
+
+test('held down, the question key runs through the questions from the one picked', () => {
+  const t = trail(['done', 'waiting', 'waiting', 'waiting'], 0, { since: [0, 30, 10, 20] })
+  expect(nextQuestion(t, 's2')).toBe(3)
+  expect(nextQuestion(t, 's1')).toBe(2)
+})
+
+test('the question key goes nowhere without a question elsewhere', () => {
+  expect(nextQuestion(trail(['waiting', 'done']), null)).toBe(-1)
+  expect(nextQuestion(trail(['done', 'working']), null)).toBe(-1)
 })
 
 test('nextWorking goes round from the session picked', () => {
@@ -45,8 +68,8 @@ test('no band while this session is alone and nothing is announced', () => {
 
 test('the sessions around this one, with their keys', () => {
   const m = bandModel(trail(['', 'done', 'working'], 1), null, 'ctrl-arrow', null)
-  expect(m?.back).toEqual({ name: 'n0', label: '(Ctrl ←) ◀ n0', marked: false })
-  expect(m?.forth).toEqual({ name: 'n2', label: 'n2 ▶ (Ctrl →)', marked: false })
+  expect(m?.back).toEqual({ name: 'n0', keys: '(Ctrl ←)', label: '(Ctrl ←) ◀ n0', marked: false })
+  expect(m?.forth).toEqual({ name: 'n2', keys: '(Ctrl →)', label: 'n2 ▶ (Ctrl →)', marked: false })
   expect(m?.here).toBe('n1')
   expect(m?.working).toEqual(['1 session working', '(Ctrl ↓)'])
   expect(m?.countdown).toBeNull()
@@ -70,4 +93,34 @@ test('walked by hand, the band offers to resume the switches', () => {
   expect(bandModel(trail(['', 'waiting'], 0, { byHand: true }), null, 'pad', null)?.resume).toBe('(5) ')
   expect(bandModel(trail(['', 'waiting'], 0, { byHand: true }), null, 'ctrl-arrow', null)?.resume).toBe('')
   expect(bandModel(trail(['', 'waiting']), null, 'pad', null)?.resume).toBeNull()
+})
+
+const ALONE = trail(['done'])
+const TWO = trail(['done', 'done'])
+const SWITCH = { toName: 'api', kind: 'waiting', seconds: 4, frame: 0 }
+const LONG_GONE = Infinity
+
+test('alone with no switch announced, no walking key is the band’s, whatever the layout', () => {
+  for (const keyboard of KEYBOARDS) {
+    expect(takesKeys(ALONE, null, keyboard, null, true, LONG_GONE)).toBe(false)
+    expect(takesKeys(null, null, keyboard, null, true, LONG_GONE)).toBe(false)
+  }
+})
+
+test('with a second session, or a switch announced, the walking keys are the band’s', () => {
+  for (const keyboard of KEYBOARDS) {
+    expect(takesKeys(TWO, null, keyboard, null, true, LONG_GONE)).toBe(true)
+    expect(takesKeys(ALONE, SWITCH, keyboard, null, true, LONG_GONE)).toBe(true)
+  }
+})
+
+test('with a draft in the box, the keys held with a modifier still walk, the keypad’s alone type', () => {
+  expect(takesKeys(TWO, null, 'ctrl-arrow', null, false, LONG_GONE)).toBe(true)
+  expect(takesKeys(TWO, null, 'ctrl-pad', null, false, LONG_GONE)).toBe(true)
+  expect(takesKeys(TWO, null, 'pad', null, false, LONG_GONE)).toBe(false)
+})
+
+test('a walking key pressed as the band goes away is still the band’s for a moment', () => {
+  expect(takesKeys(ALONE, null, 'ctrl-arrow', null, true, 1499)).toBe(true)
+  expect(takesKeys(ALONE, null, 'ctrl-arrow', null, true, 1500)).toBe(false)
 })

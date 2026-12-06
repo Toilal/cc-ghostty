@@ -3,10 +3,10 @@
 
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
-import { askingIndex, nextWorking, pickedIndex, SPINNER } from './band-model'
+import { bandModel, nextQuestion, nextWorking, pickedIndex, SPINNER, takesKeys } from './band-model'
 import type { Announced, Walked } from './band-model'
 import { cli } from './cli'
-import { layout, WALK_KEY_GRACE_MS } from './keys'
+import type { WalkStep } from './keys'
 import type { Keyboard, Options } from './options'
 import type { Session } from './session'
 
@@ -55,25 +55,43 @@ const TRAIL_BAND_MS = 30_000
 
 const SETTLE_MS = 600
 
-/** Moves the pick by `step`, round the list, to its first or last session, to the
- * oldest question, or on to the next session at work, round the list: what the user
- * follows once nothing waits for them. */
-export function pick($: EngineInterface, s: Session, o: Options, step: -1 | 1 | 'first' | 'last' | 'question' | 'working'): void {
+/** How long a walk by hand holds the switches, from its last step
+ * (`waiting.files.BY_HAND_SECONDS`). */
+export const BY_HAND_MS = 10 * 60_000
+
+/** A step on the band, from a key or from a button (`atOnce`: a press does not
+ * repeat): the switches again, or the pick moved. */
+export function walk($: EngineInterface, s: Session, o: Options, step: WalkStep, atOnce = false): void {
+  if (step === 'resume') {
+    if (s.shownTrail?.byHand) void resumeAutoSwitch($).catch(() => undefined)
+    return
+  }
+  pick($, s, o, step, atOnce)
+}
+
+/** Moves the pick back or forward, round the list, to its first or last session, to
+ * the next question, or on to the next session at work, round the list: what the
+ * user follows once nothing waits for them. Its tab comes to the front once the
+ * keys rest, or `atOnce`. */
+function pick($: EngineInterface, s: Session, o: Options, step: Exclude<WalkStep, 'resume'>, atOnce: boolean): void {
   const t = s.shownTrail
   if (t === null) return
   const n = t.names.length
+  const from = pickedIndex(t, s.picked)
   const i =
     step === 'first' ? 0
     : step === 'last' ? n - 1
-    : step === 'question' ? askingIndex(t)
+    : step === 'question' ? nextQuestion(t, s.picked)
     : step === 'working' ? nextWorking(t, s.picked)
-    : (pickedIndex(t, s.picked) + step + n) % n
-  if (i < 0 || i >= n || i === pickedIndex(t, s.picked)) return
+    : (from + (step === 'back' ? -1 : 1) + n) % n
+  if (i < 0 || i >= n || i === from) return
   s.picked = t.sessions[i] ?? null
   s.pickedToAnswer = step === 'question'
   void update($, TRAIL, () => ({ ...t, index: i })).catch(() => undefined)
   s.settling?.cancel()
-  s.settling = $.clock.after(SETTLE_MS, () => void settle($, s, o).catch(() => undefined))
+  s.settling = undefined
+  if (atOnce) void settle($, s, o).catch(() => undefined)
+  else s.settling = $.clock.after(SETTLE_MS, () => void settle($, s, o).catch(() => undefined))
 }
 
 async function settle($: EngineInterface, s: Session, o: Options): Promise<void> {
@@ -133,11 +151,15 @@ export async function followWatcher(
 ): Promise<{ listed: string[]; nextMs: number }> {
   const now = await $.clock.now()
   s.polledAt = now
+  const edits = s.edits
+  const draft = (await $.prompt.read()).text
+  // An edit made while the box was read knows better.
+  if (s.edits === edits) s.draftEmpty = !draft
   const files = new Map((await $.fs.list(dir)).map(f => [f.name, f]))
   let announced: Announced | null = null
   const pending = await readWatched<PendingFile>($, s, dir, files, 'pending.json')
   if (pending?.from_session === sessionId) {
-    if ((await $.prompt.read()).text.trim()) {
+    if (draft.trim()) {
       await cancelAnnounced($, 'a draft in the prompt box')
       return { listed: [], nextMs: ANNOUNCED_POLL_MS }
     }
@@ -153,9 +175,10 @@ export async function followWatcher(
     file.sessions.includes(sessionId) &&
     now - file.moved_at * 1000 < TRAIL_BAND_MS &&
     s.dismissedTrail !== file.moved_at
-  // Walking by hand pauses the switches: the band then offers to resume them while a
-  // session waits, which needs it on screen.
-  const byHand = o.autoSwitch !== 'off' && files.has('by-hand')
+  // Walking by hand pauses the switches for a while: the band then offers to resume
+  // them while a session waits, which needs it on screen.
+  const walkedAt = files.get('by-hand')?.mtimeMs
+  const byHand = o.autoSwitch !== 'off' && walkedAt !== undefined && now - walkedAt < BY_HAND_MS
   const resumable = byHand && roster.some(r => r.queued && r.session !== sessionId)
   if (o.bandAlways || walkedHere || announced || resumable) {
     const mine = roster.findIndex(r => r.session === sessionId)
@@ -181,8 +204,9 @@ export async function followWatcher(
     s.spinning.cancel()
     s.spinning = undefined
   }
-  if (s.shownTrail !== null && trail === null) s.trailGoneAt = now
+  if (bandShown(s, o.keyboard) && bandModel(trail, announced, o.keyboard, s.picked) === null) s.bandGoneAt = now
   s.shownTrail = trail
+  s.shownAnnounced = announced
   const shown = trail && { ...trail, index: pickedIndex(trail, s.picked) }
   if (JSON.stringify(await read($, TRAIL)) !== JSON.stringify(shown)) await update($, TRAIL, () => shown)
   const reload = await readWatched<number>($, s, dir, files, 'reload')
@@ -206,29 +230,27 @@ export async function cancelAnnounced($: EngineInterface, why: string): Promise<
   await cli($, ['waiting', 'cancel', why])
 }
 
-/** Walking a band shown all the time takes over from the automatic switches; a band that
- * comes with the switches leaves it on. */
-export async function walkTrail($: EngineInterface, s: Session, o: Options, step: 'back' | 'forward'): Promise<void> {
-  if (s.walking) return
-  s.walking = true
-  try {
-    const pause = o.bandAlways && o.autoSwitch !== 'off'
-    await cli($, ['waiting', step, await $.session.id(), ...(pause ? ['--pause'] : [])])
-  } finally {
-    s.walking = false
-  }
+/** Whether the band is drawn, as the model both bands draw from has it. */
+function bandShown(s: Session, keyboard: Keyboard): boolean {
+  return bandModel(s.shownTrail, s.shownAnnounced, keyboard, s.picked) !== null
 }
 
-/** Whether a walking key belongs to the band now: shown, or gone a moment ago, and
- * held with its modifier or typed in the empty prompt box. */
-export function bandTakes(s: Session, trail: Walked | null, keyboard: Keyboard): boolean {
-  const typed = layout(keyboard).modifier === undefined
-  return (s.draftEmpty || !typed) && (trail !== null || s.polledAt - s.trailGoneAt < WALK_KEY_GRACE_MS)
+/** Whether a walking key belongs to the band now, from what the session last saw
+ * of it: a key cannot wait on state. */
+export function bandTakes(s: Session, keyboard: Keyboard): boolean {
+  return takesKeys(s.shownTrail, s.shownAnnounced, keyboard, s.picked, s.draftEmpty, s.polledAt - s.bandGoneAt)
 }
 
 export async function resumeAutoSwitch($: EngineInterface): Promise<void> {
   await update($, TRAIL, t => t && { ...t, byHand: false })
   await cli($, ['waiting', 'resume'])
+}
+
+/** Starts the watcher if needed and gives it this session's options as they are
+ * now: its record keeps those of its last state otherwise, until the next one. */
+export async function tellWatcher($: EngineInterface, o: Options): Promise<void> {
+  const session = ['--session', await $.session.id(), '--auto-switch', o.autoSwitch, '--delay', String(o.autoSwitchDelay)]
+  await cli($, ['waiting', 'start', '--order', o.order, ...session])
 }
 
 /** Follows the watcher for the band from now on, starting it if needed: its files
@@ -238,7 +260,7 @@ export async function startWatching($: EngineInterface, s: Session, o: Options):
   const dir = (await cli($, ['waiting', 'where']).catch(() => '')).trim()
   if (!dir) return
   s.waitingDir = dir
-  void cli($, ['waiting', 'start', '--order', o.order]).catch(() => undefined)
+  void tellWatcher($, o).catch(() => undefined)
   const own = await $.session.id()
   // The watcher knows the session by its tab's id, which a conversation Claude
   // moves to the background no longer runs under: asked again only while the

@@ -305,6 +305,9 @@ Claude Code:
   with the origin `{ kind: 'peer', plugin }`, the plugin's name being the sender's claim.
 - A mod's `$.tool.check` is a query: rules, mode and settings, no `PreToolUse` hook, no
   classifier. Its `$.tool.call` raises `classic.PreToolUse` and the plugin's other
+- The mod test kit (Claude Code 2.1.337) raises no `ui.key`: a test reaches the
+  walking keys through `$.prompt.edit` (the keypad's digits), the band's buttons
+  (the same `walk`) and the pure `walkStep` and `takesKeys`.
   hooks (`next.origin.plugin` names the caller), and opens no dialog: per the API docs
   every ask on it becomes an allow and deny rules do not cover it, while `claude
   plugin test` refuses an ask nobody answers (verified there, not in a live session).

@@ -35,7 +35,7 @@ import {
 import type { RunInput } from './run'
 import { newSession } from './session'
 import { attentionOf, signal } from './signal'
-import { bandTakes, cancelAnnounced, noteKeystroke, pick, resumeAutoSwitch, startWatching } from './watcher'
+import { bandTakes, cancelAnnounced, noteKeystroke, startWatching, tellWatcher, walk } from './watcher'
 
 // Named here as in watcher.ts: the engine's scan wants the state a file reads named
 // in that file.
@@ -93,7 +93,10 @@ export const register: Register = (on, options) => {
     if (handedBy) await rememberHandedOverBy($, handedBy).catch(() => undefined)
     const inGhostty = await insideGhostty($).catch(() => false)
     if (o.runTarget !== 'here' && inGhostty) await registerRunTool($)
-    if (e.isInteractive && inGhostty && (o.autoSwitch !== 'off' || o.bandAlways)) await startWatching($, s, o)
+    if (e.isInteractive && inGhostty) {
+      if (o.autoSwitch !== 'off' || o.bandAlways) await startWatching($, s, o)
+      else void tellWatcher($, o).catch(() => undefined)
+    }
     return next(e)
   })
 
@@ -115,17 +118,11 @@ export const register: Register = (on, options) => {
 
   on('ui.key', ($, e, next) => {
     const trail = s.shownTrail
-    const step = walkStep(o.keyboard, e)
-    if (step && e.component === 'Prompt') {
-      if (bandTakes(s, trail, o.keyboard)) {
-        void noteKeystroke($, s, o).catch(() => undefined)
-        if (step === 'resume') {
-          if (trail?.byHand) void resumeAutoSwitch($).catch(() => undefined)
-          return {}
-        }
-        pick($, s, o, step === 'back' ? -1 : step === 'forward' ? 1 : step)
-        return {}
-      }
+    const step = e.component === 'Prompt' && bandTakes(s, o.keyboard) ? walkStep(o.keyboard, e) : undefined
+    if (step !== undefined) {
+      void noteKeystroke($, s, o).catch(() => undefined)
+      walk($, s, o, step)
+      return {}
     }
     const passed = next(e)
     void noteKeystroke($, s, o).catch(() => undefined)
@@ -139,11 +136,12 @@ export const register: Register = (on, options) => {
 
   on('prompt.edit', async ($, e, next) => {
     // A walking digit that slipped past `ui.key` still never lands in the empty box.
-    if (e.key && !e.key.ctrl && !e.key.meta && o.keyboard === 'pad' && WALK_DIGITS[e.key.key] && !e.text && bandTakes(s, s.shownTrail, o.keyboard)) {
+    if (e.key && !e.key.ctrl && !e.key.meta && o.keyboard === 'pad' && WALK_DIGITS[e.key.key] && !e.text && bandTakes(s, o.keyboard)) {
       return { text: e.text, cursor: e.cursor }
     }
     if ((await read($, ANNOUNCED)) !== null) void cancelAnnounced($, 'prompt edited').catch(() => undefined)
     const edited = await next(e)
+    s.edits++
     s.draftEmpty = !edited.text
     return edited
   }).catch(($, e, next) => next(e))
@@ -159,6 +157,7 @@ export const register: Register = (on, options) => {
 
   on('prompt.submit', ($, e, next) => {
     if (!e.command && !e.isMeta) s.lastPrompt = e.text
+    s.edits++
     s.draftEmpty = true
     return next(e)
    }).catch(($, e, next) => next(e))

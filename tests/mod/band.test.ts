@@ -162,7 +162,7 @@ test('walked by hand, the band offers to switch again while a session waits', { 
   const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 160 }, surface: 'terminal' })
 
   expect(await ui.find({ type: 'Button', key: 'resume' })).toBeTruthy()
-  expect((await ui.find({ type: 'Text', text: /paused/ }))?.text).toContain('switches paused while you walk')
+  expect((await ui.find({ type: 'Text', text: /paused/ }))?.text).toBe('switches paused for 10 min after a walk · ↻ Auto resumes them')
   await ui.unmount()
 })
 

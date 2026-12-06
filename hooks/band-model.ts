@@ -2,7 +2,7 @@
  * switch it announced: the dots, the sessions around this one, the questions waiting,
  * the sessions at work. */
 
-import { backKeys, keyName, layout, nextKeys, pressZero, resumeKeys } from './keys'
+import { backKeys, keyName, layout, nextKeys, pressZero, resumeKeys, WALK_KEY_GRACE_MS } from './keys'
 import type { Keyboard } from './options'
 
 /** A switch the watcher announced away from this session, as the band shows it:
@@ -37,8 +37,8 @@ const MAX_DOTS = 20
 export const QUESTION_COLOR = '#FF8C00'
 
 /** What the band offers in orange, the questions waiting, and its grey key hint. */
-export function offer(t: Walked, keyboard: Keyboard): [string, string] | null {
-  const label = questionsLabel(t)
+function offer(names: string[], keyboard: Keyboard): [string, string] | null {
+  const label = questionsLabel(names)
   return label ? [label, pressZero(keyboard)] : null
 }
 
@@ -57,15 +57,26 @@ export function position(t: Walked): Dot[] {
   })
 }
 
-/** The sessions asking a question, other than the one shown, the oldest question
- * first: 0 goes to the first. */
-export function askingIndexes(t: Walked): number[] {
-  const asking = (t.states ?? []).flatMap((s, j) => (s === 'waiting' && j !== t.index ? [j] : []))
-  return asking.sort((a, b) => (t.since?.[a] ?? 0) - (t.since?.[b] ?? 0))
+/** The sessions asking a question, the oldest question first. */
+function askingOrder(t: Walked): number[] {
+  const found = (t.states ?? []).flatMap((s, j) => (s === 'waiting' ? [j] : []))
+  return found.sort((a, b) => (t.since?.[a] ?? 0) - (t.since?.[b] ?? 0) || a - b)
 }
 
-export function askingIndex(t: Walked): number {
-  return askingIndexes(t)[0] ?? -1
+/** The questions the band offers: those of the sessions other than the one shown. */
+export function askingIndexes(t: Walked): number[] {
+  return askingOrder(t).filter(j => j !== t.index)
+}
+
+/** Where the question key goes from the session picked: the question after its own,
+ * the oldest first and round them, the oldest from a session that asks none; -1
+ * for none elsewhere. */
+export function nextQuestion(t: Walked, picked: string | null): number {
+  const from = pickedIndex(t, picked)
+  const questions = askingOrder(t)
+  const at = questions.indexOf(from)
+  const next = questions[(at + 1) % questions.length]
+  return next === undefined || next === from ? -1 : next
 }
 
 /** A session busy with its task: at work, or asking a question about it. */
@@ -97,8 +108,7 @@ export function atWork(t: Walked, keyboard: Keyboard, picked: string | null): [s
 const MAX_QUESTIONS_NAMED = 3
 
 /** `? api, web, docs +2`: the questions waiting, the oldest first; '' for none. */
-export function questionsLabel(t: Walked): string {
-  const names = askingIndexes(t).map(i => t.names[i])
+function questionsLabel(names: string[]): string {
   if (names.length === 0) return ''
   const more = names.length - MAX_QUESTIONS_NAMED
   return `? ${names.slice(0, MAX_QUESTIONS_NAMED).join(', ')}${more > 0 ? ` +${more}` : ''}`
@@ -118,9 +128,9 @@ export function reason(a: Announced): string {
   }
 }
 
-/** A button walking the band: the session it goes to (none: greyed out), its label
- * with its key, and whether the announced switch goes there. */
-export type BandStep = { name?: string; label: string; marked: boolean }
+/** A button walking the band: the session it goes to (none: greyed out), its key,
+ * its label with both, and whether the announced switch goes there. */
+export type BandStep = { name?: string; keys: string; label: string; marked: boolean }
 
 /** What both bands draw, the line above the prompt and the hint under it. */
 export type BandModel = {
@@ -143,8 +153,15 @@ export type BandModel = {
   pad: boolean
   typed: boolean
   questions: [string, string] | null
+  /** The sessions asking, by name, the oldest question first. */
+  asking: string[]
   working: [string, string] | null
 }
+
+/** A neighbour's label: its name, `Back` or `Next` for none, nothing for one left
+ * out (''). */
+const backLabel = (keys: string, name: string | undefined) => `${keys} ◀${name === '' ? '' : ` ${name ?? 'Back'}`}`
+const forthLabel = (keys: string, name: string | undefined) => `${name === '' ? '' : `${name ?? 'Next'} `}▶ ${keys}`
 
 const NO_TRAIL: Walked = { sessions: [''], names: [''], states: [''], index: 0, movedAt: 0, byHand: false }
 
@@ -166,12 +183,13 @@ export function bandModel(
   const toForth = announced !== null && following !== undefined && announced.toName === following
   const toBack = announced !== null && !toForth && previous !== undefined && announced.toName === previous
   const { modifier, pad } = layout(keyboard)
+  const asking = askingIndexes(t).map(i => t.names[i] ?? '')
   return {
     dots: position(t),
     alone: t.names.length <= 1,
-    back: { name: previous, label: `${backKeys(keyboard)} ◀ ${previous ?? 'Back'}`, marked: toBack },
+    back: { name: previous, keys: backKeys(keyboard), label: backLabel(backKeys(keyboard), previous), marked: toBack },
     here: t.names[t.index] ?? '',
-    forth: { name: following, label: `${following ?? 'Next'} ▶ ${nextKeys(keyboard)}`, marked: toForth },
+    forth: { name: following, keys: nextKeys(keyboard), label: forthLabel(nextKeys(keyboard), following), marked: toForth },
     countdown:
       announced === null
         ? null
@@ -180,7 +198,24 @@ export function bandModel(
     why: announced === null ? null : reason(announced),
     pad,
     typed: modifier === undefined,
-    questions: offer(t, keyboard),
+    questions: offer(asking, keyboard),
+    asking,
     working: atWork(t, keyboard, picked),
   }
+}
+
+/** Whether a walking key is the band's now: the band drawn, or gone for less than
+ * WALK_KEY_GRACE_MS (a key typed as it went is dropped, not typed), and the key held
+ * with its modifier or typed in the empty prompt box. */
+export function takesKeys(
+  trail: Walked | null,
+  announced: Announced | null,
+  keyboard: Keyboard,
+  picked: string | null,
+  draftEmpty: boolean,
+  goneForMs: number,
+): boolean {
+  const typed = layout(keyboard).modifier === undefined
+  const shown = bandModel(trail, announced, keyboard, picked) !== null
+  return (draftEmpty || !typed) && (shown || goneForMs < WALK_KEY_GRACE_MS)
 }

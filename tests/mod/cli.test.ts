@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { API, WEB, routes, tab, world } from './world'
+import { API, inGhostty, WATCHED, WEB, routes, tab, world } from './world'
 import type { Setup } from './world'
 
 const edit = (path: string) => ({ tool: 'Edit', file_path: path, old_string: 'a', new_string: 'b' }) as const
@@ -83,11 +83,8 @@ test('commands that drive Ghostty keep 60 s', async ($, on) => {
   expect(['focus', 'open-tab', 'split', 'route'].map(timeout)).toEqual([60 * SECOND, 60 * SECOND, 60 * SECOND, 10 * SECOND])
 })
 
-const WALKED = { names: ['api', 'web', 'docs'], sessions: ['api-id', 'web-id', 'docs-id'], states: ['', '', ''], index: 1, movedAt: 1, byHand: false }
-
 test('the band moves keep 60 s', { options: { band: 'above' } }, async ($, on) => {
-  const w = world(on)
-  on('state.get', (_, e) => ({ value: e.key === 'trail' ? { value: WALKED, version: 1 } : { value: undefined, version: 0 } }))
+  const w = await inGhostty($, on, { files: { 'sessions.json': WATCHED.sessions } })
 
   const ui = await $.ui.mount({
     plugin: 'ghostty',
@@ -98,8 +95,9 @@ test('the band moves keep 60 s', { options: { band: 'above' } }, async ($, on) =
   await ui.press({ key: 'back' })
   await ui.unmount()
 
-  expect(w.ran).toEqual([['waiting', 'back', 'web-id']])
-  expect(w.timeouts).toEqual([60 * SECOND])
+  const move = w.ran.findIndex(args => args[1] === 'to')
+  expect(w.ran[move]).toEqual(['waiting', 'to', 'api-id', '--from', 'web-id'])
+  expect(w.timeouts[move]).toBe(60 * SECOND)
 })
 
 test('a failing `waiting where` leaves the session start alone', async ($, on) => {
