@@ -6,8 +6,9 @@ uv run pre-commit install
 uv run pytest
 ```
 
-Pre-commit runs ruff (lint and format), mypy (strict) and commitizen (Conventional
-Commits). `claude plugin validate .` checks the manifest, the hooks and the mod the way
+Pre-commit runs ruff (lint and format), mypy (strict, for Linux and macOS), vermin
+(nothing newer than Python 3.9, which mypy cannot check for) and commitizen
+(Conventional Commits). `claude plugin validate .` checks the manifest, the hooks and the mod the way
 Claude Code reads them, and type-checks the mod and its tests; `claude plugin test .`
 runs the mod's tests (`tests/mod/`). The CI's `mod` job runs both on the latest Claude
 Code, and fails on any warning but the one about `bin/`. See [`.claude/CLAUDE.md`](../.claude/CLAUDE.md) for the code layout and its
@@ -80,7 +81,7 @@ push or deletion, and these checks required: `main-guard` (the pull request come
 the owner, from this repository's `develop`), `lint`, `commitizen` and the tests. Its
 only bypass is the release deploy key.
 
-The merge pushes `main`, which runs the CI, then three jobs, with
+The merge pushes `main`, which runs the CI, then four jobs, with
 [python-semantic-release](https://python-semantic-release.readthedocs.io) (locked in
 `uv.lock`, group `release`):
 
@@ -92,14 +93,17 @@ The merge pushes `main`, which runs the CI, then three jobs, with
    tags `vX.Y.Z`, then pushes commit and tag in one atomic push over SSH with the
    `RELEASE_DEPLOY_KEY` deploy key (secret of the `pypi` environment, limited to
    `main`);
-2. `publish` builds the package from the tag, uploads it to
+2. `package` builds the package from the tag, in a job that holds no secret and no
+   right but to read the repository (the build fetches its backend unpinned);
+3. `publish` uploads the files `package` built to
    [PyPI](https://pypi.org/project/cc-ghostty/) (Trusted Publishing, skipping the files
    PyPI already has), and creates the GitHub release with its notes and files;
-3. `merge-back` merges `main` back into `develop`, whether `publish` succeeded or not.
+4. `merge-back` merges `main` back into `develop`, whether `publish` succeeded or not.
 
 `publish` can run again for the same tag. When it fails, "Re-run failed jobs" on the
 run, or run the `ci` workflow by hand on `main` with the tag
-(`gh workflow run ci --ref main -f tag=vX.Y.Z`), which runs `publish` alone.
+(`gh workflow run ci --ref main -f tag=vX.Y.Z`), which runs `package` and `publish`
+alone.
 
 The marketplace (`.claude-plugin/marketplace.json`, read from `develop`, the default
 branch) installs the plugin from `main`: users get releases, never `develop`. The

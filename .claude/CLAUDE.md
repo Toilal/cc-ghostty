@@ -131,7 +131,7 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
 ```sh
 uv sync                              # dev env (all groups)
 uv run pytest                        # tests
-uv run pre-commit run --all-files    # ruff check, ruff format, mypy
+uv run pre-commit run --all-files    # ruff check, ruff format, mypy, vermin
 claude plugin validate .             # manifest, hooks and the mod as the engine reads them
 claude plugin test .                 # the mod's tests (tests/mod/*.test.ts) against the engine
 ```
@@ -156,10 +156,10 @@ in CI): python-semantic-release derives versions and the changelog from them.
   updates `CHANGELOG.md` and `uv.lock`, commits and tags `vX.Y.Z` (`semantic-release
   version --no-push`), then pushes both in one `git push --atomic` over SSH with the
   `RELEASE_DEPLOY_KEY` secret (environment `pypi`, limited to `main`); the run its
-  release commit triggers skips the job. `publish` (environment `pypi`, which PyPI's
-  trusted publisher names with `ci.yml`) builds from the tag, uploads to PyPI and
-  makes the GitHub release, each step safe to run twice: re-run it, or dispatch `ci`
-  on `main` with `tag`. `merge-back` merges `main` into `develop` with `GITHUB_TOKEN`.
+  release commit triggers skips the job. `package` builds from the tag with no right
+  but to read; `publish` (environment `pypi`, which PyPI's trusted publisher names
+  with `ci.yml`) uploads those files to PyPI and makes the GitHub release, each step
+  safe to run twice: re-run it, or dispatch `ci` on `main` with `tag`. `merge-back` merges `main` into `develop` with `GITHUB_TOKEN`.
   python-semantic-release is locked in `uv.lock` (group `release`), every action
   pinned to a commit. Never edit versions or `CHANGELOG.md` by hand.
 - `gh-pages` is an orphan branch holding the static site
@@ -204,7 +204,8 @@ it needs and never import `cc_ghostty.commands` from library modules.
 - Integration tests (`tests/integration/`, opt-in with `CC_GHOSTTY_INTEGRATION=1`, see
   `docs/development.md`) drive a real Ghostty, latest release only. Locally, only under
   `dbus-run-session` on Linux; never point them at the user's desktop Ghostty.
-- mypy is strict on `src/`, for Linux and `--platform darwin`. ruff (line length 88)
+- mypy is strict on `src/`, for Linux and `--platform darwin`; vermin holds `src/`
+  and `bin/` to Python 3.9, older than mypy checks for. ruff (line length 88)
   formats and lints everything.
 - **Linux and macOS are both supported**: platform code goes in `ghostty/` or behind
   `procs.LINUX`; tests must pass on both (CI runs macOS too) and never call

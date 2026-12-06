@@ -67,6 +67,12 @@ jobs:
           uv run --no-sync mypy
           uv run --no-sync mypy --platform darwin
 
+      # mypy checks for 3.10 at the oldest; the `python3` macOS ships is 3.9.
+      - name: Nothing newer than Python 3.9
+        run: |
+          uv run --no-sync vermin --target=3.9- --violations --no-tips src bin
+          uv run --no-sync pytest tests/test_tooling.py
+
   test:
     if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ${{ matrix.os }}
@@ -269,14 +275,57 @@ jobs:
           git push --atomic origin HEAD:main "refs/tags/$TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-  # Every step can run again for the same tag: "Re-run failed jobs" or a dispatch with
-  # the tag completes a release this job left halfway.
-  publish:
+  # The build fetches its backend unpinned: it runs here, with no secret and no right
+  # but to read, and hands the files to `publish`.
+  package:
     needs: [ release ]
     if: >-
       !cancelled() && github.ref == 'refs/heads/main' && (
         github.event_name == 'workflow_dispatch'
         || (needs.release.result == 'success' && needs.release.outputs.tag != ''))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag || needs.release.outputs.tag }}
+    steps:
+      - name: Checkout the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # v8.2.0
+        with:
+          python-version: "3.14"
+          enable-cache: false
+
+      - name: Build
+        run: uv build
+
+      - name: Smoke-test the wheel
+        run: |
+          uv venv --python 3.9 "$RUNNER_TEMP/smoke"
+          uv pip install --python "$RUNNER_TEMP/smoke" dist/*.whl
+          expected="$(python3 bin/cc-ghostty --version)"
+          test "$("$RUNNER_TEMP/smoke/bin/cc-ghostty" --version)" = "$expected"
+          test "$("$RUNNER_TEMP/smoke/bin/python" -m cc_ghostty --version)" = "$expected"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cc-ghostty-release
+          path: ./dist
+          if-no-files-found: error
+          # A run again for the same tag replaces the files of the first.
+          overwrite: true
+
+  # Every step can run again for the same tag: "Re-run failed jobs" or a dispatch with
+  # the tag completes a release this job left halfway.
+  publish:
+    needs: [ release, package ]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && needs.package.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # PyPI's trusted publisher names this workflow file and this environment.
@@ -310,16 +359,11 @@ jobs:
           python-version: "3.14"
           enable-cache: false
 
-      - name: Build
-        run: uv build
-
-      - name: Smoke-test the wheel
-        run: |
-          uv venv --python 3.9 "$RUNNER_TEMP/smoke"
-          uv pip install --python "$RUNNER_TEMP/smoke" dist/*.whl
-          expected="$(python3 bin/cc-ghostty --version)"
-          test "$("$RUNNER_TEMP/smoke/bin/cc-ghostty" --version)" = "$expected"
-          test "$("$RUNNER_TEMP/smoke/bin/python" -m cc_ghostty --version)" = "$expected"
+      - name: Download the files `package` built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cc-ghostty-release
+          path: ./dist
 
       - name: Upload to PyPI
         # --check-url skips the files PyPI already has, identical ones only.
