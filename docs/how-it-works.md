@@ -284,22 +284,25 @@ A mod (Claude Code function hooks, `hooks/register.ts` and the modules it import
   another repository, it asks first. Paths are taken with their `.` and `..` resolved.
   Reading a repository is no work to hand over: a `Bash` command line is read for the
   places it writes, following its `cd`, `pushd` and `popd` (a subshell's own going
-  away with it): where a writing git command works (`commit`, `checkout`, `add`…,
-  `stash` but `stash list`, `tag`, `branch` and `worktree` in their writing forms;
-  `git -C`), where a package manager installs (`npm`, `pnpm`, `yarn`, `bun`, `uv`,
+  away with it), each command read past `VAR=value` and wrappers (`env`, `sudo`,
+  `timeout`, `nice`, `xargs`, `uv run`, `npx`…; `env -C`): where a writing git command
+  works (`commit`, `checkout`, `add`…, `stash` but `stash list`, `tag`, `branch` and
+  `worktree` in their writing forms; `git -C`, `--git-dir`, `--work-tree`), where a
+  package manager installs (`npm`, `pnpm`, `yarn`, `bun`, `uv`,
   `pip`, `poetry`, `cargo`, `go`; their `--prefix`, `-C`, `--cwd` or `--directory`),
   what a formatter rewrites (`ruff format`, `black`, `prettier --write`, `eslint
   --fix`, `--fix` or `--write` anywhere), the paths `rm`, `mv`, `cp`, `mkdir`, `touch`,
   `chmod`, `ln`, `tee`, `truncate`, `patch`, `sed -i` and `perl -i` are given, and the
-  file of an output redirection (not `/dev/null`); text in quotes is no command. A
+  file of an output redirection (not `/dev/null`); text in quotes is no command, a
+  substitution (`$( )`, backticks) is one, inside double quotes too. A
   repository in a temporary directory (`/tmp`, `$TMPDIR`: a session's scratchpad, a
   clone made there to read or try something) is left alone.
 
   The guard is a courtesy, not a boundary (Claude Code's permissions decide what may
   run): it does not see what the text does not say. A word holding a variable or a
   command's output (`rm "$dir"/x`, `` cd `pwd`/x ``) is skipped, and so is the work of
-  `eval`, `bash -c`, `make`, scripts, aliases and functions, a `cd` made by an earlier
-  call, or a command substitution inside double quotes.
+  `eval`, `bash -c`, `make`, scripts, aliases and functions, or a `cd` made by an
+  earlier call.
 
 Answer "Keep working here" and neither asks again for that repository in this session,
 until an hour goes by without the session touching it; another repository gets its own
@@ -357,9 +360,12 @@ or **New tab** (each remembered and restored like any tab cc-ghostty opens). A g
 `Bash` asks the same when Claude runs a typical such command directly (`npm run dev`,
 `docker compose up`, `tail -f`, `ssh host`, `gh auth login`, `make dev`, `tsc
 --watch`…). It reads each command of the line (after `&&`, `;`, a newline, inside
-`( )` or `$( )`, after `then`), past `VAR=value` and wrappers (`env`, `sudo`, `uv run`,
-`npx`…), its program by name whatever its path; text in quotes, heredocs and comments
-do not count. A command that ends by itself is let through: `--help` or `--version`,
+`( )`, `$( )` or backticks, after `then`), past `VAR=value` and wrappers (`env`, `sudo`,
+`nice`, `uv run`, `npx`…), its program by name whatever its path; text in quotes,
+heredocs and comments do not count, nor does a `--watch` among the words `grep`, `echo`
+or `git` are given, or after a bare `--` (but for `npm`, `pnpm`, `yarn`, `bun` and their
+kin, which hand these words on). A command that ends by itself is let through: `--help`
+or `--version`, `--watch=false`, anything under `timeout`,
 `ssh host cmd`, `docker compose up -d`, `tail -f log | grep -m1 ready`, a login reading
 its secret from stdin. "Run it here" is remembered for that command in this session.
 

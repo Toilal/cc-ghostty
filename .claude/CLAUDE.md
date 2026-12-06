@@ -46,7 +46,9 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   (`route`, `open-tab`, `split`, `focus`, `signal`) through `$.process.run`.
 - The mod's modules, imported from `register.ts` (`hooks.json` names the entry
   only). Pure ones, importing only types and each other: `shell.ts` (the Bash
-  lexer), `paths.ts`, `bash-targets.ts` (the places a `Bash` command line writes,
+  lexer), `paths.ts`, `wrappers.ts` (the command a simple command runs, past
+  `env`, `sudo`, `timeout`, `uv run`…: one table for the two analyses that follow),
+  `bash-targets.ts` (the places a `Bash` command line writes,
   the `cd`s followed, for the cross-repository guard), `watched.ts` (whether a
   command line starts something that keeps running, is watched or needs a human,
   with `run_commands_also`/`run_commands_never`), `options.ts`, `keys.ts` (the
