@@ -32,6 +32,7 @@ def live_session(monkeypatch: pytest.MonkeyPatch, isolated_home: Path) -> int:
 def _socket(pid: int) -> Path:
     socket = Path(os.environ["XDG_RUNTIME_DIR"]) / "cc-socks" / f"{pid}.sock"
     socket.parent.mkdir(parents=True, exist_ok=True)
+    socket.parent.chmod(0o700)
     socket.touch()
     return socket
 
@@ -50,6 +51,13 @@ def test_no_address_for_a_session_not_running(live_session: int) -> None:
     _socket(live_session)
 
     assert sessions.address("gone-id") is None
+
+
+def test_no_address_in_a_folder_others_can_write_to(live_session: int) -> None:
+    socket = _socket(live_session)
+    socket.parent.chmod(0o777)
+
+    assert sessions.address("api-id") is None
 
 
 def test_the_command_prints_the_address_as_json(

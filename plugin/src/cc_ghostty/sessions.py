@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import stat
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -105,4 +106,19 @@ def address(session_id: str) -> str | None:
         return None
     runtime = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
     socket = Path(runtime) / "cc-socks" / f"{found.pid}.sock"
-    return f"uds:{socket}" if socket.exists() else None
+    return (
+        f"uds:{socket}" if _own(socket) and _own(socket.parent, folder=True) else None
+    )
+
+
+def _own(path: Path, folder: bool = False) -> bool:
+    """Whether `path` is the user's, a folder only they can write to: without
+    `XDG_RUNTIME_DIR` the sockets are in the temporary directory, where another user
+    could set one up first and receive the tasks sent to it."""
+    try:
+        found = path.lstat()
+    except OSError:
+        return False
+    if found.st_uid != os.getuid():
+        return False
+    return not folder or (stat.S_ISDIR(found.st_mode) and not found.st_mode & 0o022)
