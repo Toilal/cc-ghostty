@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 from collections.abc import Callable, Iterator
@@ -31,6 +32,11 @@ LOCK_SECONDS = 2.0
 # A write holds the lock for well under a millisecond: waiters try again often.
 LOCK_POLL_SECONDS = 0.01
 REJECTED_KEPT = 200
+_ID = re.compile(r"[A-Za-z0-9_-]+")
+
+
+class InvalidId(ValueError):
+    """An id that cannot name a record's file."""
 
 
 def state_dir() -> Path:
@@ -43,6 +49,21 @@ def state_dir() -> Path:
 
 def rejected_log() -> Path:
     return state_dir() / "rejected.log"
+
+
+def is_id(value: object) -> bool:
+    """Whether `value` may name a record's file: letters, digits, `-` and `_` only,
+    as the ids of Claude Code's sessions and of cc-ghostty's tabs are. An id given
+    on the command line, or read from a file, could otherwise name a file anywhere.
+    """
+    return isinstance(value, str) and _ID.fullmatch(value) is not None
+
+
+def record_path(directory: Path, record_id: str) -> Path:
+    """The file of the record `record_id` among those of `directory`."""
+    if not is_id(record_id):
+        raise InvalidId(f"not an id: {record_id!r}")
+    return directory / f"{record_id}.json"
 
 
 @contextmanager

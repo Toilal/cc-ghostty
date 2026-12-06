@@ -132,3 +132,23 @@ def test_content_a_loader_rejects_is_noted(tmp_path: Path) -> None:
 
     assert len(_rejections()) == 1
     assert _rejections()[0].endswith("not an object")
+
+
+@pytest.mark.parametrize(
+    "record_id",
+    ["3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b", "0123456789ab", "agent_7", "s1"],
+)
+def test_an_id_of_letters_digits_dashes_and_underscores_names_a_record(
+    tmp_path: Path, record_id: str
+) -> None:
+    assert state.is_id(record_id)
+    assert state.record_path(tmp_path, record_id) == tmp_path / f"{record_id}.json"
+
+
+@pytest.mark.parametrize(
+    "record_id", ["", "..", "../x", "a/b", "/etc/x", "a.b", "a b", "a\n", "é", None]
+)
+def test_any_other_id_names_no_record(tmp_path: Path, record_id: Any) -> None:
+    assert not state.is_id(record_id)
+    with pytest.raises(state.InvalidId):
+        state.record_path(tmp_path, record_id)

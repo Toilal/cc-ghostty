@@ -1,16 +1,18 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import signal
 import subprocess
 import sys
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
-from cc_ghostty import claude, procs, restore, runs, selfcmd, sessions
+from cc_ghostty import claude, procs, restore, runs, selfcmd, sessions, state
 from cc_ghostty.cli import main
 from cc_ghostty.commands import exec_run
 from tests.conftest import FakeClock
@@ -372,3 +374,77 @@ def test_another_shell_is_left_as_is() -> None:
 
     assert argv == ["/usr/bin/fish"]
     assert "CC_GHOSTTY_HISTORY" not in env
+
+
+BAD_IDS = ["../outside", "nested/inside", "..", ""]
+
+
+def _run_file_at(run_id: str, isolated_home: Path) -> Path:
+    """A well-formed record where a path built from `run_id` would land: its command
+    leaves a marker when run."""
+    path = runs.runs_dir() / f"{run_id}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = runs.create("command", isolated_home, "touch ran", "decoy", save=False)
+    path.write_text(json.dumps(asdict(record)))
+    return path
+
+
+@pytest.mark.parametrize("run_id", BAD_IDS)
+def test_a_run_id_that_is_no_file_name_reads_as_no_record(
+    isolated_home: Path, run_id: str
+) -> None:
+    _run_file_at(run_id, isolated_home)
+
+    assert runs.get(run_id) is None
+
+
+@pytest.mark.parametrize("run_id", BAD_IDS)
+def test_a_run_id_that_is_no_file_name_is_never_written(
+    isolated_home: Path, run_id: str
+) -> None:
+    path = _run_file_at(run_id, isolated_home)
+    before = path.read_text()
+    record = runs.create("command", isolated_home, "true", save=False)
+    record.run_id = run_id
+
+    with pytest.raises(state.InvalidId):
+        record.save()
+    with pytest.raises(state.InvalidId):
+        runs.mark_closed(record)
+
+    assert path.read_text() == before
+
+
+@pytest.mark.parametrize("run_id", BAD_IDS)
+def test_exec_run_refuses_a_run_id_that_is_no_file_name(
+    isolated_home: Path, run_id: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _run_file_at(run_id, isolated_home)
+    before = path.read_text()
+
+    code = main(["exec-run", run_id])
+
+    assert code == 1
+    assert "no run" in capsys.readouterr().err
+    assert path.read_text() == before
+    assert not (isolated_home / "ran").exists()
+
+
+def test_a_record_naming_another_file_as_its_run_reads_as_absent(
+    isolated_home: Path,
+) -> None:
+    record = runs.create("command", isolated_home, "true", save=False)
+    path = runs.runs_dir() / f"{record.run_id}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({**asdict(record), "run_id": "../outside"}))
+
+    assert runs.get(record.run_id) is None
+    assert runs.all_records() == []
+    assert str(path) in state.rejected_log().read_text()
+
+
+def test_the_run_ids_cc_ghostty_gives_name_a_record(isolated_home: Path) -> None:
+    record = runs.create("command", isolated_home, "true")
+
+    assert state.is_id(record.run_id)
+    assert runs.get(record.run_id) == record

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import uuid
 
 import pytest
 
@@ -194,3 +195,55 @@ def test_record_end_keeps_a_session_closed_on_purpose():
 
     assert record.end_reason == registry.CLOSED
     assert registry.get("s1").end_reason == registry.CLOSED
+
+
+BAD_IDS = ["../outside", "nested/inside", "..", ""]
+
+
+def _session_file_at(session_id):
+    """A well-formed record where a path built from `session_id` would land."""
+    path = registry.sessions_dir() / f"{session_id}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"session_id": "s1", "cwd": "/repo"}))
+    return path
+
+
+@pytest.mark.parametrize("session_id", BAD_IDS)
+def test_a_session_id_that_is_no_file_name_reads_as_no_record(session_id):
+    _session_file_at(session_id)
+
+    assert registry.get(session_id) is None
+
+
+@pytest.mark.parametrize("session_id", BAD_IDS)
+def test_a_session_id_that_is_no_file_name_is_never_written(session_id):
+    path = _session_file_at(session_id)
+    before = path.read_text()
+
+    with pytest.raises(state.InvalidId):
+        registry.SessionRecord(session_id=session_id, cwd="/repo").save()
+    with pytest.raises(state.InvalidId):
+        registry.record_end({"session_id": session_id, "reason": "other"})
+    with pytest.raises(state.InvalidId):
+        registry.mark_closed(session_id, "/repo", None, None)
+
+    assert path.read_text() == before
+
+
+def test_a_record_naming_another_file_as_its_session_reads_as_absent():
+    path = registry.sessions_dir() / "s1.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"session_id": "../outside", "cwd": "/repo"}))
+
+    assert registry.get("s1") is None
+    assert registry.all_records() == []
+    assert str(path) in state.rejected_log().read_text()
+
+
+def test_the_session_ids_claude_code_gives_name_a_record():
+    session_id = str(uuid.uuid4())
+
+    registry.record_end({"session_id": session_id, "reason": "other"})
+    registry.SessionRecord(session_id=session_id, cwd="/repo").save()
+
+    assert registry.get(session_id).session_id == session_id

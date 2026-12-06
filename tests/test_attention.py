@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import threading
 import time
 from pathlib import Path
@@ -7,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, locks, procs
+from cc_ghostty import attention, locks, procs, state
 from cc_ghostty.cli import main
 
 
@@ -161,3 +162,50 @@ def test_the_bell_goes_to_the_session_terminal(tty: Path) -> None:
     assert attention.ring(4242)
     assert not attention.ring(1)
     assert tty.read_bytes() == b"\a"
+
+
+BAD_IDS = ["../outside", "nested/inside", "..", ""]
+
+
+def _state_file_at(session_id: str) -> Path:
+    """A well-formed state where a path built from `session_id` would land."""
+    path = state.state_dir() / "attention" / f"{session_id}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"state": "waiting", "at": 1.0}))
+    return path
+
+
+@pytest.mark.parametrize("session_id", BAD_IDS)
+def test_a_session_id_that_is_no_file_name_has_no_state(session_id: str) -> None:
+    _state_file_at(session_id)
+
+    assert attention.recorded(session_id) is None
+
+
+@pytest.mark.parametrize("session_id", BAD_IDS)
+def test_a_session_id_that_is_no_file_name_changes_no_file(session_id: str) -> None:
+    path = _state_file_at(session_id)
+    before = path.read_text()
+
+    with pytest.raises(state.InvalidId):
+        attention.record(session_id, attention.DONE)
+    attention.mark_served(session_id)
+    attention.forget(session_id)
+
+    assert path.read_text() == before
+
+
+@pytest.mark.parametrize("session_id", BAD_IDS)
+def test_signal_refuses_a_session_id_that_is_no_file_name(
+    session_id: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _state_file_at(session_id)
+    before = path.read_text()
+
+    code = main(["signal", "done", "--session", session_id])
+
+    assert code != 0
+    assert "not a session id" in capsys.readouterr().err
+    assert path.read_text() == before
+    written = [p for p in state.state_dir().rglob("*") if p.is_file()]
+    assert written == [path.resolve()]

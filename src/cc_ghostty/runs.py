@@ -45,7 +45,7 @@ def runs_dir() -> Path:
 
 
 def _path(run_id: str) -> Path:
-    return runs_dir() / f"{run_id}.json"
+    return state.record_path(runs_dir(), run_id)
 
 
 @dataclass
@@ -147,13 +147,19 @@ def _from_data(data: Any, path: Path) -> RunRecord | None:
         return None
     try:
         known = {k: v for k, v in data.items() if k in RunRecord.__dataclass_fields__}
-        return RunRecord(**known)
+        record = RunRecord(**known)
     except (AttributeError, TypeError) as error:
         state.rejected(path, repr(error))
         return None
+    if not state.is_id(record.run_id):
+        state.rejected(path, f"not an id: {record.run_id!r}")
+        return None
+    return record
 
 
 def get(run_id: str) -> RunRecord | None:
+    if not state.is_id(run_id):
+        return None
     path = _path(run_id)
     return _from_data(state.read_json(path), path)
 

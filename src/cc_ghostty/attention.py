@@ -47,7 +47,7 @@ def _dir() -> Path:
 
 
 def _path(session_id: str) -> Path:
-    return _dir() / f"{session_id}.json"
+    return state.record_path(_dir(), session_id)
 
 
 def _save(session_id: str, attention: Attention) -> None:
@@ -86,6 +86,8 @@ def mark_served(
 ) -> None:
     """Mark the session visited (or not); with `seen`, only while the state recorded
     is still that one, so that a state recorded since is left for the user."""
+    if not state.is_id(session_id):
+        return
     path = _path(session_id)
 
     def serve(data: Any) -> Any:
@@ -101,12 +103,15 @@ def mark_served(
 
 
 def forget(session_id: str) -> None:
-    _path(session_id).unlink(missing_ok=True)
+    if state.is_id(session_id):
+        _path(session_id).unlink(missing_ok=True)
 
 
 def recorded(session_id: str) -> Attention | None:
     """The session's last state, None when it never recorded one (it started before
     the plugin was loaded)."""
+    if not state.is_id(session_id):
+        return None
     path = _path(session_id)
     return _parse(path, state.read_json(path))
 
