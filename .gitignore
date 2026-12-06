@@ -218,6 +218,6 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Types laid by Claude Code when it loads the mod
-.claude-plugin/types/
+plugin/.claude-plugin/types/
 integration-artifacts/
 .claude/worktrees/

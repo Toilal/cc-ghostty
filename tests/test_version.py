@@ -7,18 +7,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+import cc_ghostty
 import pytest
 
-import cc_ghostty
-
 ROOT = Path(__file__).resolve().parent.parent
+PLUGIN = ROOT / "plugin"
 
 
 def test_every_version_stamp_agrees() -> None:
     pyproject = re.search(
         r'(?m)^version = "(.+)"$', (ROOT / "pyproject.toml").read_text()
     )
-    plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
+    plugin = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
     locked = re.search(
         r'name = "cc-ghostty"\nversion = "(.+)"', (ROOT / "uv.lock").read_text()
     )
@@ -31,14 +31,14 @@ def test_every_version_stamp_agrees() -> None:
 @pytest.mark.spawns
 @pytest.mark.parametrize(
     "command",
-    [["scripts/cc-ghostty"], ["-m", "cc_ghostty"]],
+    [["plugin/scripts/cc-ghostty"], ["-m", "cc_ghostty"]],
     ids=["plugin", "module"],
 )
 def test_the_entry_points_print_the_version(command: list[str]) -> None:
     done = subprocess.run(
         [sys.executable, *command, "--version"],
         cwd=ROOT,
-        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+        env={**os.environ, "PYTHONPATH": str(PLUGIN / "src")},
         capture_output=True,
         text=True,
         timeout=30,

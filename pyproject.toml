@@ -68,7 +68,7 @@ site = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/cc_ghostty"]
+packages = ["plugin/src/cc_ghostty"]
 
 # Ahead of any index from a contributor's own uv config: the lock file resolves
 # against PyPI only.
@@ -82,8 +82,8 @@ allow_zero_version = true
 # Claude Code caches an installed plugin by the version in plugin.json: a release that
 # does not bump it never reaches the users of the plugin.
 version_variables = [
-    "src/cc_ghostty/__init__.py:__version__",
-    ".claude-plugin/plugin.json:version",
+    "plugin/src/cc_ghostty/__init__.py:__version__",
+    "plugin/.claude-plugin/plugin.json:version",
 ]
 version_toml = ["pyproject.toml:project.version"]
 commit_message = "chore(release): release v{version}"
@@ -142,7 +142,7 @@ required-imports = ["from __future__ import annotations"]
 [tool.mypy]
 # The oldest mypy checks for: vermin holds the code to 3.9, whose tests the CI runs.
 python_version = "3.10"
-files = ["src", ".github/scripts/site_docs.py"]
+files = ["plugin/src", ".github/scripts/site_docs.py"]
 strict = true
 
 [tool.pytest.ini_options]

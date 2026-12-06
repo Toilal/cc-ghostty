@@ -85,7 +85,7 @@ jobs:
       # mypy checks for 3.10 at the oldest; the `python3` macOS ships is 3.9.
       - name: Nothing newer than Python 3.9
         run: |
-          uv run --no-sync vermin --target=3.9- --violations --no-tips src scripts
+          uv run --no-sync vermin --target=3.9- --violations --no-tips plugin/src plugin/scripts
           uv run --no-sync pytest tests/test_tooling.py
 
   test:
@@ -148,11 +148,14 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/claude" --version
 
-      - name: Validate the plugin
+      - name: Validate the marketplace
         run: claude plugin validate --strict .
 
+      - name: Validate the plugin
+        run: claude plugin validate --strict --profile directory plugin
+
       - name: Test the mod
-        run: claude plugin test .
+        run: tests/mod/run
 
   commitizen:
     if: >-
@@ -220,13 +223,13 @@ jobs:
       - name: Build
         run: uv build
 
-      # scripts/cc-ghostty reads the stamped checkout: the wheel must carry its version,
+      # plugin/scripts/cc-ghostty reads the stamped checkout: the wheel must carry its version,
       # and install on the oldest Python it claims.
       - name: Smoke-test the wheel
         run: |
           uv venv --python 3.9 "$RUNNER_TEMP/smoke"
           uv pip install --python "$RUNNER_TEMP/smoke" dist/*.whl
-          expected="$(python3 scripts/cc-ghostty --version)"
+          expected="$(python3 plugin/scripts/cc-ghostty --version)"
           test "$("$RUNNER_TEMP/smoke/bin/cc-ghostty" --version)" = "$expected"
           test "$("$RUNNER_TEMP/smoke/bin/python" -m cc_ghostty --version)" = "$expected"
 
@@ -339,7 +342,7 @@ jobs:
         run: |
           uv venv --python 3.9 "$RUNNER_TEMP/smoke"
           uv pip install --python "$RUNNER_TEMP/smoke" dist/*.whl
-          expected="$(python3 scripts/cc-ghostty --version)"
+          expected="$(python3 plugin/scripts/cc-ghostty --version)"
           test "$("$RUNNER_TEMP/smoke/bin/cc-ghostty" --version)" = "$expected"
           test "$("$RUNNER_TEMP/smoke/bin/python" -m cc_ghostty --version)" = "$expected"
 

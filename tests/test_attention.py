@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from cc_ghostty import attention, cli, locks, procs, state
 from cc_ghostty.cli import build_parser, main
 from cc_ghostty.waiting import roster
@@ -75,7 +74,9 @@ def test_a_record_without_a_known_auto_switch_reads_as_off(
 
 
 USER_CONFIG = json.loads(
-    (Path(__file__).parent.parent / ".claude-plugin" / "plugin.json").read_text()
+    (
+        Path(__file__).parent.parent / "plugin" / ".claude-plugin" / "plugin.json"
+    ).read_text()
 )["userConfig"]
 
 

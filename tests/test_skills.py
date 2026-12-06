@@ -10,12 +10,12 @@ import re
 from pathlib import Path
 
 import pytest
-
 from cc_ghostty.cli import build_parser
 
 ROOT = Path(__file__).parent.parent
-SOURCE = ROOT / "src" / "cc_ghostty"
-SKILLS = sorted((ROOT / "skills").glob("*/SKILL.md"))
+PLUGIN = ROOT / "plugin"
+SOURCE = PLUGIN / "src" / "cc_ghostty"
+SKILLS = sorted((PLUGIN / "skills").glob("*/SKILL.md"))
 DESCRIPTION_LIMIT = 250
 
 by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
@@ -33,7 +33,7 @@ def _body(path: Path) -> str:
 
 
 def _skill(name: str) -> Path:
-    return ROOT / "skills" / name / "SKILL.md"
+    return PLUGIN / "skills" / name / "SKILL.md"
 
 
 def test_five_skills() -> None:

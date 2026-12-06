@@ -30,7 +30,15 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
 
 ## Layout
 
-- `.claude-plugin/` — plugin manifest and a single-plugin marketplace (the plugin from `main` over HTTPS: a `github` source clones over SSH).
+- `.claude-plugin/marketplace.json` — a single-plugin marketplace: `plugin/` from
+  `main`, a `git-subdir` source over HTTPS (a `github` source clones over SSH).
+- `plugin/` — the plugin, the one folder that ships (Claude Code copies only it into
+  its cache, the plugin directory takes only it); every path a hook, the mod or a
+  skill uses stays inside. Its entries, named from it:
+  - `.claude-plugin/plugin.json` (manifest, options) and `icon.png`;
+  - `README.md` — the plugin's own: what it is, and the full list of what it runs,
+    reads and stores, which the directory's review reads (the root `README.md`
+    links to it).
 - `hooks/hooks.json` — `SessionStart` / `Stop` / `SessionEnd` call
   `scripts/cc-ghostty hook …` (the first two also snapshot the layout, detached, when the
   watcher does not run), and
@@ -160,14 +168,18 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
     helpers several share: `_pick.py` (one session or command tab by name or id),
     `_selection.py` (the interrupted sessions a `list` or `restore` picks, and where
     each stopped).
-- `types/ghostty.d.ts` — the contract of the mod's `$.state` values.
+- `types/ghostty.d.ts` — the contract of the mod's `$.state` values. (The last entry of
+  `plugin/`.)
 - `.github/` — the workflows (`ci.yml`, `integration.yml`) and their scripts:
   `gate.py` (the one check `main` requires), `commit_range.py` (the commits
   commitizen checks), `site_docs.py` (the documents rendered into the site's pages),
   `macos-allow-ghostty-automation.sh` (the Automation grant on the macOS runners).
 - `tests/` — the unit tests, `tests/mod/` the mod's (`world.ts`, the engine they
   run against), `tests/fixtures/` what both sides read, `tests/integration/` the
-  tests against a real Ghostty.
+  tests against a real Ghostty. `tests/mod/run` runs the mod's tests from a copy of
+  `plugin/` with `tests/mod` and `tests/fixtures` in its `tests/`, as `claude plugin
+  test` finds tests only under the plugin's folder: their imports (`../../hooks/…`)
+  resolve in that copy.
 
 ## Commands
 
@@ -175,16 +187,17 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
 uv sync                              # dev env (all groups)
 uv run pytest                        # tests
 uv run pre-commit run --all-files    # ruff check, ruff format, mypy, vermin
-claude plugin validate --strict .    # manifest, hooks and the mod as the engine reads them
-claude plugin test .                 # the mod's tests (tests/mod/*.test.ts) against the engine
+claude plugin validate --strict --profile directory plugin   # the plugin, as the engine and the directory read it
+claude plugin validate --strict .    # the marketplace
+tests/mod/run                        # type-checks and runs the mod's tests against the engine
 ```
 
-The mod's API types are written by Claude Code into `.claude-plugin/types/` (ignored)
-when it loads the plugin from a watched folder; `claude plugin validate .`
-type-checks the mod and its tests against them (there is no `tsconfig.json`). It
+The mod's API types are written by Claude Code into `plugin/.claude-plugin/types/`
+(ignored) when it loads the plugin from a watched folder; `claude plugin validate`
+type-checks the mod (and, in `tests/mod/run`, its tests) against them (there is no `tsconfig.json`). It
 reports a type error as a warning, and any warning is a failure: the CI runs it with
 `--strict`.
-Dev install: symlink the repo to `<claude config dir>/skills/cc-ghostty`; Claude Code
+Dev install: symlink the repo's `plugin/` to `<claude config dir>/skills/cc-ghostty`; Claude Code
 loads it as `ghostty@skills-dir` (the name comes from `plugin.json`, not from the link's name) and reloads it on save.
 `cc-ghostty waiting reload` has every session with the band run `/reload-plugins`;
 the watcher restarts itself on new code.
@@ -199,7 +212,7 @@ in CI): python-semantic-release derives versions and the changelog from them.
   `gate`, which fails unless `main-guard`, `lint`, `commitizen`, `mod`, `build` and
   the tests succeeded); its one bypass is the release deploy key.
 - Releasing = the owner merging a pull request `develop` → `main`. The CI `release` job
-  bumps the version (`pyproject.toml`, `__init__.py`, `.claude-plugin/plugin.json`),
+  bumps the version (`pyproject.toml`, `__init__.py`, `plugin/.claude-plugin/plugin.json`),
   updates `CHANGELOG.md` and `uv.lock`, commits and tags `vX.Y.Z` (`semantic-release
   version --no-push`), then pushes both in one `git push --atomic` over SSH with the
   `RELEASE_DEPLOY_KEY` secret (environment `pypi`, limited to `main`); the run its
@@ -268,8 +281,8 @@ it needs and never import `cc_ghostty.commands` from library modules.
   user's desktop Ghostty. Without the runtime directory of its own, the private bus's
   accessibility bus can take the desktop's socket path (see the accessibility bus
   below) and remove the file as it stops.
-- mypy is strict on `src/`, for Linux and `--platform darwin`; vermin holds `src/`
-  and `scripts/` to Python 3.9, older than mypy checks for. ruff (line length 88)
+- mypy is strict on `plugin/src/`, for Linux and `--platform darwin`; vermin holds `plugin/src/`
+  and `plugin/scripts/` to Python 3.9, older than mypy checks for. ruff (line length 88)
   formats and lints everything.
 - **Linux and macOS are both supported**: platform code goes in `ghostty/` or behind
   `procs.LINUX`; tests must pass on both (CI runs macOS too) and never call

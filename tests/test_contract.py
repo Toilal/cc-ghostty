@@ -15,12 +15,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
 from cc_ghostty import attention, procs, sessions
 from cc_ghostty.cli import build_parser, main
 from cc_ghostty.waiting import files, roster
 
 ROOT = Path(__file__).parent.parent
+PLUGIN = ROOT / "plugin"
 FIXTURES = ROOT / "tests" / "fixtures"
 PLACEHOLDER = re.compile(r"(<[a-z]+>)")
 
@@ -118,7 +118,7 @@ def test_a_command_line_the_parser_refuses_fails_the_check() -> None:
 
 
 def test_the_commands_of_the_plugin_s_hooks_are_among_the_forms() -> None:
-    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text())["hooks"]
+    hooks = json.loads((PLUGIN / "hooks" / "hooks.json").read_text())["hooks"]
     commands = [
         hook["command"]
         for entries in hooks.values()
@@ -236,5 +236,5 @@ def test_a_file_written_in_another_shape_differs_from_the_fixture() -> None:
 
 def test_a_walk_holds_the_switches_as_long_as_the_mod_s_tests_have_it() -> None:
     assert _fixture("waiting")["by_hand_seconds"] == files.BY_HAND_SECONDS
-    source = (ROOT / "hooks" / "watcher.ts").read_text()
+    source = (PLUGIN / "hooks" / "watcher.ts").read_text()
     assert f"BY_HAND_MS = {files.BY_HAND_SECONDS / 60:g} * 60_000" in source

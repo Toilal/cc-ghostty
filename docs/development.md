@@ -8,11 +8,15 @@ uv run pytest
 
 Pre-commit runs ruff (lint and format), mypy (strict, for Linux and macOS), vermin
 (nothing newer than Python 3.9, which mypy cannot check for) and commitizen
-(Conventional Commits). `claude plugin validate .` checks the manifest, the hooks and the mod the way
-Claude Code reads them, and type-checks the mod and its tests; `claude plugin test .`
-runs the mod's tests (`tests/mod/`). The CI's `mod` job runs both on the latest Claude
-Code (on every push and every night, printing its version), and fails on any warning
-(`--strict`); a release waits for it. See [`.claude/CLAUDE.md`](../.claude/CLAUDE.md) for the code layout and its
+(Conventional Commits). The plugin is the `plugin/` folder, and only it ships: the
+tests, the docs and the tooling stay outside. `claude plugin validate --strict
+--profile directory plugin` checks its manifest, hooks and mod the way Claude Code and
+the plugin directory read them. `claude plugin test` runs only the tests under the
+plugin's folder, so `tests/mod/run` copies `plugin/` with `tests/mod` and
+`tests/fixtures` beside it into a temporary folder, type-checks the mod and its tests
+there (`claude plugin validate --strict`) and runs them. The CI's `mod` job runs these,
+and validates the marketplace, on the latest Claude Code (on every push and every
+night, printing its version), failing on any warning; a release waits for it. See [`.claude/CLAUDE.md`](../.claude/CLAUDE.md) for the code layout and its
 constraints.
 
 ## Integration tests
@@ -56,11 +60,11 @@ On macOS they only run in CI: they drive the machine's Ghostty.
 
 ## Running your working copy as the plugin
 
-Link the clone into the `skills/` folder of your Claude config dir (`~/.claude`, or
-`$CLAUDE_CONFIG_DIR` if you set it):
+Link the clone's `plugin/` folder into the `skills/` folder of your Claude config dir
+(`~/.claude`, or `$CLAUDE_CONFIG_DIR` if you set it):
 
 ```sh
-ln -s "$PWD" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cc-ghostty"
+ln -s "$PWD/plugin" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cc-ghostty"
 claude plugin list    # shows ghostty@skills-dir, Status: ✔ loaded
 ```
 
@@ -107,7 +111,7 @@ The merge pushes `main`, which runs the CI, then five jobs, with
 1. `release` computes the next version from the Conventional Commits since the last
    tag (`fix` → patch, `feat` → minor, `!` or `BREAKING CHANGE` → major; still `0.x`
    for now), and stops there when nothing is releasable; it writes it to
-   `pyproject.toml`, `src/cc_ghostty/__init__.py` and `.claude-plugin/plugin.json`,
+   `pyproject.toml`, `plugin/src/cc_ghostty/__init__.py` and `plugin/.claude-plugin/plugin.json`,
    updates `CHANGELOG.md` and `uv.lock`, commits `chore(release): release vX.Y.Z` and
    tags `vX.Y.Z`, then pushes commit and tag in one atomic push over SSH with the
    `RELEASE_DEPLOY_KEY` deploy key (secret of the `pypi` environment, limited to
@@ -128,7 +132,8 @@ then `site`. Nothing waits for `site`: when it fails, the release is out and the
 keeps the pages of the release before.
 
 The marketplace (`.claude-plugin/marketplace.json`, read from `develop`, the default
-branch) installs the plugin from `main`: users get releases, never `develop`. The
+branch) installs the plugin's folder from `main` (a `git-subdir` source): users get
+releases, never `develop`, and only `plugin/`. The
 plugin's version matters to Claude Code too: it caches an installed plugin by the
 `version` of `plugin.json`, so users only get a change once a release bumps it. They
 then update with `/plugin marketplace update cc-ghostty` and
