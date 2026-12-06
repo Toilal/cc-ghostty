@@ -40,6 +40,9 @@ TITLE_PREFIX = "▶ "
 EXITED = "exited"
 INTERRUPTED = "signal"
 Kind = Literal["command", "claude"]
+# How long a tab `restore` reopens may take to start: until then, what it brings
+# back is no longer to restore.
+RESTORE_START_SECONDS = 60.0
 
 
 def runs_dir() -> Path:
@@ -70,6 +73,8 @@ class RunRecord:
     handed_over_by: str | None = None
     # When its launcher went, for one found gone with no end recorded.
     lost_at: float | None = None
+    # When `restore` last reopened its tab.
+    restored_at: float | None = None
 
     @property
     def key(self) -> str:
@@ -104,6 +109,16 @@ class RunRecord:
         return self.pid is not None and self.ended_at is None and not self.tab_open
 
     @property
+    def awaited(self) -> bool:
+        """`restore` reopened its tab a moment ago, and its launcher has not
+        started yet."""
+        return (
+            self.pid is None
+            and self.restored_at is not None
+            and time.time() - self.restored_at < RESTORE_START_SECONDS
+        )
+
+    @property
     def gone_at(self) -> float | None:
         """When it ended, as recorded: by its launcher, else once found gone."""
         return self.ended_at or self.lost_at
@@ -117,6 +132,16 @@ class RunRecord:
 
     def interrupted_at(self) -> float:
         return self.gone_at or self.written_at()
+
+    def reopen(self) -> None:
+        """As interrupted, not started, until the launcher of the tab `restore`
+        opens for it records itself."""
+        if self.end_reason is None and self.pid is not None:
+            self.ended_at, self.end_reason = self.interrupted_at(), INTERRUPTED
+        self.pid = self.proc_start = self.lost_at = None
+        # The Ghostty it ran under no longer tells whether its tab was closed.
+        self.ghostty_pid = self.ghostty_start = None
+        self.restored_at = time.time()
 
     def save(self) -> None:
         state.write_json(_path(self.run_id), asdict(self), indent=2)
@@ -197,6 +222,18 @@ def note_lost(run_id: str, lost_at: float | None) -> None:
         return True
 
     _update(run_id, lose)
+
+
+def forget_reopening(run_id: str) -> None:
+    """Its tab did not open: no longer awaited, unless its launcher started."""
+
+    def forget(record: RunRecord) -> bool:
+        if record.pid is not None or record.restored_at is None:
+            return False
+        record.restored_at = None
+        return True
+
+    _update(run_id, forget)
 
 
 def all_records() -> list[RunRecord]:

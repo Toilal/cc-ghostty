@@ -33,6 +33,8 @@
   sessions (`<config dir>/sessions/*.json`). So is a tab cc-ghostty opened whose
   session went on elsewhere since (resumed by hand): that session is restored only if
   it was interrupted again, at that date.
+- One `restore` runs at a time, and what it reopens is not restored again while its
+  tabs start (a minute at most).
 - Each session reopens in its directory, under its Claude account (`CLAUDE_CONFIG_DIR`).
 - Each tab reopens once. A tab cc-ghostty opened (see below) restarts what it ran,
   and the session that ran inside it is not reopened beside it. A tab whose

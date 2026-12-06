@@ -72,15 +72,24 @@ def _transcript_of(
     return (found, written_at) if written_at is not None else (None, None)
 
 
+def _being_restored() -> set[str]:
+    """What the tabs `restore` reopened a moment ago bring back, their launchers
+    not started yet."""
+    awaited = [r for r in runs.all_records() if r.awaited]
+    return {r.key for r in awaited} | {r.session_id for r in awaited if r.session_id}
+
+
 def from_registry(since: float, closed: bool = False) -> list[Candidate]:
     """Sessions the hooks recorded as interrupted, or as closed with `closed`."""
     records = registry.all_records()
     live = claude.live_session_ids(_known_config_dirs(records))
+    being_restored = _being_restored()
     candidates = []
     for record in records:
         if (
             record.running
             or record.session_id in live
+            or record.session_id in being_restored
             or not _registry_pick(record, closed)
         ):
             continue
@@ -114,10 +123,11 @@ def from_transcripts(
     config_dirs = list(dict.fromkeys(config_dirs))
     live = claude.live_session_ids(config_dirs)
     ended = {r.session_id for r in registry.all_records() if r.deliberately_ended}
+    skipped = live | ended | _being_restored()
     candidates = []
     for config_dir in config_dirs:
         for path in claude.recent_transcripts(config_dir, since):
-            if path.stem in live or path.stem in ended:
+            if path.stem in skipped:
                 continue
             info = claude.read_transcript(path)
             if not info.interactive or not info.cwd:
@@ -355,7 +365,11 @@ def from_runs(since: float, closed: bool = False) -> list[Candidate]:
     again after the tab ended. With no record of it (no hook of cc-ghostty's ran),
     an interrupted tab is dated by what its session wrote after it ended: one
     end is seen from both sides moments apart at most."""
-    records = [r for r in runs.all_records() if not r.running and _run_pick(r, closed)]
+    records = [
+        r
+        for r in runs.all_records()
+        if not r.running and not r.awaited and _run_pick(r, closed)
+    ]
     sessions_recorded = {r.session_id: r for r in registry.all_records()}
     live = claude.live_session_ids(_known_config_dirs(sessions_recorded.values()))
     candidates = []

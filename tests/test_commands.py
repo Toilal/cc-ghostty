@@ -5,6 +5,7 @@ import json
 import os
 import signal
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -302,6 +303,115 @@ def test_open_tab_gives_up_on_a_lock_held_too_long(
     assert fake_clock.slept == pytest.approx(open_tab.OPENING_LOCK_TIMEOUT, abs=0.2)
     (record,) = runs.all_records()
     assert record.end_reason == registry.CLOSED
+
+
+DEAD_PID = 2**22 + 1
+
+
+def _interrupted(home: Path) -> None:
+    """A command tab and a session of another tab, both taken down just now."""
+    tab = runs.create("command", home, "npm run dev", "dev")
+    tab.pid, tab.ended_at, tab.end_reason = DEAD_PID, time.time(), runs.INTERRUPTED
+    tab.save()
+    registry.SessionRecord(
+        session_id="s1",
+        cwd=str(home),
+        claude_pid=DEAD_PID,
+        started_at=time.time() - 60,
+        ended_at=time.time(),
+        end_reason=registry.SIGNALLED,
+    ).save()
+
+
+def _restore(backend: FakeBackend) -> list[str]:
+    """What a restore opens."""
+    before = len(backend.calls)
+    assert main(["restore", "--target", "new-window"]) == 0
+    opened = [call for name, call in backend.calls[before:] if name == "open_tabs"]
+    return [command for commands, _ in opened for command in commands]  # type: ignore[misc]
+
+
+def _crash_once_started() -> None:
+    """Every tab's launcher started, then a signal took them down again."""
+    for record in runs.all_records():
+        record.pid, record.ended_at = DEAD_PID, time.time()
+        record.end_reason = runs.INTERRUPTED
+        record.save()
+
+
+def test_a_second_restore_before_the_tabs_started_restores_nothing(
+    capsys: pytest.CaptureFixture[str], isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    _interrupted(isolated_home)
+
+    assert len(_restore(fake_backend)) == 2
+    capsys.readouterr()
+
+    assert _restore(fake_backend) == []
+    assert "No interrupted session to restore." in capsys.readouterr().out
+    assert main(["list"]) == 0
+    assert "No interrupted session found." in capsys.readouterr().out
+
+
+def test_tabs_restored_then_taken_down_again_are_restored(
+    isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    _interrupted(isolated_home)
+    first = _restore(fake_backend)
+    _crash_once_started()
+
+    assert sorted(_restore(fake_backend)) == sorted(first)
+
+
+def test_tabs_restored_that_never_started_are_restored_after_a_while(
+    isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    _interrupted(isolated_home)
+    first = _restore(fake_backend)
+    for record in runs.all_records():
+        assert record.restored_at is not None
+        record.restored_at -= runs.RESTORE_START_SECONDS
+        record.save()
+
+    assert len(_restore(fake_backend)) == len(first)
+
+
+def test_tabs_ghostty_failed_to_open_are_restored_at_the_next_try(
+    capsys: pytest.CaptureFixture[str],
+    isolated_home: Path,
+    fake_backend: FakeBackend,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _interrupted(isolated_home)
+
+    def unresponsive(commands: list[str], target: str) -> None:
+        raise ghostty.Error("ghostty +new-window did not answer")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(fake_backend, "open_tabs", unresponsive)
+        assert main(["restore", "--target", "new-window"]) == 1
+    assert "did not answer" in capsys.readouterr().err
+
+    assert len(_restore(fake_backend)) == 2
+
+
+def test_restore_gives_up_on_another_restore_running_too_long(
+    capsys: pytest.CaptureFixture[str],
+    isolated_home: Path,
+    fake_backend: FakeBackend,
+    fake_clock: Any,
+) -> None:
+    from cc_ghostty import locks
+    from cc_ghostty.commands import restore as restore_command
+
+    _interrupted(isolated_home)
+
+    with locks.exclusive(registry.state_dir() / "restore.lock", 0):
+        assert main(["restore", "--target", "new-window"]) == 1
+
+    assert fake_backend.calls == []
+    assert "another restore is still running" in capsys.readouterr().err
+    assert fake_clock.slept == pytest.approx(restore_command.LOCK_TIMEOUT, abs=0.2)
 
 
 def _hook_input(monkeypatch: pytest.MonkeyPatch, cwd: Path) -> None:

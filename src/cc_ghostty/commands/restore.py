@@ -4,10 +4,14 @@ import argparse
 import shlex
 import subprocess
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
-from cc_ghostty import ghostty, layout, restore, runs
+from cc_ghostty import ghostty, layout, locks, registry, restore, runs
 from cc_ghostty.commands import _selection
+
+# Above what the tabs of a large restore take to open, one after the other.
+LOCK_TIMEOUT = 45.0
 
 
 def _record_for(candidate: restore.Candidate) -> runs.RunRecord:
@@ -26,8 +30,15 @@ def _record_for(candidate: restore.Candidate) -> runs.RunRecord:
     if record.kind == "claude":
         record.command = restore.resume_claude_command(candidate)
         record.session_id, record.config_dir = candidate.resumes, candidate.config_dir
-        record.save()
+    record.reopen()
+    record.save()
     return record
+
+
+def _give_up(records: list[runs.RunRecord]) -> None:
+    """The tabs that did not open are to restore again, without waiting."""
+    for record in records:
+        runs.forget_reopening(record.run_id)
 
 
 def _print_line(candidate: restore.Candidate) -> str:
@@ -57,6 +68,24 @@ def _report(here: int, elsewhere: list[list[str]]) -> str:
 
 
 def run(args: argparse.Namespace) -> int:
+    """One restore at a time, from choosing the sessions to opening their tabs: a
+    second one would choose them too."""
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(
+                locks.exclusive(registry.state_dir() / "restore.lock", LOCK_TIMEOUT)
+            )
+        except locks.Held:
+            print(
+                f"cc-ghostty: another restore is still running after "
+                f"{LOCK_TIMEOUT:g} s.",
+                file=sys.stderr,
+            )
+            return 1
+        return _restore(args)
+
+
+def _restore(args: argparse.Namespace) -> int:
     try:
         chosen = _selection.candidates(args)
     except restore.NoMatch as missing:
@@ -88,7 +117,8 @@ def run(args: argparse.Namespace) -> int:
     if target == "print" or args.dry_run:
         print("\n".join(_print_line(c) for c in layout.flatten(windows)))
         return 0
-    commands = [[runs.tab_command(_record_for(c)) for c in w] for w in windows]
+    records = [[_record_for(c) for c in w] for w in windows]
+    commands = [[runs.tab_command(r) for r in w] for w in records]
     here: list[str] = []
     elsewhere = commands
     if target == "current-window":
@@ -103,6 +133,7 @@ def run(args: argparse.Namespace) -> int:
         for window in elsewhere:
             terminal.open_tabs(window, "new-window")
     except ghostty.Error as error:
+        _give_up(layout.flatten(records))
         print(f"cc-ghostty: {error}.", file=sys.stderr)
         return 1
     print(_report(len(here), elsewhere))

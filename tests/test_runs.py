@@ -296,6 +296,22 @@ def test_prune_removes_a_tab_ended_long_ago_and_one_never_started(
     assert [r.name for r in runs.all_records()] == ["recent"]
 
 
+def test_a_tab_gone_with_no_end_then_reopened_stays_interrupted_until_it_starts(
+    isolated_home: Path,
+) -> None:
+    lost_at = time.time() - 3600
+    record = runs.create("command", isolated_home, "npm run dev", "dev")
+    record.pid, record.lost_at = DEAD_PID, lost_at
+    record.ghostty_pid, record.ghostty_start = os.getpid(), "1"
+
+    record.reopen()
+
+    assert record.interrupted
+    assert (record.ended_at, record.end_reason) == (lost_at, runs.INTERRUPTED)
+    assert (record.pid, record.lost_at, record.ghostty_pid) == (None, None, None)
+    assert record.awaited
+
+
 def test_a_claude_tab_without_session_yet_is_not_restored(isolated_home: Path) -> None:
     record = runs.create("claude", isolated_home, "claude", "api")
     record.pid, record.ended_at, record.end_reason = 1, time.time(), runs.INTERRUPTED
