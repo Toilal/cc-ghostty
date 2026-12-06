@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 import subprocess
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -63,6 +65,74 @@ def test_ps_runs_in_the_c_locale(monkeypatch: pytest.MonkeyPatch) -> None:
     assert procs._ps(42, "ppid", "etime") is None
     assert seen["argv"] == ["ps", "-ww", "-p", "42", "-o", "ppid=,etime="]
     assert seen["env"]["LC_ALL"] == "C"
+
+
+@pytest.mark.parametrize("snapshot", [False, True])
+def test_every_ps_reading_a_start_time_is_asked_in_utc(
+    monkeypatch: pytest.MonkeyPatch, snapshot: bool
+) -> None:
+    asked = []
+
+    def run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        asked.append((argv, kwargs["env"].get("TZ")))
+        return subprocess.CompletedProcess(argv, 1, "", "")
+
+    monkeypatch.setattr(procs, "LINUX", False)
+    monkeypatch.setattr(procs.subprocess, "run", run)
+    monkeypatch.setenv("TZ", "CET-1")
+
+    if snapshot:
+        with procs.snapshot():
+            procs.proc_start(42)
+    else:
+        procs.proc_start(42)
+        procs.terminal_of(42)
+        procs.is_alive(42, None)
+
+    reading_a_start = [zone for argv, zone in asked if "lstart=" in argv[-1]]
+    assert reading_a_start
+    assert set(reading_a_start) == {"UTC"}
+
+
+@pytest.fixture
+def an_hour_ahead() -> Iterator[None]:
+    """This process in a time zone an hour ahead of UTC."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("TZ", "CET-1")
+        time.tzset()
+        yield
+    time.tzset()
+
+
+def test_a_start_recorded_in_local_time_still_names_its_process(
+    fake_ps: FakePs, an_hour_ahead: None
+) -> None:
+    fake_ps.processes[42] = (1, "05:00", "/bin/zsh")
+
+    assert procs.proc_start(42) == "Wed Dec 2 11:26:49 2026"
+    assert procs.is_alive(42, "Wed Dec 2 11:26:49 2026")
+    assert procs.is_alive(42, "Wed Dec 2 12:26:49 2026")
+    assert not procs.is_alive(42, "Wed Dec 2 10:26:49 2026")
+    assert not procs.is_alive(42, "Wed Dec 2 12:26:50 2026")
+
+
+def test_a_start_recorded_in_local_time_the_day_after_in_utc_names_its_process(
+    fake_ps: FakePs, an_hour_ahead: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(fake_ps, "LSTART", "Thu Dec 31 23:30:00 2026")
+    fake_ps.processes[42] = (1, "05:00", "/bin/zsh")
+
+    assert procs.is_alive(42, "Fri Jan 1 00:30:00 2027")
+
+
+def test_on_linux_a_start_is_compared_as_it_is(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(procs, "LINUX", True)
+    monkeypatch.setattr(
+        procs, "_linux_info", lambda pid: procs.ProcInfo(1, "zsh", "Wed Dec 2")
+    )
+
+    assert procs.is_alive(42, "Wed Dec 2")
+    assert not procs.is_alive(42, "Wed Dec 3")
 
 
 @pytest.mark.parametrize(
