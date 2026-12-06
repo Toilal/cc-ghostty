@@ -33,8 +33,8 @@ cc-ghostty = "cc_ghostty.cli:main"
 [project.urls]
 Homepage = "https://toilal.github.io/cc-ghostty/"
 Repository = "https://github.com/Toilal/cc-ghostty"
-Documentation = "https://github.com/Toilal/cc-ghostty/tree/develop/docs"
-Changelog = "https://github.com/Toilal/cc-ghostty/blob/develop/CHANGELOG.md"
+Documentation = "https://github.com/Toilal/cc-ghostty/tree/main/docs"
+Changelog = "https://github.com/Toilal/cc-ghostty/blob/main/CHANGELOG.md"
 Issues = "https://github.com/Toilal/cc-ghostty/issues"
 
 [dependency-groups]
