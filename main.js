@@ -15,7 +15,7 @@ for (const button of document.querySelectorAll('.copy')) {
 }
 
 const tabs = new Map(
-  [...document.querySelectorAll('.tabbar nav a')].map(a => [a.hash.slice(1), a]),
+  [...document.querySelectorAll('.bar nav a[href^="#"]')].map(a => [a.hash.slice(1), a]),
 )
 const showing = new Set()
 const select = id => {
@@ -30,15 +30,13 @@ const watcher = new IntersectionObserver(
       if (entry.isIntersecting) showing.add(entry.target.id)
       else showing.delete(entry.target.id)
     }
-    const first = [...tabs.keys()].find(id => showing.has(id))
-    if (first) select(first)
+    const first = sections.find(section => showing.has(section.id))
+    if (first) select(first.id)
   },
   { rootMargin: '-30% 0px -60% 0px' },
 )
-for (const id of tabs.keys()) {
-  const section = document.getElementById(id)
-  if (section) watcher.observe(section)
-}
+const sections = [...document.querySelectorAll('main > section[id]')]
+for (const section of sections) watcher.observe(section)
 
 const video = document.querySelector('.demo video')
 if (video && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
