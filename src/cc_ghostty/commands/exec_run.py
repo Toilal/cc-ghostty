@@ -153,16 +153,6 @@ def _follow_claude(record: runs.RunRecord, child: subprocess.Popen[bytes]) -> No
         time.sleep(FOLLOW_INTERVAL_SECONDS)
 
 
-def _started_here(record: runs.RunRecord) -> bool:
-    record.pid = os.getpid()
-    record.proc_start = procs.proc_start(record.pid)
-    record.ghostty_surface_id = os.environ.get("GHOSTTY_SURFACE_ID")
-    ghostty = procs.terminal_of(record.pid)
-    record.ghostty_pid, record.ghostty_start = ghostty or (None, None)
-    record.ended_at = record.end_reason = None
-    return True
-
-
 def _no_run(run_id: str) -> int:
     print(f"cc-ghostty: no run {run_id}", file=sys.stderr)
     return 1
@@ -188,7 +178,17 @@ def run(args: argparse.Namespace) -> int:
     # Ctrl-C is for the command, in the same process group. Caught rather than
     # ignored: an ignored signal stays ignored in the command, across exec.
     signal.signal(signal.SIGINT, _leave_to_the_command)
-    record = runs.update(run_id, _started_here)
+    pid = os.getpid()
+    proc_start, ghostty = procs.proc_start(pid), procs.terminal_of(pid)
+
+    def started_here(record: runs.RunRecord) -> bool:
+        record.pid, record.proc_start = pid, proc_start
+        record.ghostty_surface_id = os.environ.get("GHOSTTY_SURFACE_ID")
+        record.ghostty_pid, record.ghostty_start = ghostty or (None, None)
+        record.ended_at = record.end_reason = None
+        return True
+
+    record = runs.update(run_id, started_here)
     if record is None:
         return _no_run(run_id)
 
