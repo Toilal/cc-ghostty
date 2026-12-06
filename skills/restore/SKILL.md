@@ -9,7 +9,7 @@ allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list)", "Bash
 
 The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty` (written `cc-ghostty` below).
 
-1. List what would come back:
+1. List what would come back (`--target` is `restore`'s alone: leave it out here):
 
    ```
    cc-ghostty list $ARGUMENTS

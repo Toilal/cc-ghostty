@@ -1,5 +1,6 @@
 """The skills' frontmatter stays within what Claude Code lists of them and pre-approves
-only the cc-ghostty command lines named here."""
+only the cc-ghostty command lines named here; the command lines they show are ones
+the CLI takes, the messages they quote ones it prints."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ import pytest
 from cc_ghostty.cli import build_parser
 
 ROOT = Path(__file__).parent.parent
+SOURCE = ROOT / "src" / "cc_ghostty"
 SKILLS = sorted((ROOT / "skills").glob("*/SKILL.md"))
 DESCRIPTION_LIMIT = 250
 
@@ -245,3 +247,136 @@ def test_how_it_works_lists_what_the_skills_pre_approve_exactly() -> None:
     assert sorted(re.findall(r"`([^`]+)`", sentence[0])) == sorted(
         rule[:-2] if rule.endswith(":*") else rule for rule in rules
     )
+
+
+# The command an argument hint's words go to (none: the hint starts with it).
+HINTED = {
+    "restore": ["list", "restore"],
+    "sessions": [""],
+    "split": ["split"],
+    "tab": ["open-tab"],
+}
+
+
+def _expand(tokens: list[str], optional: bool) -> list[list[str]]:
+    """The word lists a synopsis stands for, its tokens consumed up to the bracket
+    closing the part: one per alternative of each `|`, the `[…]` parts all given
+    (`optional`) or all left out."""
+    alternatives: list[list[str]] = []
+    lines: list[list[str]] = [[]]
+    while tokens and not tokens[0].startswith("]"):
+        token = tokens.pop(0)
+        if token == "|":
+            alternatives += lines
+            lines = [[]]
+            continue
+        if token == "[":
+            choices = _expand(tokens, optional)
+            tokens.pop(0)
+            if not optional:
+                choices = [[]]
+        else:
+            choices = [[word] for word in token.rstrip(".").split("|")]
+        lines = [line + choice for line in lines for choice in choices]
+    return alternatives + lines
+
+
+def _argument_lists(synopsis: str) -> list[list[str]]:
+    found = []
+    for optional in (True, False):
+        tokens = re.findall(r"\]\.\.\.|[\[\]]|[^\s\[\]]+", synopsis)
+        found += _expand(tokens, optional)
+    return [["72" if word == "HOURS" else word for word in words] for words in found]
+
+
+def _hint(path: Path, command: str) -> str:
+    """The skill's argument hint, as the words of `command`: `list` without the
+    `--target` the restore skill tells to leave out of it."""
+    hint: str = json.loads(_frontmatter(path)["argument-hint"])
+    if path.parent.name == "restore" and command == "list":
+        hint = re.sub(r"\s*\[--target [^\]]*\]", "", hint)
+    return hint
+
+
+@by_name
+def test_every_command_line_a_skill_shows_parses(path: Path) -> None:
+    shown = _shown(path)
+    refused = []
+    for line in shown:
+        command = line.split()[1]
+        if "$ARGUMENTS" in line:
+            line = line.replace("$ARGUMENTS", _hint(path, command))
+        refused += [
+            " ".join(words)
+            for words in _argument_lists(line[len("cc-ghostty ") :])
+            if not _parses(words)
+        ]
+
+    assert shown
+    assert refused == []
+
+
+@pytest.mark.parametrize("name", sorted(HINTED))
+def test_the_arguments_a_hint_offers_parse_with_the_command_they_go_to(
+    name: str,
+) -> None:
+    path = _skill(name)
+    shown = _shown(path)
+    for command in HINTED[name]:
+        offered = [
+            [*command.split(), *words]
+            for words in _argument_lists(_hint(path, command))
+            if command or words
+        ]
+
+        assert len(offered) > 1
+        assert [" ".join(words) for words in offered if not _parses(words)] == []
+        assert [
+            words[0]
+            for words in offered
+            if not any(line.startswith(f"cc-ghostty {words[0]}") for line in shown)
+        ] == []
+
+
+def test_the_restore_skill_leaves_target_out_of_its_list_call() -> None:
+    path = _skill("restore")
+
+    assert "--target" in json.loads(_frontmatter(path)["argument-hint"])
+    assert re.search(
+        r"`--target`[^\n]*leave it out here[^\n]*\n\s*```\n\s*cc-ghostty list \$ARGU",
+        _body(path),
+    )
+    assert not _parses(["list", "--target", "current-window"])
+    assert _parses(["restore", "--target", "current-window"])
+
+
+# A fragment a skill quotes, and the module printing the message it is from.
+QUOTED = [
+    ("doctor", "none yet", "commands/doctor.py"),
+    ("doctor", "no account", "commands/doctor.py"),
+    ("doctor", "not found", "commands/doctor.py"),
+    ("restore", "last active", "commands/_selection.py"),
+    ("restore", "asked", "commands/_selection.py"),
+    ("restore", "replied", "commands/_selection.py"),
+    ("split", "Ghostty cannot be driven here: ", "commands/open_tab.py"),
+    ("split", "run `cc-ghostty setup` once", "ghostty/linux.py"),
+    ("tab", "cc-ghostty: Ghostty cannot be driven here: ", "commands/open_tab.py"),
+]
+
+
+@pytest.mark.parametrize(("name", "fragment", "module"), QUOTED)
+def test_a_message_a_skill_quotes_is_one_the_cli_prints(
+    name: str, fragment: str, module: str
+) -> None:
+    assert fragment in " ".join(_skill(name).read_text().split())
+    assert fragment in (SOURCE / module).read_text()
+
+
+def test_every_line_the_doctor_skill_explains_is_one_doctor_prints() -> None:
+    explained = re.findall(
+        r"^- `([^`]+)` (?:warning|FAIL)", _body(_skill("doctor")), flags=re.M
+    )
+    doctor = (SOURCE / "commands" / "doctor.py").read_text()
+
+    assert {"pane config", "inside Ghostty", "config …", "claude"} < set(explained)
+    assert [label for label in explained if f'"{label.rstrip("…")}' not in doctor] == []

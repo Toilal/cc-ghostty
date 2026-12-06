@@ -21,8 +21,19 @@ Summarize: what is fine in one line, then each `warn` or `FAIL` with what to do:
   `macos-applescript` enabled.
 - `panes (split)` warning (Linux): offer to run `cc-ghostty setup`, which adds one
   `config-file` include line to Ghostty's config, then restart Ghostty.
-- `hook records: none yet`: the plugin's hooks have not recorded a session yet; new
-  sessions will be, and tabs cc-ghostty opens are remembered anyway.
+- `pane config` warning (Linux): a split left its command in cc-ghostty's pane
+  config. Unless a split is under way, offer to run `cc-ghostty setup`, which empties
+  it.
+- `inside Ghostty` warning (`no`): this session's terminal is not Ghostty: no band
+  and no automatic switch for it, and `restore` prints its commands instead of
+  opening tabs. Run Claude Code in a Ghostty terminal.
+- `claude` FAIL (`not found`): no `claude` on `PATH`, so tabs cannot start Claude:
+  install Claude Code, or fix `PATH`.
+- `config …` warning (`no account`): no account email in that Claude config
+  directory (never logged in there, or an API key): its sessions show no account and
+  `--account` cannot pick them. Nothing to do for a directory no longer used.
+- `hook records` warning (`none yet`): the plugin's hooks have not recorded a session
+  yet; new sessions will be, and tabs cc-ghostty opens are remembered anyway.
 - `Claude Code` FAIL: update Claude Code to the version shown; the band, the session
   names and the hand-over need it.
 - `ghostty` FAIL (Linux): Ghostty older than 1.4, update it.

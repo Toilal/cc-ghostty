@@ -1,7 +1,7 @@
 ---
 name: sessions
 description: "List, go to or close the Claude sessions and command tabs in Ghostty, every account: 'what's running in my tabs', 'go to the api tab', 'which session waits for me', 'pause the automatic switches', 'close the dev server'. Prefer it to ListAgents."
-argument-hint: "[list | focus NAME | next | waiting pause|resume | close NAME]"
+argument-hint: "[ps | focus NAME | next | waiting pause|resume | close NAME]"
 allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty ps:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty focus:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty next:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty waiting)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty waiting log)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty waiting pause:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty waiting resume)"]
 ---
 
