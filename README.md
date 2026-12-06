@@ -245,8 +245,8 @@ Everything stays on your machine: cc-ghostty makes no network request and sends
 nothing anywhere.
 
 - **Hooks.** `SessionStart`, `Stop` and `SessionEnd` run
-  `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty hook …`, which records the session (id,
-  directory, `CLAUDE_CONFIG_DIR`, Claude's pid, Ghostty tab) and how it ended. When
+  `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty hook …`, which records the session
+  (id, directory, `CLAUDE_CONFIG_DIR`, Claude's pid, Ghostty tab) and how it ended. When
   the watcher does not run, the first two also start a background snapshot of
   Ghostty's windows and tab titles: at most every 3 seconds as a session starts,
   every 20 seconds after a turn. A hook never fails a session: errors are swallowed.
@@ -255,8 +255,8 @@ nothing anywhere.
   - names each new session you start yourself after its repository, by running
     `/rename` (resumed and restored sessions keep theirs);
   - adds three tools, `hand_over`, `report_back` (a handed-over task's progress,
-    questions and end, sent back to the session that handed it over) and `run_in_terminal`, whose descriptions tell Claude
-    when to use them;
+    questions and end, sent back to the session that handed it over) and
+    `run_in_terminal`, whose descriptions tell Claude when to use them;
   - asks you before Edit, Write, NotebookEdit or Bash changes another repository
     (reading one is not asked about), and
     before Bash runs a command that keeps running or needs you (a dev server, a
@@ -264,21 +264,32 @@ nothing anywhere.
     that then fails to open refuses it;
   - has a command bound for a pane or a tab meet what the same command run with Bash
     meets: your permission rules and mode, and the `PreToolUse` hooks set on `Bash`;
+    it reads Claude Code's `sandbox` setting, since a pane or a tab runs outside the
+    sandbox: in a sandboxed session the `Bash` guard stays out of the way and
+    `run_in_terminal` asks unless one of your permission rules allows the command;
   - records whether the session works, waits for an answer or finished its turn, as
     Claude Code tells it, ringing the tab's bell (the BEL character written to its
     terminal) when it starts waiting;
   - shows the band of the sessions under the prompt (or above it, `band` at `above`);
   - keeps your last prompt in memory, to hand it over to the Claude session you pick
-    (`$.session.send`, local); a task handed to a new tab is that tab's first
-    prompt, written to its record (see below);
+    (`$.session.send`, local; to a session of another Claude account, through that
+    session's socket in `$XDG_RUNTIME_DIR/cc-socks/`); a task handed to a new tab is
+    that tab's first prompt, written to its record (see below);
+  - writes the time of your last keystroke in the prompt box to its state directory,
+    which the watcher counts as input, as it does any key, and runs
+    `/reload-plugins` in each session when you run `cc-ghostty waiting reload`;
   - runs `scripts/cc-ghostty` for the machine work (finding sessions, opening tabs, panes).
 - **The watcher** (`cc-ghostty watch`, one per machine) runs in the background while
   sessions are open in Ghostty: it starts as one starts or changes state there, and
-  stops once none is left.
+  stops once none is left. A watcher of an earlier version is asked to step down for
+  the new one, and stopped (`SIGTERM`) when it predates that request.
 - **What it reads:** the focused Ghostty window's title, read by the watcher every
-  second (every 5 seconds on macOS while no session waits for you); how long you have
-  been idle (GNOME's idle monitor, IOKit on macOS), only while `auto_switch` is on, a
-  switch is announced or a question is being answered; Claude Code's live sessions (`<config dir>/sessions/*.json`), the
+  second (every 5 seconds on macOS while no session waits for you), and the titles of
+  Ghostty's windows and tabs for the layout snapshots: on Linux from the
+  accessibility tree, over a local connection to the D-Bus session and accessibility
+  buses, asking Ghostty alone; how long you have been idle (GNOME's idle monitor,
+  IOKit on macOS), only while `auto_switch` is on, a switch is announced or a question
+  is being answered; Claude Code's live sessions (`<config dir>/sessions/*.json`), the
   transcripts of the sessions it lists or restores (titles, and the last prompt and
   reply for "where you stopped"), the account email in `.claude.json`, and the
   environment of Claude processes (their Ghostty tab, through `GHOSTTY_SURFACE_ID`).
@@ -291,14 +302,18 @@ nothing anywhere.
   tab (`--prompt`, a task handed over) until its session has taken it.
   Records are deleted 14 days after their session or tab ended, and only the
   last 50 layout snapshots are kept.
-- **What it runs:** `ghostty` and `gdbus` on Linux; `osascript`, `ioreg` (idle
-  time), `ps` and `sysctl` (boot time) on macOS, and `defaults` and `pgrep` in
-  `doctor`; `claude` to start or resume sessions in the tabs it opens, each tab's
+- **What it runs:** `ghostty` and `gdbus` on Linux, and `bash` on a script it writes
+  to its state directory, run as a new window's first tab to open the others;
+  `osascript`, `ioreg` (idle time), `ps` and `sysctl` (boot time) on macOS, and
+  `defaults` and `pgrep` in `doctor`; `claude` to start or resume sessions in the tabs it opens, each tab's
   command through your login shell (`$SHELL -l`). To find the account a new Claude
   tab starts on (unless `same_account` is on), it runs `direnv exec <dir>` when
   direnv is installed and, when that sets nothing, your `$SHELL -i` in the
   directory: the directory's `.envrc` (as direnv allows it) and your shell's
   startup files run.
+- **What it stops:** only when you ask to close a session or a command tab
+  (`cc-ghostty close`, the `sessions` skill): `SIGTERM` to its Claude process and, to
+  close its tab on Linux, `SIGKILL` to the other processes of that tab.
 - **What it changes:** nothing in Claude Code's settings or permission rules. While
   one of its skills is active, Claude runs without asking a few cc-ghostty commands
   that open or close no tab or pane (listing sessions, bringing a tab to the front,
