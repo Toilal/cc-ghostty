@@ -6,7 +6,7 @@ argument-hint: "right|down|left|up [DIRECTORY] [--run COMMAND | --prompt TEXT] [
 
 # Open a pane beside this session
 
-The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty` (written `cc-ghostty` below).
+The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty` (written `cc-ghostty` below).
 
 ```
 cc-ghostty split right|down|left|up [DIRECTORY] [--run COMMAND | --prompt TEXT] [--name NAME]

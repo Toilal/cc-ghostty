@@ -521,12 +521,13 @@ def test_a_name_the_script_does_not_know_in_the_template_fails_the_build(
 def test_a_document_missing_from_the_checkout_fails_the_build(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    source, template = _checkout(tmp_path, {"docs/band.md": "# Band\n"})
+    first, missing = site_docs.DOCUMENTS[:2]
+    source, template = _checkout(tmp_path, {first.source: "# First\n"})
 
     status = site_docs.main(_arguments(source, template, tmp_path / "site"))
 
     assert status == 1
-    assert "site-docs: docs/cli.md: no such document" in capsys.readouterr().err
+    assert f"site-docs: {missing.source}: no such document" in capsys.readouterr().err
 
 
 @pytest.fixture(scope="module")

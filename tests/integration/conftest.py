@@ -30,6 +30,7 @@ import pytest
 
 HERE = Path(__file__).parent
 ROOT = HERE.parent.parent
+PLUGIN = ROOT / "plugin"
 LINUX = sys.platform.startswith("linux")
 MACOS = sys.platform == "darwin"
 ARTIFACTS = Path(
@@ -186,7 +187,7 @@ def _test_env(desktop: dict[str, str], tmp: Path) -> tuple[Path, Path, dict[str,
         XDG_STATE_HOME=str(home / ".local" / "state"),
         XDG_CONFIG_HOME=str(home / ".config"),
         PATH=f"{fake_bin}{os.pathsep}{env.get('PATH', '')}",
-        PYTHONPATH=str(ROOT / "src"),
+        PYTHONPATH=str(PLUGIN / "src"),
         SHELL="/bin/bash",
     )
     return home, out, env

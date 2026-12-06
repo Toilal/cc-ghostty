@@ -1,0 +1,16 @@
+#!/bin/sh
+# Validates and tests the mod with its tests beside it, as `claude plugin test` needs
+# them under the plugin's folder, which ships without them: a copy of plugin/ with
+# tests/mod and tests/fixtures in its tests/.
+set -eu
+
+root="$(cd "$(dirname "$0")/../.." && pwd)"
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT INT TERM
+
+cp -R "$root/plugin/." "$stage/"
+mkdir "$stage/tests"
+cp -R "$root/tests/mod" "$root/tests/fixtures" "$stage/tests/"
+
+claude plugin validate --strict "$stage"
+claude plugin test "$stage"

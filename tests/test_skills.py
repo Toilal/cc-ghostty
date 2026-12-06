@@ -14,8 +14,9 @@ import pytest
 from cc_ghostty.cli import build_parser
 
 ROOT = Path(__file__).parent.parent
-SOURCE = ROOT / "src" / "cc_ghostty"
-SKILLS = sorted((ROOT / "skills").glob("*/SKILL.md"))
+PLUGIN = ROOT / "plugin"
+SOURCE = PLUGIN / "src" / "cc_ghostty"
+SKILLS = sorted((PLUGIN / "skills").glob("*/SKILL.md"))
 DESCRIPTION_LIMIT = 250
 
 by_name = pytest.mark.parametrize("path", SKILLS, ids=lambda p: p.parent.name)
@@ -33,7 +34,7 @@ def _body(path: Path) -> str:
 
 
 def _skill(name: str) -> Path:
-    return ROOT / "skills" / name / "SKILL.md"
+    return PLUGIN / "skills" / name / "SKILL.md"
 
 
 def test_five_skills() -> None:
@@ -68,7 +69,7 @@ def test_each_skill_in_the_cli_reference_exists() -> None:
     assert sorted(listed) == [p.parent.name for p in SKILLS]
 
 
-CLI = "python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty"
+CLI = "python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty"
 # Per skill, its `allowed-tools` rules without the `Bash(python3 …/cc-ghostty ` around
 # them. Claude Code's permission rules: one ending in `:*` matches its command line
 # alone or followed by a space and anything; one without `*` matches that exact

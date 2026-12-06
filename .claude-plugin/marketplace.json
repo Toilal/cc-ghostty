@@ -11,8 +11,9 @@
       "name": "ghostty",
       "description": "Your Claude Code sessions, at home in Ghostty: all of them listed under your prompt, the one that needs you one key away; one session per repository; tabs, panes and dev servers from one prompt; back after a crash, the next morning or on Monday. Unofficial: not affiliated with the Ghostty project.",
       "source": {
-        "source": "url",
+        "source": "git-subdir",
         "url": "https://github.com/Toilal/cc-ghostty.git",
+        "path": "plugin",
         "ref": "main"
       },
       "category": "productivity"

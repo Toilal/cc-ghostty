@@ -35,7 +35,7 @@ function cliTimeout(args: readonly string[]): number {
 }
 
 export async function cli($: EngineInterface, args: string[]): Promise<string> {
-  const ran = await $.process.run(['python3', `${$.plugin.root}/bin/cc-ghostty`, ...args], {
+  const ran = await $.process.run(['python3', `${$.plugin.root}/scripts/cc-ghostty`, ...args], {
     timeoutMs: cliTimeout(args),
   })
   if (ran.exitCode !== 0) throw new Error(ran.stderr.trim() || `cc-ghostty ${args[0]} failed`)

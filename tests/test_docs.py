@@ -13,9 +13,10 @@ import pytest
 from cc_ghostty.cli import WAITING_ACTIONS, build_parser
 
 ROOT = Path(__file__).parent.parent
+PLUGIN = ROOT / "plugin"
 CONFIGURATION = (ROOT / "docs" / "configuration.md").read_text()
 CLI = (ROOT / "docs" / "cli.md").read_text()
-USER_CONFIG = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())[
+USER_CONFIG = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())[
     "userConfig"
 ]
 
@@ -76,7 +77,7 @@ def test_every_plugin_option_is_in_the_configuration_page(name: str) -> None:
 def test_every_environment_variable_is_in_the_configuration_page() -> None:
     found = {
         name
-        for path in (ROOT / "src").rglob("*.py")
+        for path in (PLUGIN / "src").rglob("*.py")
         for name in re.findall(r"CC_GHOSTTY_[A-Z_]+", path.read_text())
     }
 
@@ -153,16 +154,17 @@ def _anchors(page: Path) -> set[str]:
     }
 
 
-def test_the_readme_links_the_repository_files_on_main() -> None:
-    links = REPOSITORY_LINK.findall((ROOT / "README.md").read_text())
+@pytest.mark.parametrize("readme", ["README.md", "plugin/README.md"])
+def test_the_readme_links_the_repository_files_on_main(readme: str) -> None:
+    links = REPOSITORY_LINK.findall((ROOT / readme).read_text())
 
     assert links
     assert [ref for ref, _ in links if ref != "main"] == []
     assert [path for _, path in links if not (ROOT / path).exists()] == []
 
 
-def test_the_readme_names_the_first_prompt_among_what_is_stored() -> None:
-    readme = " ".join((ROOT / "README.md").read_text().split())
+def test_the_plugin_readme_names_the_first_prompt_among_what_is_stored() -> None:
+    readme = " ".join((PLUGIN / "README.md").read_text().split())
     stored = readme.split("**What it stores:**", 1)[1].split("**What it runs:**")[0]
 
     assert "the first prompt of a Claude tab" in stored
@@ -190,7 +192,10 @@ CODE_SPAN = re.compile(r"(`+)(.+?)\1")
 def _source_text() -> str:
     """Every Python source of the CLI, adjacent string literals joined, so that a
     message split over two lines reads whole."""
-    paths = [*(ROOT / "src").rglob("*.py"), ROOT / "bin" / "cc-ghostty"]
+    paths = [
+        *(PLUGIN / "src").rglob("*.py"),
+        PLUGIN / "scripts" / "cc-ghostty",
+    ]
     text = "\n".join(path.read_text() for path in paths)
     return re.sub(r"\"\s*\n\s*f?\"", "", text)
 
@@ -241,7 +246,7 @@ def _label(node: ast.expr, labels: dict[str, str]) -> str:
 
 def _doctor_problem_labels() -> set[str]:
     """The labels of the checks `doctor` may report as `warn` or `FAIL`."""
-    tree = ast.parse((ROOT / "src/cc_ghostty/commands/doctor.py").read_text())
+    tree = ast.parse((ROOT / "plugin/src/cc_ghostty/commands/doctor.py").read_text())
     found = set()
     for function in ast.walk(tree):
         if not isinstance(function, ast.FunctionDef):
@@ -311,13 +316,13 @@ def test_the_contributor_guide_names_every_module_of_the_cli_and_the_mod() -> No
         parser.get_default("handler").partition(":")[0].rsplit(".", 1)[-1]
         for parser in _commands().values()
     }
-    package = ROOT / "src" / "cc_ghostty"
+    package = PLUGIN / "src" / "cc_ghostty"
     modules = [
         path.relative_to(package).as_posix()
         for path in package.rglob("*.py")
         if path.name not in ("__init__.py", "__main__.py")
         and not (path.parent.name == "commands" and path.stem in handlers)
     ]
-    modules += [f"hooks/{path.name}" for path in (ROOT / "hooks").glob("*.ts")]
+    modules += [f"hooks/{path.name}" for path in (PLUGIN / "hooks").glob("*.ts")]
 
     assert [module for module in modules if not _named(module)] == []

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).parent.parent
-FLOOR_CHECK = "vermin --target=3.9- --violations --no-tips src bin"
+FLOOR_CHECK = "vermin --target=3.9- --violations --no-tips plugin/src plugin/scripts"
 
 
 def test_lint_and_the_pre_commit_hook_run_the_same_floor_check() -> None:
