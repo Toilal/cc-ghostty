@@ -1,19 +1,22 @@
 from __future__ import annotations
 
-import importlib
 import json
 import os
 import shlex
 import subprocess
+import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
 
-from cc_ghostty import accounts, claude, dbus, layout, procs, runs
+from cc_ghostty import accounts, claude, dbus, layout, locks, procs, runs
+from cc_ghostty.commands import open_tab, settle
 from cc_ghostty.ghostty import a11y, linux
+from cc_ghostty.waiting import files, moves, watcher
 
 # Integration tests drive a real Ghostty: opt in with CC_GHOSTTY_INTEGRATION=1.
 collect_ignore = [] if os.environ.get("CC_GHOSTTY_INTEGRATION") else ["integration"]
@@ -88,6 +91,40 @@ def no_stray_process(request, monkeypatch):
     yield
 
 
+def loaded_modules() -> dict[str, ModuleType]:
+    return {
+        name: module
+        for name, module in sys.modules.items()
+        if name.split(".")[0] == "cc_ghostty"
+    }
+
+
+def swapped_modules(before: dict[str, ModuleType]) -> list[str]:
+    """The modules of `before` that `sys.modules` no longer holds: the tests that
+    imported them would patch objects the code no longer runs."""
+    return sorted(
+        name for name, module in before.items() if sys.modules.get(name) is not module
+    )
+
+
+_MODULES_BEFORE = pytest.StashKey[dict[str, ModuleType]]()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_setup(item: pytest.Item) -> Iterator[None]:
+    item.stash[_MODULES_BEFORE] = loaded_modules()
+    return (yield)
+
+
+# Around the teardown, not in a fixture: `monkeypatch` has put back what it removed.
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item: pytest.Item) -> Iterator[None]:
+    result = yield
+    if swapped := swapped_modules(item.stash[_MODULES_BEFORE]):
+        pytest.fail(f"a test dropped or replaced loaded modules: {swapped}")
+    return result
+
+
 class FakeClock:
     """`time` for the modules that wait: a sleep moves the clock on at once, so a
     wait for a deadline ends without the test waiting."""
@@ -108,23 +145,14 @@ class FakeClock:
         return time.time_ns() + int(self.slept * 1e9)
 
 
-WAITING_MODULES = (
-    "cc_ghostty.waiting.files",
-    "cc_ghostty.waiting.moves",
-    "cc_ghostty.waiting.watcher",
-    "cc_ghostty.commands.open_tab",
-    "cc_ghostty.commands.settle",
-    "cc_ghostty.ghostty.linux",
-    "cc_ghostty.locks",
-)
+WAITING_MODULES = (files, moves, watcher, open_tab, settle, linux, locks)
 
 
 @pytest.fixture(autouse=True)
 def fake_clock(monkeypatch):
     clock = FakeClock()
-    # By name: a test that drops command modules from sys.modules gets them anew.
-    for name in WAITING_MODULES:
-        monkeypatch.setattr(importlib.import_module(name), "time", clock)
+    for module in WAITING_MODULES:
+        monkeypatch.setattr(module, "time", clock)
     return clock
 
 

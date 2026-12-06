@@ -7,6 +7,8 @@ import sys
 
 import pytest
 
+from tests.conftest import loaded_modules, swapped_modules
+
 Failed = pytest.fail.Exception
 
 
@@ -45,3 +47,13 @@ def test_a_marked_test_starts_programs_and_signals_them() -> None:
 
 def test_signal_zero_only_asks_whether_a_process_lives() -> None:
     os.kill(os.getpid(), 0)
+
+
+def test_a_module_dropped_from_sys_modules_is_told(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    before = loaded_modules()
+
+    monkeypatch.delitem(sys.modules, "cc_ghostty.cli")
+
+    assert swapped_modules(before) == ["cc_ghostty.cli"]

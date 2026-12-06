@@ -15,7 +15,7 @@ from cc_ghostty import (
     registry,
     sessions,
 )
-from cc_ghostty.cli import build_parser
+from cc_ghostty.cli import main
 from cc_ghostty.commands import doctor
 from cc_ghostty.ghostty import linux
 from tests.conftest import write_account
@@ -91,8 +91,7 @@ def _record(session_id: str, **fields: object) -> None:
 
 
 def _doctor(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str]:
-    # The module patched, not one a test dropped from sys.modules imports anew.
-    code = doctor.run(build_parser().parse_args(["doctor", *args]))
+    code = main(["doctor", *args])
     return code, capsys.readouterr().out
 
 
