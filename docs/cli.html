@@ -51,9 +51,22 @@
           <summary>On this page</summary>
           <ol>
             <li class="level-2"><a href="#sessions">Sessions</a></li>
-            <li class="level-2"><a href="#in-claude-code">In Claude Code</a></li>
+            <li class="level-3"><a href="#ps">ps</a></li>
+            <li class="level-3"><a href="#focus">focus</a></li>
+            <li class="level-3"><a href="#waiting">waiting</a></li>
+            <li class="level-3"><a href="#next">next</a></li>
+            <li class="level-3"><a href="#close">close</a></li>
+            <li class="level-2"><a href="#opening-tabs-and-panes">Opening tabs and panes</a></li>
+            <li class="level-3"><a href="#open-tab">open-tab</a></li>
+            <li class="level-3"><a href="#open-tabs">open-tabs</a></li>
+            <li class="level-3"><a href="#split">split</a></li>
             <li class="level-2"><a href="#restoring">Restoring</a></li>
+            <li class="level-3"><a href="#list">list</a></li>
+            <li class="level-3"><a href="#restore">restore</a></li>
             <li class="level-2"><a href="#checking-the-setup">Checking the setup</a></li>
+            <li class="level-3"><a href="#doctor">doctor</a></li>
+            <li class="level-3"><a href="#setup">setup</a></li>
+            <li class="level-2"><a href="#in-claude-code">In Claude Code</a></li>
             <li class="level-2"><a href="#internal">Internal</a></li>
           </ol>
         </details>
@@ -62,9 +75,22 @@
         <p class="toc-title">On this page</p>
         <ol>
           <li class="level-2"><a href="#sessions">Sessions</a></li>
-          <li class="level-2"><a href="#in-claude-code">In Claude Code</a></li>
+          <li class="level-3"><a href="#ps">ps</a></li>
+          <li class="level-3"><a href="#focus">focus</a></li>
+          <li class="level-3"><a href="#waiting">waiting</a></li>
+          <li class="level-3"><a href="#next">next</a></li>
+          <li class="level-3"><a href="#close">close</a></li>
+          <li class="level-2"><a href="#opening-tabs-and-panes">Opening tabs and panes</a></li>
+          <li class="level-3"><a href="#open-tab">open-tab</a></li>
+          <li class="level-3"><a href="#open-tabs">open-tabs</a></li>
+          <li class="level-3"><a href="#split">split</a></li>
           <li class="level-2"><a href="#restoring">Restoring</a></li>
+          <li class="level-3"><a href="#list">list</a></li>
+          <li class="level-3"><a href="#restore">restore</a></li>
           <li class="level-2"><a href="#checking-the-setup">Checking the setup</a></li>
+          <li class="level-3"><a href="#doctor">doctor</a></li>
+          <li class="level-3"><a href="#setup">setup</a></li>
+          <li class="level-2"><a href="#in-claude-code">In Claude Code</a></li>
           <li class="level-2"><a href="#internal">Internal</a></li>
         </ol>
       </nav>
@@ -72,84 +98,238 @@
         <svg class="prompt" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 6 L28 18 L4 30" /><path d="M36 36 H62" /></svg>
 <h1 id="command-line-reference">Command line reference</h1>
 <p>The plugin runs <code>bin/cc-ghostty</code> from its own folder. To use the CLI from a shell,
-install it with <code>uv tool install cc-ghostty</code> (or <code>pipx install cc-ghostty</code>). Each command
-has <code>--help</code>.</p>
+install it with <code>uv tool install cc-ghostty</code> (or <code>pipx install cc-ghostty</code>). Each
+command has <code>--help</code>; <code>cc-ghostty --version</code> prints the version. Without the CLI on
+your <code>PATH</code>, ask Claude: the plugin's skills run these commands for you
+(<a href="#in-claude-code">In Claude Code</a>).</p>
+<p>The commands below come in the order of <code>cc-ghostty --help</code>. A session is named by
+its name (as <code>ps</code> shows it), its id or an id prefix; a command tab by its name, with
+or without its <code>▶ </code>.</p>
 <h2 id="sessions">Sessions <a class="anchor" href="#sessions" aria-label="Link to this section: Sessions">#</a></h2>
-<pre tabindex="0"><code class="language-sh">cc-ghostty ps                         <span class="c"># running sessions: name, account, state, tab, repository</span>
-cc-ghostty ps --repo ~/src/api --json <span class="c"># only one repository's, as JSON</span>
-cc-ghostty ps --account work.com      <span class="c"># only one Claude account's (email match)</span>
-cc-ghostty focus api2                 <span class="c"># bring a session's tab to the front (name or id)</span>
-cc-ghostty next                       <span class="c"># ... the next one waiting for you: a question first</span>
-cc-ghostty waiting                    <span class="c"># the sessions waiting for you, the band's queue</span>
-cc-ghostty waiting status             <span class="c"># ... the same: paused or not, the watcher, the queue</span>
-cc-ghostty waiting pause 2h           <span class="c"># no automatic switch for two hours (1h by default)</span>
-cc-ghostty waiting resume             <span class="c"># switch again</span>
-cc-ghostty waiting back               <span class="c"># back along the band's round (forward: ahead)</span>
-cc-ghostty waiting forward --pause    <span class="c"># ... and pause the switches until `waiting resume`</span>
+<h3 id="ps"><code>ps</code> <a class="anchor" href="#ps" aria-label="Link to this section: ps">#</a></h3>
+<pre tabindex="0"><code class="language-sh">cc-ghostty ps                         <span class="c"># running sessions and command tabs</span>
+cc-ghostty ps --repo /work/api --json <span class="c"># only one repository's, as JSON</span>
+cc-ghostty ps --account example.com   <span class="c"># only one Claude account's (email match)</span>
+</code></pre>
+<pre tabindex="0"><code>   NAME          ACCOUNT           STATE    GHOSTTY  PID    SESSION   WHERE
+*  api           user@example.com  working  yes      48213  3f2a9c1e  api
+   web           user@example.com  waiting  yes      48377  9b04d2aa  web
+   docs          user@example.com  done     yes      49120  c71e5f03  docs/site
+   ▶ api-server  -                 -        yes      48290  command   api
+</code></pre>
+<p><code>*</code> marks the session that ran the command. STATE is <code>working</code>, <code>waiting</code> (a question
+or a permission to answer) or <code>done</code> (its turn is over), <code>-</code> for a session that has
+reported none since the plugin loaded in it, and for command tabs. WHERE is the
+repository, and the directory inside it.</p>
+<h3 id="focus"><code>focus</code> <a class="anchor" href="#focus" aria-label="Link to this section: focus">#</a></h3>
+<pre tabindex="0"><code class="language-sh">cc-ghostty focus api2                 <span class="c"># bring a session's tab to the front (name or id)</span>
+cc-ghostty focus api-server           <span class="c"># ... or a command tab's</span>
+</code></pre>
+<h3 id="waiting"><code>waiting</code> <a class="anchor" href="#waiting" aria-label="Link to this section: waiting">#</a></h3>
+<p>The sessions waiting for you, the band's walks and the automatic switches
+(<a href="band.html">the band</a>).</p>
+<pre tabindex="0"><code class="language-sh">cc-ghostty waiting                    <span class="c"># paused or not, the watcher, the queue</span>
+cc-ghostty waiting status             <span class="c"># ... the same</span>
+cc-ghostty waiting pause 2h           <span class="c"># no automatic switch for two hours</span>
+cc-ghostty waiting pause              <span class="c"># ... for an hour; 30 (minutes), 90s, 30m, 2h, 1d</span>
+cc-ghostty waiting resume             <span class="c"># switch again, ending either pause</span>
+cc-ghostty waiting back               <span class="c"># to the session before in the band's list</span>
+cc-ghostty waiting forward api        <span class="c"># to the session after api</span>
+cc-ghostty waiting forward --pause    <span class="c"># ... and pause the switches, as a walk does</span>
 cc-ghostty waiting log                <span class="c"># what the watcher decided lately, and why</span>
 cc-ghostty waiting log --full         <span class="c"># ... home paths and terminal titles unmasked</span>
 cc-ghostty waiting reload             <span class="c"># every session with the band reloads its plugins</span>
-cc-ghostty close api2                 <span class="c"># close its tab; not offered by restore afterwards</span>
-cc-ghostty close api2 --keep-shell    <span class="c"># stop Claude only, keep the tab and its shell</span>
-cc-ghostty open-tab ~/src/api --prompt "fix the login test"   <span class="c"># new tab, session "api"</span>
-cc-ghostty open-tab ~/src/api --name api-review      <span class="c"># ... named api-review</span>
-cc-ghostty open-tab ~/src/api --dry-run               <span class="c"># print the tab's command only</span>
-cc-ghostty open-tab ~/src/api --prompt "…" --handed-over-by &lt;session id&gt;
-                                     <span class="c"># the session handing the task over: the one the</span>
-                                     <span class="c"># new session's report_back delivers to (the mod's)</span>
-cc-ghostty split right ~/src/api      <span class="c"># a new session in a pane right of this one</span>
-cc-ghostty split down                 <span class="c"># ... below it, in the current directory</span>
-cc-ghostty split left ~/src/web --prompt "review the diff"   <span class="c"># left, with a first prompt</span>
-cc-ghostty split up --dry-run         <span class="c"># ... above it; print the command only</span>
-cc-ghostty open-tab ~/src/api --run "npm run dev"     <span class="c"># a tab running a command</span>
-cc-ghostty open-tab ~/src/api --window                <span class="c"># ... in a new window</span>
-cc-ghostty open-tab ~/src/api --pane-run "npm run dev" --pane-name api-server
-                                     <span class="c"># a session tab, then a pane on its right running</span>
-                                     <span class="c"># the command; returns once both are open</span>
-cc-ghostty open-tab ~/src/api --pane-run "npm run dev" --pane-name api-server \
-  --pane-run "npm test -- --watch" --pane-name api-tests --pane-direction down
-                                     <span class="c"># repeated: the --pane-* options after a --pane-run</span>
-                                     <span class="c"># are that pane's; a missing one is the previous</span>
-                                     <span class="c"># pane's (right, beside the previous pane)</span>
-cc-ghostty open-tab ~/src/api --pane-run "npm run dev" --pane-direction left \
-  --pane-beside tab --pane-run "npm test -- --watch" --pane-direction right
-                                     <span class="c"># both split the tab's Claude: one each side</span>
-cc-ghostty open-tabs plan.json       <span class="c"># several tabs from a JSON plan (- for stdin),</span>
-                                     <span class="c"># each complete with its panes before the next</span>
-cc-ghostty open-tabs plan.json --dry-run   <span class="c"># print the commands only</span>
-cc-ghostty split down --run "docker compose logs -f" --name logs
 </code></pre>
-<p><code>--run</code> runs a shell command instead of Claude; <code>--name</code> names the tab (<code>▶ logs</code>),
-which <code>ps</code>, <code>focus</code> and <code>close</code> then know it by. Every tab cc-ghostty opens, Claude or
-command, is remembered and restored after a crash; a command that ended by itself
-(or with Ctrl-C) is not restarted.</p>
+<pre tabindex="0"><code>$ cc-ghostty waiting
+Paused until 10:42: you walked the band yourself (`waiting resume` to switch again now).
+Watching.
+  web: waits for your answer since 10:29
+  docs: done since 10:31
+</code></pre>
+<p><code>waiting log</code> prints the last 40 lines of the watcher's log:</p>
+<pre tabindex="0"><code>10:29:12 watcher 0.8.0 started
+10:31:40 announce waiting switch to web
+10:31:45 switched to web
+10:32:02 answered web: back to api
+10:33:10 announce done switch to docs
+10:33:12 call off the switch to docs: keyboard or mouse input
+</code></pre>
+<p>A walk (<code>back</code> or <code>forward</code> with <code>--pause</code>, or the keys and buttons of a band shown
+all the time, with <code>auto_switch</code> on) pauses the switches until 10 minutes after the
+last step.</p>
+<h3 id="next"><code>next</code> <a class="anchor" href="#next" aria-label="Link to this section: next">#</a></h3>
+<pre tabindex="0"><code class="language-sh">cc-ghostty next                       <span class="c"># the session waiting longest: a question first</span>
+</code></pre>
+<p><code>next</code> brings to the front the tab of the session that has waited longest for an
+answer, else the one whose turn ended first, and marks it visited: the next call goes
+to the one after. With the CLI installed, bind it to a desktop keyboard shortcut
+(GNOME: Settings, Keyboard, Custom Shortcuts): Ghostty's own keybindings cannot run a
+command.</p>
+<h3 id="close"><code>close</code> <a class="anchor" href="#close" aria-label="Link to this section: close">#</a></h3>
+<pre tabindex="0"><code class="language-sh">cc-ghostty close api2                 <span class="c"># close its tab; not offered by restore afterwards</span>
+cc-ghostty close api2 --keep-shell    <span class="c"># stop Claude only, keep the tab and its shell</span>
+</code></pre>
+<h2 id="opening-tabs-and-panes">Opening tabs and panes <a class="anchor" href="#opening-tabs-and-panes" aria-label="Link to this section: Opening tabs and panes">#</a></h2>
+<p>Every tab and pane cc-ghostty opens, Claude or command, is remembered and restored
+after a crash; a command that ended by itself (or with Ctrl-C) is not restarted.
+<code>--run</code> runs a shell command instead of Claude; <code>--name</code> names the session, or the
+tab (<code>▶ logs</code>), which <code>ps</code>, <code>focus</code> and <code>close</code> then know it by.</p>
 <p>Where Ghostty cannot be driven (Linux: no <code>ghostty</code> or <code>gdbus</code>; macOS: no <code>osascript</code>
 or Ghostty.app), <code>open-tab</code>, <code>open-tabs</code> and <code>split</code> open nothing and record nothing:
 they exit 1 with one line on stderr naming what is missing. <code>--dry-run</code> prints the
 commands they would run, Ghostty or not.</p>
-<p><code>ps</code> shows each session's STATE: <code>working</code>, <code>waiting</code> (a question or a permission to
-answer) or <code>done</code> (its turn is over), <code>-</code> for a session that has reported none since
-the plugin loaded in it. <code>next</code> brings to the front the tab of the session that has waited longest
-for an answer, else the one whose turn ended first. With the CLI installed (<code>uv tool install cc-ghostty</code>), bind it to a desktop keyboard shortcut (GNOME: Settings,
-Keyboard, Custom Shortcuts): Ghostty's own keybindings cannot run a command.</p>
-<p>An <code>open-tabs</code> plan is a list of tabs, or <code>{&quot;window&quot;: true, &quot;tabs&quot;: [...]}</code> to open
-them in a new window:</p>
+<h3 id="open-tab"><code>open-tab</code> <a class="anchor" href="#open-tab" aria-label="Link to this section: open-tab">#</a></h3>
+<pre tabindex="0"><code class="language-sh">cc-ghostty open-tab /work/api --prompt "fix the login test"   <span class="c"># new tab, session "api"</span>
+cc-ghostty open-tab /work/api --name api-review      <span class="c"># ... named api-review</span>
+cc-ghostty open-tab /work/api --dry-run              <span class="c"># print the tab's command only</span>
+cc-ghostty open-tab /work/api --run "npm run dev"    <span class="c"># a tab running a command</span>
+cc-ghostty open-tab /work/api --window               <span class="c"># ... in a new window</span>
+</code></pre>
+<p>With panes, <code>open-tab</code> returns once the tab and all its panes are open:</p>
+<pre tabindex="0"><code class="language-sh">cc-ghostty open-tab /work/api --pane-run "npm run dev" --pane-name api-server
+cc-ghostty open-tab /work/api --pane-run "npm run dev" --pane-name api-server \
+  --pane-run "npm test -- --watch" --pane-name api-tests --pane-direction down
+cc-ghostty open-tab /work/api --pane-run "npm run dev" --pane-direction left \
+  --pane-beside tab --pane-run "npm test -- --watch" --pane-direction right
+</code></pre>
+<p>The first opens a session tab, then a pane on its right running the command. The
+<code>--pane-*</code> options after a <code>--pane-run</code> are that pane's, and a missing one is the
+previous pane's: right (<code>--pane-direction</code>), beside the previous pane
+(<code>--pane-beside previous</code>). In the third, both panes split the tab's Claude
+(<code>--pane-beside tab</code>), one on each side; <code>--pane-beside</code> also takes an earlier pane's
+name.</p>
+<pre tabindex="0"><code class="language-sh">cc-ghostty open-tab /work/api --prompt "…" --handed-over-by &lt;session id&gt;
+</code></pre>
+<p><code>--handed-over-by</code> names the session that hands the task over: the one the new
+session's <code>report_back</code> delivers to. The mod passes it for a hand-over.</p>
+<h3 id="open-tabs"><code>open-tabs</code> <a class="anchor" href="#open-tabs" aria-label="Link to this section: open-tabs">#</a></h3>
+<pre tabindex="0"><code class="language-sh">cc-ghostty open-tabs plan.json             <span class="c"># several tabs from a JSON plan (- for stdin)</span>
+cc-ghostty open-tabs plan.json --dry-run   <span class="c"># print the commands only</span>
+</code></pre>
+<p>A plan is a list of tabs, or <code>{&quot;window&quot;: true, &quot;tabs&quot;: [...]}</code> to open them in a new
+window:</p>
 <pre tabindex="0"><code class="language-json">[
-  {"dir": "~/src/api", "panes": [{"run": "npm run dev", "name": "api-server"}]},
-  {"dir": "~/src/web", "prompt": "fix the login test",
+  {"dir": "/work/api", "panes": [{"run": "npm run dev", "name": "api-server"}]},
+  {"dir": "/work/web", "prompt": "fix the login test",
    "panes": [{"run": "npm run dev", "name": "web-server"},
              {"run": "npm test -- --watch", "name": "web-tests", "direction": "down"}]}
 ]
 </code></pre>
-<p>A tab takes <code>dir</code> (default <code>.</code>), and optionally <code>name</code>, <code>prompt</code> or <code>run</code>, as <code>open-tab</code>
-does; a pane takes <code>run</code>, and optionally <code>name</code>, <code>direction</code> and <code>beside</code> (<code>tab</code>,
-<code>previous</code> or an earlier pane's name), as the <code>--pane-*</code> options. The whole plan is
-checked before anything opens, and the focus comes back to the terminal that ran
-<code>open-tabs</code> once all is open. Each split halves the terminal it splits; after the
-last pane of a tab, cc-ghostty evens its panes out on macOS (AppleScript <code>perform action &quot;equalize_splits&quot;</code>). Ghostty's D-Bus offers no such action on Linux.</p>
-<p>On Linux, <code>split</code> needs a one-time <code>cc-ghostty setup</code> (then restart Ghostty): it adds
-one <code>config-file</code> include line to Ghostty's config. See
-<a href="how-it-works.html#linux">how it works</a>.</p>
+<p>A tab takes <code>dir</code> (default <code>.</code>), and optionally <code>name</code>, <code>prompt</code> or <code>run</code>, as
+<code>open-tab</code> does; a pane takes <code>run</code>, and optionally <code>name</code>, <code>direction</code> and <code>beside</code>
+(<code>tab</code>, <code>previous</code> or an earlier pane's name), as the <code>--pane-*</code> options. The whole
+plan is checked before anything opens. Each tab opens complete with its panes before
+the next, and the focus comes back to the terminal that ran <code>open-tabs</code> once all is
+open. Each split halves the terminal it splits; after the last pane of a tab,
+cc-ghostty evens its panes out on macOS (AppleScript <code>perform action &quot;equalize_splits&quot;</code>). Ghostty's D-Bus offers no such action on Linux.</p>
+<h3 id="split"><code>split</code> <a class="anchor" href="#split" aria-label="Link to this section: split">#</a></h3>
+<pre tabindex="0"><code class="language-sh">cc-ghostty split right /work/api      <span class="c"># a new session in a pane right of this one</span>
+cc-ghostty split down                 <span class="c"># ... below it, in the current directory</span>
+cc-ghostty split left /work/web --prompt "review the diff"   <span class="c"># left, with a first prompt</span>
+cc-ghostty split up --dry-run         <span class="c"># ... above it; print the command only</span>
+cc-ghostty split down --run "docker compose logs -f" --name logs   <span class="c"># a command</span>
+</code></pre>
+<p>On Linux, <code>split</code> needs <code>cc-ghostty setup</code> once: it adds one <code>config-file</code> include
+line to Ghostty's config. See <a href="how-it-works.html#linux">how it works</a>.</p>
+<h2 id="restoring">Restoring <a class="anchor" href="#restoring" aria-label="Link to this section: Restoring">#</a></h2>
+<p><code>list</code> shows the interrupted sessions <code>restore</code> would reopen; both take the same
+options. See <a href="how-it-works.html#remembering-sessions">how restoring works</a> for what
+counts as interrupted and for <code>--scan</code>.</p>
+<h3 id="list"><code>list</code> <a class="anchor" href="#list" aria-label="Link to this section: list">#</a></h3>
+<pre tabindex="0"><code class="language-sh">cc-ghostty list                       <span class="c"># interrupted sessions of the last batch</span>
+cc-ghostty list --all                 <span class="c"># every interrupted session of the last 24 hours</span>
+cc-ghostty list --since 168           <span class="c"># the last batch of the week</span>
+cc-ghostty list --repo . --all        <span class="c"># every interrupted session of this repository</span>
+cc-ghostty list --account example.com <span class="c"># only sessions of a Claude account (email match)</span>
+cc-ghostty list --closed              <span class="c"># the last tab or window closed on purpose</span>
+cc-ghostty list --closed --all        <span class="c"># every tab closed on purpose in the last 24 hours</span>
+cc-ghostty list --scan                <span class="c"># sessions started before the plugin was installed</span>
+cc-ghostty list --scan --config-dir /work/.claude-work   <span class="c"># also scan this config dir</span>
+cc-ghostty list --summary             <span class="c"># where each stopped: last activity, prompt, reply</span>
+cc-ghostty list --no-summary          <span class="c"># never where each stopped</span>
+cc-ghostty list --json                <span class="c"># as JSON</span>
+</code></pre>
+<pre tabindex="0"><code>$ cc-ghostty list --summary
+2026-12-05 18:47  3f2a9c1e-5b7d-4e21-9a0c-2d6f8e1b4c37  user@example.com  api  /work/api
+    last active: 2026-12-05 18:47 (15 h ago)
+    asked: add a retry to the upload client
+    replied: The upload client retries three times, with a growing delay.
+2026-12-05 18:47  9b04d2aa-71c3-4f5e-b2d8-6a9e0c3f5d12  user@example.com  web  /work/web
+    last active: 2026-12-05 17:02 (16 h ago)
+    asked: why does the login test fail on CI?
+</code></pre>
+<p>Each line gives when the session was interrupted, its id, account, title and
+directory. <code>list</code> and <code>restore</code> tell where each session stopped (last activity, last
+prompt, Claude's last text) when even the latest one stopped working over an hour
+ago: back the next day rather than after a crash. <code>--summary</code> and <code>--no-summary</code>
+force it.</p>
+<h3 id="restore"><code>restore</code> <a class="anchor" href="#restore" aria-label="Link to this section: restore">#</a></h3>
+<pre tabindex="0"><code class="language-sh">cc-ghostty restore                    <span class="c"># reopen the last batch as tabs, in their windows</span>
+cc-ghostty restore api web            <span class="c"># only the sessions named api and web</span>
+cc-ghostty restore --repo /work/api   <span class="c"># only that repository's (worktrees included): its last batch</span>
+cc-ghostty restore --account example.com   <span class="c"># only sessions of a Claude account</span>
+cc-ghostty restore --all              <span class="c"># every interrupted session of the last 24 hours</span>
+cc-ghostty restore --since 72 --all   <span class="c"># ... of the last 72 hours</span>
+cc-ghostty restore --closed           <span class="c"># reopen the last tab or window closed on purpose</span>
+cc-ghostty restore --scan --summary   <span class="c"># from transcripts, telling where each stopped</span>
+cc-ghostty restore --scan --config-dir /work/.claude-work
+cc-ghostty restore --no-summary       <span class="c"># never where each stopped</span>
+cc-ghostty restore --target current-window  <span class="c"># all in the current window</span>
+cc-ghostty restore --target new-window      <span class="c"># all in new windows</span>
+cc-ghostty restore --target print     <span class="c"># print the commands to run them in tabs yourself</span>
+cc-ghostty restore --dry-run          <span class="c"># print the commands only</span>
+</code></pre>
+<p>Sessions named on the command line (the name <code>list</code> shows, a command tab's with or
+without its <code>▶ </code>, else an id, or an id prefix of 4 characters or more) are looked for
+in the whole <code>--since</code> window, not only in the last batch, and come back in their
+windows and tab order. Write the names together, before or after the options. A name
+that matches nothing reopens nothing: <code>list</code> and <code>restore</code> exit 1. Two sessions with
+the same title both match; an id tells them apart.</p>
+<p><code>--config-dir</code> (repeatable) adds a Claude config dir to scan with <code>--scan</code>, besides
+<code>~/.claude</code>, the current <code>CLAUDE_CONFIG_DIR</code>, claude-switch's accounts and
+<code>CC_GHOSTTY_CONFIG_DIRS</code> (<a href="configuration.html#environment-variables">configuration</a>).
+Where Ghostty cannot be driven (Linux: no <code>ghostty</code> or <code>gdbus</code>; macOS: no
+<code>osascript</code> or Ghostty.app), <code>restore</code> prints the commands as <code>--target print</code> does; from another terminal, with
+Ghostty installed, it opens Ghostty windows.</p>
+<h2 id="checking-the-setup">Checking the setup <a class="anchor" href="#checking-the-setup" aria-label="Link to this section: Checking the setup">#</a></h2>
+<h3 id="doctor"><code>doctor</code> <a class="anchor" href="#doctor" aria-label="Link to this section: doctor">#</a></h3>
+<pre tabindex="0"><code class="language-sh">cc-ghostty doctor         <span class="c"># Ghostty, Claude Code, accounts, the watcher and the mod</span>
+cc-ghostty doctor --full  <span class="c"># ... home paths and emails unmasked</span>
+</code></pre>
+<pre tabindex="0"><code>[ok  ] ghostty            /usr/bin/ghostty, version 1.4.0
+[ok  ] gdbus              /usr/bin/gdbus
+[ok  ] Ghostty on D-Bus   com.mitchellh.ghostty
+[ok  ] accessibility bus  2 Ghostty window(s)
+[ok  ] panes (split)      Ghostty includes cc-ghostty's pane config
+[ok  ] inside Ghostty     yes
+[ok  ] claude             ~/.local/bin/claude
+[ok  ] Claude Code        2.1.337
+[ok  ] config ~/.claude   u…@e….com, 4 running session(s)
+[ok  ] hook records       37 under ~/.local/state/cc-ghostty/sessions, last start 2026-12-06 09:12
+[ok  ] idle time          idle for 0 s
+[ok  ] watcher            running, version 0.8.0
+[ok  ] mod                4 of 4 report their state
+[ok  ] tabs               4 of 4 sessions matched a tab
+[ok  ] versions           0.8.0, as the running sessions' plugin
+</code></pre>
+<p><code>doctor</code> checks, read-only: Ghostty (its version, D-Bus and the accessibility bus on
+Linux, Ghostty.app and AppleScript on macOS), the pane include, which <code>claude</code> new
+tabs run and its version, the Claude accounts, the hook records, the idle time
+<code>auto_switch</code> needs, whether the watcher runs and at which version, whether the mod
+reports the sessions' states, how many sessions it matched to a Ghostty tab by their
+title (naming the others), and whether the running sessions' plugin is this
+cc-ghostty's version. It exits 1 on a <code>FAIL</code> only. Each warning and failure is in
+<a href="troubleshooting.html#what-doctor-reports">troubleshooting</a>.</p>
+<p><code>doctor</code> and <code>waiting log</code> print what an issue needs: by default, the home directory
+shows as <code>~</code>, an email as <code>j…@e….com</code>, a <code>login@host</code> terminal title as <code>…@…</code>, so
+their output can be pasted as is. <code>--full</code> prints them raw; the log file itself is
+kept raw.</p>
+<h3 id="setup"><code>setup</code> <a class="anchor" href="#setup" aria-label="Link to this section: setup">#</a></h3>
+<pre tabindex="0"><code class="language-sh">cc-ghostty setup          <span class="c"># Linux: let split open panes (one include line in Ghostty's config)</span>
+</code></pre>
+<p>Then reload Ghostty's config (Ctrl+Shift+, by default) or restart Ghostty, as
+<code>setup</code> says. <code>setup</code> also empties the <code>command</code> an interrupted split left in the
+pane config. On macOS there is nothing to set up.</p>
 <h2 id="in-claude-code">In Claude Code <a class="anchor" href="#in-claude-code" aria-label="Link to this section: In Claude Code">#</a></h2>
 <p>The plugin's skills turn plain requests into these commands; each is also a slash
 command (<code>/ghostty:&lt;skill&gt; [arguments]</code>).</p>
@@ -180,8 +360,8 @@ command (<code>/ghostty:&lt;skill&gt; [arguments]</code>).</p>
 </tr>
 <tr>
 <td><code>sessions</code></td>
-<td>&quot;what's running in my tabs&quot;, &quot;go to the api tab&quot;, &quot;which session waits for me?&quot;, &quot;close the dev server&quot;</td>
-<td><code>ps</code>, <code>focus</code>, <code>next</code>, <code>close</code></td>
+<td>&quot;what's running in my tabs&quot;, &quot;go to the api tab&quot;, &quot;which session waits for me?&quot;, &quot;pause the automatic switches&quot;, &quot;close the dev server&quot;</td>
+<td><code>ps</code>, <code>focus</code>, <code>next</code>, <code>waiting</code>, <code>close</code></td>
 </tr>
 <tr>
 <td><code>doctor</code></td>
@@ -191,83 +371,31 @@ command (<code>/ghostty:&lt;skill&gt; [arguments]</code>).</p>
 </tbody>
 </table>
 </div>
-<h2 id="restoring">Restoring <a class="anchor" href="#restoring" aria-label="Link to this section: Restoring">#</a></h2>
-<pre tabindex="0"><code class="language-sh">cc-ghostty list                       <span class="c"># interrupted sessions of the last batch</span>
-cc-ghostty restore                    <span class="c"># reopen them as tabs, in their windows</span>
-cc-ghostty restore --account work.com <span class="c"># only sessions of a Claude account (email match)</span>
-cc-ghostty restore api web           <span class="c"># only the sessions named api and web (name, id or</span>
-                                     <span class="c"># id prefix), even before the last batch</span>
-cc-ghostty restore --repo ~/src/api   <span class="c"># only that repository's (worktrees included): its last batch</span>
-cc-ghostty list --repo . --all        <span class="c"># every interrupted session of this repository</span>
-cc-ghostty restore --all              <span class="c"># every interrupted session of the last 24 hours</span>
-cc-ghostty restore --since 72 --all   <span class="c"># ... of the last 72 hours</span>
-cc-ghostty restore --target current-window  <span class="c"># all in the current window</span>
-cc-ghostty restore --target new-window      <span class="c"># all in new windows</span>
-cc-ghostty restore --dry-run          <span class="c"># print the commands only</span>
-cc-ghostty list --scan                <span class="c"># sessions started before the plugin was installed</span>
-cc-ghostty restore --closed           <span class="c"># reopen the last tab or window closed on purpose</span>
-cc-ghostty list --since 168           <span class="c"># the next morning or after a weekend: the last batch of the week</span>
-cc-ghostty list --summary             <span class="c"># where each stopped: last activity, prompt, reply</span>
-cc-ghostty list --closed --all        <span class="c"># every tab closed on purpose in the last 24 hours</span>
-cc-ghostty list --account work.com    <span class="c"># only sessions of a Claude account (email match)</span>
-cc-ghostty list --json                <span class="c"># as JSON</span>
-cc-ghostty list --no-summary          <span class="c"># never where each stopped</span>
-cc-ghostty restore --target print     <span class="c"># print the commands to run them in tabs yourself</span>
-cc-ghostty restore --scan --summary   <span class="c"># from transcripts, telling where each stopped</span>
-cc-ghostty restore --no-summary       <span class="c"># never where each stopped</span>
-cc-ghostty list --scan --config-dir ~/.claude-work   <span class="c"># also scan this config dir</span>
-cc-ghostty restore --scan --config-dir ~/.claude-work
-</code></pre>
-<p>Sessions named on the command line (the name <code>list</code> shows, a command tab's with
-or without its <code>▶ </code>, else an id, or an id prefix of 4 characters or more) are looked
-for in the whole <code>--since</code> window, not only in the last batch, and come back in their
-windows and tab order. Write the names together, before or after the options. A name
-that matches nothing reopens nothing: <code>list</code> and <code>restore</code> exit 1. Two sessions with
-the same title both match; an id tells them apart.</p>
-<p><code>list</code> and <code>restore</code> tell where each session stopped (last activity, last prompt,
-Claude's last text) when even the latest one stopped working over an hour ago: back the
-next day rather than after a crash. <code>--summary</code> and <code>--no-summary</code> force it.</p>
-<p><code>--config-dir</code> (repeatable) adds a Claude config dir to scan with <code>--scan</code>, besides
-<code>~/.claude</code>, the current <code>CLAUDE_CONFIG_DIR</code>, claude-switch's accounts and
-<code>CC_GHOSTTY_CONFIG_DIRS</code> (<a href="configuration.html#environment-variables">configuration</a>).
-Outside Ghostty, <code>restore</code> prints the commands as <code>--target print</code> does.</p>
-<p>See <a href="how-it-works.html#remembering-sessions">how restoring works</a> for what counts as
-interrupted and for <code>--scan</code>.</p>
-<h2 id="checking-the-setup">Checking the setup <a class="anchor" href="#checking-the-setup" aria-label="Link to this section: Checking the setup">#</a></h2>
-<pre tabindex="0"><code class="language-sh">cc-ghostty doctor         <span class="c"># Ghostty, Claude Code, accounts, the watcher and the mod</span>
-cc-ghostty doctor --full  <span class="c"># ... home paths and emails unmasked</span>
-cc-ghostty setup          <span class="c"># Linux: let split open panes (one include line in Ghostty's config)</span>
-</code></pre>
-<p><code>doctor</code> checks, read-only: Ghostty (its version, D-Bus and the accessibility bus on
-Linux, Ghostty.app and AppleScript on macOS), the pane include, which <code>claude</code> new
-tabs run and its version, the Claude accounts, the hook records, the idle time
-<code>auto_switch</code> needs, whether the watcher runs and the mod reports the sessions'
-states, and whether the running sessions' plugin is this cc-ghostty's version. It
-exits 1 on a <code>FAIL</code> only.</p>
-<p><code>doctor</code> and <code>waiting log</code> print what an issue needs: by default, the home directory
-shows as <code>~</code>, an email as <code>j…@e….com</code>, a <code>login@host</code> terminal title as <code>…@…</code>, so
-their output can be pasted as is. <code>--full</code> prints them raw; the log file itself is
-kept raw.</p>
 <h2 id="internal">Internal <a class="anchor" href="#internal" aria-label="Link to this section: Internal">#</a></h2>
-<p>Not meant to be run by hand:</p>
+<p>The plugin's own commands, run by its hooks, its mod and the launcher of its tabs.
+<code>cc-ghostty --help</code> leaves them out (each keeps its own <code>--help</code>), and they may change
+in any release: do not build on them.</p>
 <ul>
 <li><code>hook</code>: the plugin's hooks (<code>hook session-start</code>, <code>hook stop</code>, <code>hook session-end</code>);</li>
 <li><code>route</code>: the mod finding a repository's sessions;</li>
+<li><code>address</code>: the socket of a live session, which the mod sends a task or a report to
+when Claude Code cannot reach that session by its id (one of another account);</li>
 <li><code>signal</code>: the mod recording whether a session works or waits
 (<code>signal working</code>, <code>signal waiting</code>, <code>signal done</code>, with <code>--session</code>, <code>--bell</code>,
 <code>--auto-switch</code>, <code>--delay</code>, <code>--order</code>);</li>
-<li><code>watch</code>: the watcher behind the band, started by the mod;</li>
+<li><code>watch</code>: the watcher behind the band, started by the mod (<code>watch --wait SECONDS</code>
+to wait for a running one to step down);</li>
 <li><code>auto-name</code>: the name the mod gives a new session (<code>auto-name --directory DIR</code>);</li>
 <li><code>exec-run</code>: the launcher of a tab cc-ghostty opened (<code>exec-run RUN_ID</code>);</li>
 <li><code>settle</code>: recording the tabs closed in a running Ghostty, run as a tab ends;</li>
 <li><code>snapshot</code>: the hooks recording where each session's tab is (<code>snapshot --show</code>
 prints the last one);</li>
-<li>the mod's band: <code>waiting cancel WHY</code>, <code>waiting id SESSION</code>,
-<code>waiting to SESSION --from SESSION --answer</code>, <code>waiting start --order ORDER</code>,
-<code>waiting where</code>.</li>
+<li>the mod's band, actions <code>waiting --help</code> leaves out too: <code>waiting cancel WHY</code>,
+<code>waiting id SESSION</code>, <code>waiting to SESSION --from SESSION --answer</code>,
+<code>waiting start --order ORDER --session SESSION --auto-switch SETTING --delay SECONDS</code>, <code>waiting where</code>.</li>
 </ul>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/cli.md"><code>docs/cli.md</code></a>, as of v0.8.0.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/cli.md"><code>docs/cli.md</code></a>, as of v0.9.0.</p>
       </article>
     </main>
 

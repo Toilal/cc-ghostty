@@ -147,7 +147,8 @@
 echo '{"auto_switch": "all", "band": "above"}' \
   | claude plugin configure ghostty@cc-ghostty --values-stdin
 </code></pre>
-<p>Options left out keep their values. The mod reads the options as it loads: a session
+<p>Options left out keep their values. <code>--values-stdin</code> reads strings only: set the list
+options (<code>run_commands_also</code>, <code>run_commands_never</code>) in <code>/plugin configure</code>. The mod reads the options as it loads: a session
 started afterwards gets them, a running one after <code>/reload-plugins</code>. <code>same_account</code>
 is read by the hooks, which record it with the session: in a running session, it
 applies after the next turn.</p>
@@ -188,11 +189,15 @@ applies after the next turn.</p>
 <tbody>
 <tr>
 <td><code>CC_GHOSTTY_RUN_ID</code></td>
-<td>the record of a tab or pane cc-ghostty opened, for its launcher; the mod leaves the session there unnamed</td>
+<td>the record of a tab or pane cc-ghostty opened, for its <a href="how-it-works.html#tabs-cc-ghostty-opens">launcher</a>; the mod leaves the session there unnamed</td>
 </tr>
 <tr>
 <td><code>CC_GHOSTTY_HANDED_OVER_BY</code></td>
 <td>the session that handed over the task a new tab was opened for: the one its reports go to</td>
+</tr>
+<tr>
+<td><code>CC_GHOSTTY_COMMAND</code></td>
+<td>a tab's command line, handed to <code>/bin/sh</code> by a login shell that is not sh-like (fish…), and unset before the command runs</td>
 </tr>
 <tr>
 <td><code>CC_GHOSTTY_HISTORY</code></td>
@@ -213,13 +218,16 @@ log) and the files it hands Ghostty in one directory:</p>
 <li>else, on Linux, <code>~/.local/state/cc-ghostty</code>;</li>
 <li>else, on macOS, <code>~/Library/Application Support/cc-ghostty</code>.</li>
 </ul>
-<p><code>cc-ghostty waiting where</code> prints its <code>waiting/</code> subdirectory. Records older than 14
-days are deleted, and only the last 50 layout snapshots are kept.</p>
-<p>Each file is written whole, through a temporary file beside it, under its
-directory's lock (<code>.lock</code>). A record that cannot be read counts as absent, and a
-line in <code>rejected.log</code> names it, once per version of the file.</p>
+<p><code>cc-ghostty waiting where</code> prints its <code>waiting/</code> subdirectory. Records are deleted
+14 days after their session or tab ended, and only the last 50 layout snapshots are
+kept.</p>
+<p>The directory and those under it are private (<code>0700</code>), and so are its files (<code>0600</code>;
+<code>0700</code> for the scripts it hands Ghostty), whatever the umask. Each file is written
+whole, through a temporary file beside it, under its directory's lock (<code>.lock</code>). A
+record that cannot be read counts as absent, and a line in <code>rejected.log</code> names it,
+once per version of the file.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/configuration.md"><code>docs/configuration.md</code></a>, as of v0.8.0.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/configuration.md"><code>docs/configuration.md</code></a>, as of v0.9.0.</p>
       </article>
     </main>
 

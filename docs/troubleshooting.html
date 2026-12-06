@@ -45,14 +45,37 @@
       <a class="repo" href="https://github.com/Toilal/cc-ghostty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
     </header>
 
-    <main id="content" class="doc">
+    <main id="content" class="doc with-toc">
+      <nav class="toc toc-fold" aria-label="On this page">
+        <details>
+          <summary>On this page</summary>
+          <ol>
+            <li class="level-2"><a href="#symptoms">Symptoms</a></li>
+            <li class="level-2"><a href="#what-doctor-reports">What doctor reports</a></li>
+            <li class="level-2"><a href="#error-messages">Error messages</a></li>
+          </ol>
+        </details>
+      </nav>
+      <nav class="toc toc-side" aria-label="On this page">
+        <p class="toc-title">On this page</p>
+        <ol>
+          <li class="level-2"><a href="#symptoms">Symptoms</a></li>
+          <li class="level-2"><a href="#what-doctor-reports">What doctor reports</a></li>
+          <li class="level-2"><a href="#error-messages">Error messages</a></li>
+        </ol>
+      </nav>
       <article class="prose">
         <svg class="prompt" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 6 L28 18 L4 30" /><path d="M36 36 H62" /></svg>
 <h1 id="troubleshooting">Troubleshooting</h1>
 <p>Start with <code>/ghostty:doctor</code> in Claude Code (or <code>cc-ghostty doctor</code> from a shell): it
-checks Ghostty, Claude Code, the accounts, the watcher and the mod, and says what to
-do about each warning. Its output masks your home directory and emails, so it can be
+checks Ghostty, Claude Code, the accounts, the
+<a href="how-it-works.html#how-cc-ghostty-works">watcher and the mod</a>, and says what to do
+about each warning. Its output masks your home directory and emails, so it can be
 pasted into an issue as is.</p>
+<p>The fixes below that run <code>cc-ghostty</code> need the CLI on your <code>PATH</code>
+(<code>uv tool install cc-ghostty</code>); without it, ask Claude (&quot;are my automatic switches
+paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills run the same commands.</p>
+<h2 id="symptoms">Symptoms <a class="anchor" href="#symptoms" aria-label="Link to this section: Symptoms">#</a></h2>
 <div class="table-scroll" role="region" aria-label="Table" tabindex="0">
 <table>
 <thead>
@@ -75,18 +98,8 @@ pasted into an issue as is.</p>
 </tr>
 <tr>
 <td>The band's keys type characters, or do nothing</td>
-<td>Ghostty or GNOME keep them for themselves (<a href="band.html#keys-that-may-not-reach-claude-code">the keys</a>)</td>
-<td>unbind them in Ghostty's config, or pick another <code>keyboard</code></td>
-</tr>
-<tr>
-<td><code>split</code> refuses: &quot;run <code>cc-ghostty setup</code> once&quot; (Linux)</td>
-<td>Ghostty's config does not include cc-ghostty's pane config, through which a pane runs a command</td>
-<td><code>cc-ghostty setup</code> (or <code>/ghostty:doctor</code>, which offers it), then restart Ghostty</td>
-</tr>
-<tr>
-<td>&quot;cannot tell which Ghostty window is active&quot; (Linux)</td>
-<td>several Ghostty windows, and the accessibility bus does not answer</td>
-<td>install <code>at-spi2-core</code> (there on every desktop); <code>doctor</code>'s <code>accessibility bus</code> line tells when it answers</td>
+<td>Ghostty, GNOME or macOS keep them for themselves (<a href="band.html#keys-that-may-not-reach-claude-code">the keys</a>)</td>
+<td>unbind them, or pick another <code>keyboard</code></td>
 </tr>
 <tr>
 <td>A new tab stays empty</td>
@@ -100,8 +113,13 @@ pasted into an issue as is.</p>
 </tr>
 <tr>
 <td>No automatic switch</td>
-<td><code>auto_switch</code> is <code>off</code> (the default); the desktop cannot tell that you are idle (GNOME or macOS needed); switches paused (<code>waiting pause</code>, or after walking the band yourself); another application has the focus; a draft in the prompt</td>
-<td><code>cc-ghostty waiting</code> tells whether they are paused, <code>cc-ghostty waiting log</code> what the watcher decided and why</td>
+<td><code>auto_switch</code> is <code>off</code> (the default); the desktop cannot tell that you are idle (GNOME or macOS needed); switches paused (<code>waiting pause</code>, or for 10 minutes after walking the band yourself); another application has the focus; a draft in the prompt</td>
+<td><code>cc-ghostty waiting</code> tells whether they are paused, <code>cc-ghostty waiting log</code> what the watcher decided and why (or ask Claude)</td>
+</tr>
+<tr>
+<td>No 🔔 in a tab's title</td>
+<td><code>notify</code> is <code>questions</code> or <code>off</code>; the session does not run in Ghostty; Ghostty's <code>bell-features</code> leave out <code>title</code></td>
+<td>set <code>notify</code> to <code>all</code>; put <code>title</code> back in <code>bell-features</code></td>
 </tr>
 <tr>
 <td><code>restore</code> finds nothing</td>
@@ -114,23 +132,356 @@ pasted into an issue as is.</p>
 <td><code>/reload-plugins</code> in it, or restart it; it shows once its state changes</td>
 </tr>
 <tr>
-<td><code>doctor</code> warns about plugin versions</td>
-<td>sessions run another version of the plugin than the CLI you ran</td>
-<td><code>/reload-plugins</code> in them, or update the CLI (<code>uv tool upgrade cc-ghostty</code>)</td>
-</tr>
-<tr>
 <td>macOS: nothing opens</td>
 <td>macOS was not allowed to let your terminal control Ghostty</td>
 <td>System Settings &gt; Privacy &amp; Security &gt; Automation: allow your terminal to control Ghostty; keep Ghostty's <code>macos-applescript</code> enabled</td>
+</tr>
+<tr>
+<td>Claude Code reports that the plugin's hooks fail, <code>python3</code> not found</td>
+<td>no <code>python3</code> on the <code>PATH</code> Claude Code runs its hooks with</td>
+<td>install Python 3.9 or newer (on macOS, the Xcode Command Line Tools' is enough)</td>
+</tr>
+<tr>
+<td><code>waiting log</code> ends with <code>watcher gave up</code></td>
+<td>ten ticks in a row failed (Ghostty or a bus not answering, a state file that cannot be written)</td>
+<td>the traceback is in <code>waiting/watch-error.log</code> in the <a href="configuration.html#state-directory">state directory</a>; the next session that changes state starts another watcher, <code>cc-ghostty waiting resume</code> too</td>
+</tr>
+<tr>
+<td>A session, a tab or a state is missing from every list</td>
+<td>a state file that cannot be read counts as absent</td>
+<td><code>rejected.log</code> in the state directory names the file, once per version of it</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="what-doctor-reports">What <code>doctor</code> reports <a class="anchor" href="#what-doctor-reports" aria-label="Link to this section: What doctor reports">#</a></h2>
+<p>Every line <code>doctor</code> marks <code>warn</code> or <code>FAIL</code>. It exits 1 on a <code>FAIL</code> only.</p>
+<div class="table-scroll" role="region" aria-label="Table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th>Line</th>
+<th>Says</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ghostty</code> (Linux)</td>
+<td><code>not found</code></td>
+<td>Ghostty is not installed, or not on your <code>PATH</code></td>
+<td>install Ghostty 1.4 or newer</td>
+</tr>
+<tr>
+<td><code>ghostty</code> (Linux)</td>
+<td><code>(needs …+)</code></td>
+<td>Ghostty is older than 1.4</td>
+<td>update Ghostty</td>
+</tr>
+<tr>
+<td><code>ghostty</code> (Linux)</td>
+<td><code>version unreadable</code></td>
+<td><code>ghostty +version</code> printed no version</td>
+<td>check that <code>ghostty +version</code> runs</td>
+</tr>
+<tr>
+<td><code>gdbus</code> (Linux)</td>
+<td><code>not found</code></td>
+<td>GLib's command line tools are missing</td>
+<td>install them (<code>libglib2.0-bin</code> on Debian and Ubuntu)</td>
+</tr>
+<tr>
+<td><code>Ghostty on D-Bus</code> (Linux)</td>
+<td><code>not owned</code></td>
+<td>Ghostty is not running, or <code>doctor</code> runs outside your desktop's session (over SSH)</td>
+<td>start Ghostty, run <code>doctor</code> from a terminal of your desktop</td>
+</tr>
+<tr>
+<td><code>accessibility bus</code> (Linux)</td>
+<td><code>not checked: Ghostty is not on D-Bus</code></td>
+<td>see the line above</td>
+<td>fix the line above</td>
+</tr>
+<tr>
+<td><code>accessibility bus</code> (Linux)</td>
+<td><code>Ghostty's windows unreadable</code></td>
+<td>the accessibility bus does not answer: no tab order, no automatic switch, <code>split</code> and <code>restore</code> cannot tell the active window among several</td>
+<td>install <code>at-spi2-core</code> (there on every desktop)</td>
+</tr>
+<tr>
+<td><code>accessibility bus</code> (Linux)</td>
+<td><code>the accessibility bus's socket is gone</code></td>
+<td>another accessibility bus, started for another session bus in the same runtime directory (<code>dbus-run-session</code>, a nested desktop, a second login), took your desktop's socket path and removed the file as it stopped: no application started since can reach your desktop's accessibility bus</td>
+<td>log out and back in</td>
+</tr>
+<tr>
+<td><code>panes (split)</code> (Linux)</td>
+<td><code>run `cc-ghostty setup` once</code></td>
+<td>Ghostty's config does not include cc-ghostty's pane config, through which a pane runs a command</td>
+<td><code>cc-ghostty setup</code> (or <code>/ghostty:doctor</code>, which offers it), then reload Ghostty's config (Ctrl+Shift+,) or restart Ghostty</td>
+</tr>
+<tr>
+<td><code>pane config</code> (Linux)</td>
+<td><code>holds a split's `command` </code></td>
+<td>a split was killed midway, or one is under way: new terminals start the pane dispatcher's login shell, not your config's <code>command</code></td>
+<td>unless a split is under way, <code>cc-ghostty setup</code> empties it (a new session's start does it too)</td>
+</tr>
+<tr>
+<td><code>Ghostty.app</code> (macOS)</td>
+<td><code>not found in /Applications or ~/Applications</code></td>
+<td>Ghostty is not installed in <code>/Applications</code> or <code>~/Applications</code></td>
+<td>install Ghostty 1.3 or newer there</td>
+</tr>
+<tr>
+<td><code>Ghostty.app</code> (macOS)</td>
+<td><code>(AppleScript needs 1.3+)</code></td>
+<td>Ghostty is older than 1.3</td>
+<td>update Ghostty</td>
+</tr>
+<tr>
+<td><code>AppleScript</code> (macOS)</td>
+<td><code>Ghostty is not running: not checked</code></td>
+<td><code>doctor</code> does not start Ghostty to ask it</td>
+<td>start Ghostty, then run <code>doctor</code> again</td>
+</tr>
+<tr>
+<td><code>AppleScript</code> (macOS)</td>
+<td><code>no answer: allow Automation for your terminal</code></td>
+<td>macOS was not allowed to let your terminal control Ghostty, or <code>macos-applescript</code> is off</td>
+<td>System Settings &gt; Privacy &amp; Security &gt; Automation; keep <code>macos-applescript</code> enabled</td>
+</tr>
+<tr>
+<td><code>inside Ghostty</code></td>
+<td><code>no</code></td>
+<td><code>doctor</code> runs outside Ghostty (another terminal, an editor's, a multiplexer that sets <code>TERM_PROGRAM</code>)</td>
+<td>nothing, if you meant to: the band, the bell, the switches and <code>run_in_terminal</code> need sessions in Ghostty</td>
+</tr>
+<tr>
+<td><code>claude</code></td>
+<td><code>not found</code></td>
+<td>no <code>claude</code> on the <code>PATH</code> of the process running <code>doctor</code></td>
+<td>install Claude Code, or put it on your <code>PATH</code></td>
+</tr>
+<tr>
+<td><code>Claude Code</code></td>
+<td><code>the mod needs …+</code></td>
+<td>Claude Code is older than 2.1.332: no band, no naming, no hand-over</td>
+<td>update Claude Code</td>
+</tr>
+<tr>
+<td><code>Claude Code</code></td>
+<td><code>version unreadable</code></td>
+<td><code>claude --version</code> printed no version</td>
+<td>check that <code>claude --version</code> runs</td>
+</tr>
+<tr>
+<td><code>config …</code></td>
+<td><code>no account</code></td>
+<td>no account is logged in in this Claude config dir</td>
+<td><code>/login</code> in a session on it, or remove the directory if it is left over</td>
+</tr>
+<tr>
+<td><code>hook records</code></td>
+<td><code>none yet: is the plugin installed?</code></td>
+<td>no session started with the plugin yet</td>
+<td>start a new session, or <code>/reload-plugins</code> in a running one</td>
+</tr>
+<tr>
+<td><code>idle time</code></td>
+<td><code>unknown: `auto_switch` never fires on this desktop</code></td>
+<td><code>auto_switch</code> is on, and the desktop cannot tell how long you have been idle (Linux without GNOME)</td>
+<td>turn <code>auto_switch</code> off: the band works without it</td>
+</tr>
+<tr>
+<td><code>watcher</code></td>
+<td><code>not running though</code></td>
+<td>sessions run in Ghostty but no watcher: it gave up, or was ended</td>
+<td><code>cc-ghostty waiting log</code> tells why; the next session that changes state starts it, <code>cc-ghostty waiting resume</code> too</td>
+</tr>
+<tr>
+<td><code>watcher</code></td>
+<td><code>replaced once a session of this version changes state</code></td>
+<td>a watcher of an earlier plugin version still runs</td>
+<td>nothing: a session of this version replaces it at its next change of state</td>
+</tr>
+<tr>
+<td><code>watcher</code></td>
+<td><code>the later one stays</code></td>
+<td>the CLI you ran is older than the plugin's watcher</td>
+<td>update the CLI (<code>uv tool upgrade cc-ghostty</code>)</td>
+</tr>
+<tr>
+<td><code>mod</code></td>
+<td><code>not loaded: Claude Code …+, then</code></td>
+<td>no session in Ghostty reports its state: the mod is not loaded</td>
+<td>update Claude Code if needed, then <code>/reload-plugins</code> in the sessions</td>
+</tr>
+<tr>
+<td><code>tabs</code></td>
+<td><code>not checked: Ghostty's tabs cannot be read</code></td>
+<td>the accessibility bus (Linux) or AppleScript (macOS) gives no tab</td>
+<td>see the <code>accessibility bus</code> or <code>AppleScript</code> line</td>
+</tr>
+<tr>
+<td><code>tabs</code></td>
+<td><code>no tab order, no automatic switch</code></td>
+<td>no session's name matched a tab's title</td>
+<td>name the sessions (<code>auto_name</code>, <code>/rename</code>); a title your shell or Ghostty's config sets hides it</td>
+</tr>
+<tr>
+<td><code>tabs</code></td>
+<td><code>sessions share this name</code></td>
+<td>two sessions have one name: neither can be told by its tab</td>
+<td><code>/rename</code> one of them</td>
+</tr>
+<tr>
+<td><code>tabs</code></td>
+<td><code>a command tab has this name too</code></td>
+<td>a session and a command tab share a name</td>
+<td><code>/rename</code> the session</td>
+</tr>
+<tr>
+<td><code>versions</code></td>
+<td><code>session(s) run plugin</code></td>
+<td>sessions run another version of the plugin than the CLI you ran</td>
+<td><code>/reload-plugins</code> in them (or <code>cc-ghostty waiting reload</code>), or update the CLI (<code>uv tool upgrade cc-ghostty</code>)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="error-messages">Error messages <a class="anchor" href="#error-messages" aria-label="Link to this section: Error messages">#</a></h2>
+<p>What <code>cc-ghostty</code> (or Claude, running it) prints when it cannot do what it was asked.
+<code>…</code> stands for a name, a path or a number.</p>
+<div class="table-scroll" role="region" aria-label="Table" tabindex="0">
+<table>
+<thead>
+<tr>
+<th>Message</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Ghostty cannot be driven here</code></td>
+<td>Linux: <code>ghostty</code> or <code>gdbus</code> not found; macOS: <code>osascript</code> or Ghostty.app not found. <code>open-tab</code>, <code>open-tabs</code> and <code>split</code> open nothing, <code>restore</code> prints the commands</td>
+<td>install what the message names</td>
+</tr>
+<tr>
+<td><code>run `cc-ghostty setup` once, then reload Ghostty's config or restart it</code> (Linux)</td>
+<td><code>split</code> needs cc-ghostty's pane config included in Ghostty's config</td>
+<td><code>cc-ghostty setup</code> (or <code>/ghostty:doctor</code>, which offers it), then reload Ghostty's config (Ctrl+Shift+,) or restart Ghostty</td>
+</tr>
+<tr>
+<td><code>cannot tell which Ghostty window is active: the accessibility bus does not answer</code> (Linux)</td>
+<td>several Ghostty windows, and the accessibility bus does not answer</td>
+<td>install <code>at-spi2-core</code> (there on every desktop); <code>doctor</code>'s <code>accessibility bus</code> line tells when it answers</td>
+</tr>
+<tr>
+<td><code>the accessibility bus's socket is gone</code> (Linux)</td>
+<td><code>split</code> or <code>restore</code> among several Ghostty windows, and the accessibility bus's socket was removed (see <code>doctor</code>'s <code>accessibility bus</code> line)</td>
+<td>log out and back in</td>
+</tr>
+<tr>
+<td><code>no Ghostty window is active</code> (Linux)</td>
+<td>no Ghostty window has the focus</td>
+<td>click into a Ghostty window, then ask again</td>
+</tr>
+<tr>
+<td><code>Ghostty did not answer … within … s</code></td>
+<td>Ghostty, or the bus to it, is frozen or busy; on macOS, the Automation prompt may be waiting for an answer</td>
+<td>answer the prompt; else try again, and restart Ghostty if it stays frozen</td>
+</tr>
+<tr>
+<td><code>macOS does not allow controlling Ghostty from here</code></td>
+<td>the Automation permission was refused</td>
+<td>System Settings &gt; Privacy &amp; Security &gt; Automation: allow your terminal to control Ghostty</td>
+</tr>
+<tr>
+<td><code>Ghostty's AppleScript failed: …</code> (macOS)</td>
+<td>Ghostty answered with an error, quoted after the colon</td>
+<td>check that <code>macos-applescript</code> is enabled; report it with <code>doctor</code>'s output</td>
+</tr>
+<tr>
+<td><code>Ghostty is not running</code> (macOS)</td>
+<td><code>split</code> found no Ghostty to split</td>
+<td>start Ghostty</td>
+</tr>
+<tr>
+<td><code>another split is still under way after … s</code></td>
+<td>a split holds its lock (one at a time) and did not finish</td>
+<td>wait for it, or close the pane it left; then try again</td>
+</tr>
+<tr>
+<td><code>another tab is still opening after … s</code></td>
+<td>another <code>open-tab</code> or <code>open-tabs</code> holds the lock and did not finish</td>
+<td>select the new tab (it starts only once shown), then try again</td>
+</tr>
+<tr>
+<td><code>another restore is still running after … s</code></td>
+<td>a <code>restore</code> is still opening its tabs</td>
+<td>wait for it to finish</td>
+</tr>
+<tr>
+<td><code>'…' did not start</code></td>
+<td>a tab whose panes were to open beside it never started its process</td>
+<td>select the tab (Ghostty starts a tab only once it is shown); check its command</td>
+</tr>
+<tr>
+<td><code>no pane ran the command within … s of the split</code> (Linux)</td>
+<td>Ghostty opened no pane, or a pane that did not run the pending command</td>
+<td>close the empty pane; check <code>doctor</code>'s <code>panes (split)</code> and <code>pane config</code> lines</td>
+</tr>
+<tr>
+<td><code>cannot split beside '…': no terminal has this title</code> (macOS)</td>
+<td>the pane to split beside has another title</td>
+<td>name it, or split beside the tab (<code>--pane-beside tab</code>)</td>
+</tr>
+<tr>
+<td><code>terminals have this title</code> (macOS)</td>
+<td>several terminals share the title of the pane to split beside</td>
+<td>give the pane a name of its own</td>
+</tr>
+<tr>
+<td><code>cannot tell which terminal runs the session</code> (macOS)</td>
+<td>the calling session's terminal has no title or directory of its own</td>
+<td>name the session (<code>/rename</code>)</td>
+</tr>
+<tr>
+<td><code>no Ghostty terminal found for '…'</code></td>
+<td>no tab's title shows the session's name (another title, a session outside Ghostty)</td>
+<td><code>doctor</code>'s <code>tabs</code> line names the sessions it cannot match</td>
+</tr>
+<tr>
+<td><code>'…' matches several sessions:</code></td>
+<td>the name given is shared</td>
+<td>use one of the ids listed</td>
+</tr>
+<tr>
+<td><code>no running session or tab named or with id '…'</code></td>
+<td>nothing runs under that name or id</td>
+<td><code>cc-ghostty ps</code> lists the names (or ask Claude)</td>
+</tr>
+<tr>
+<td><code>skipped …: … no longer exists</code></td>
+<td>the session's directory was moved or deleted</td>
+<td>resume it by hand from its new directory (<code>claude --resume &lt;id&gt;</code>)</td>
+</tr>
+<tr>
+<td><code>cc-ghostty needs Python 3.9 or newer; `python3` is …</code></td>
+<td>the <code>python3</code> on your <code>PATH</code> is older than 3.9</td>
+<td>install a newer Python 3 as <code>python3</code></td>
 </tr>
 </tbody>
 </table>
 </div>
 <p>Still stuck? Open an issue at <a href="https://github.com/Toilal/cc-ghostty/issues">https://github.com/Toilal/cc-ghostty/issues</a> with
 <code>cc-ghostty doctor</code>'s output and, for the band or the switches, the last lines of
-<code>cc-ghostty waiting log</code>.</p>
+<code>cc-ghostty waiting log</code>. For a security problem, follow the
+<a href="https://github.com/Toilal/cc-ghostty/blob/main/SECURITY.md">security policy</a> instead.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/troubleshooting.md"><code>docs/troubleshooting.md</code></a>, as of v0.8.0.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/troubleshooting.md"><code>docs/troubleshooting.md</code></a>, as of v0.9.0.</p>
       </article>
     </main>
 

@@ -71,23 +71,25 @@
       <article class="prose">
         <svg class="prompt" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 6 L28 18 L4 30" /><path d="M36 36 H62" /></svg>
 <h1 id="the-band-of-your-sessions">The band of your sessions</h1>
-<p>Once a second Claude session is open in Ghostty, every session shows the band: at the
-right end of the line under the prompt, where Claude Code shows its modes, the
-sessions before and after this one; on the row below, the sessions at work, the
-questions waiting and a dot per session.</p>
+<p>Once a second Claude session is open in Ghostty, every session shows the band, the
+list of your sessions: at the right end of the line under the prompt, where Claude
+Code shows its modes, the sessions before and after this one; on the row below, the
+sessions at work, the questions waiting and a dot per session. Walking the band is
+going from session to session with its keys.</p>
 <img src="media/band.svg" alt="The band under the prompt: the sessions before and after this one, 3 sessions working, a question from api, a dot per session" width="760">
 <h2 id="what-it-shows">What it shows <a class="anchor" href="#what-it-shows" aria-label="Link to this section: What it shows">#</a></h2>
 <ul>
-<li><strong>A dot per session</strong>, the full one the session you are in: a heavy orange <code>⭘</code> asks
+<li><strong>A dot per session</strong>, the full <code>●</code> the session shown: a heavy orange <code>⭘</code> asks
 you something (a question, a permission), a dotted green <code>◌</code> finished its turn and
-waits for a prompt, a heavy red <code>⭘</code> is at work. Past a few sessions, the band counts
-them instead.</li>
+waits for a prompt, a heavy red <code>⭘</code> is at work, a grey <code>○</code> has not told its state
+yet. Past 20 sessions, the band counts them instead: <code>3/25</code>.</li>
 <li><strong>The session picked and its neighbours</strong>: the name of the session shown, between
 the ones before and after it, with the keys that reach them.</li>
-<li><strong>The questions waiting</strong>, in orange: <code>? api, web (Ctrl ↑)</code>, the oldest first, three
-named at most, then <code>+N</code>.</li>
-<li><strong>How many sessions are at work</strong>, from two: <code>3 sessions working (Ctrl ↓)</code>, a
-session asking a question counting as at work.</li>
+<li><strong>The questions waiting</strong> in the other sessions, in orange: <code>? api, web (Ctrl ↑)</code>,
+the oldest first, three named at most, then <code>+N</code>.</li>
+<li><strong>How many sessions are at work</strong>: <code>3 sessions working (Ctrl ↓)</code>, the session shown
+included, a session asking a question counting as at work. A single one shows only
+when it is another session: <code>1 session working (Ctrl ↓)</code>.</li>
 <li><strong>The countdown of an automatic switch</strong> (<code>auto_switch</code>), by the session it goes to.</li>
 </ul>
 <h2 id="keys">Keys <a class="anchor" href="#keys" aria-label="Link to this section: Keys">#</a></h2>
@@ -141,7 +143,8 @@ session asking a question counting as at work.</li>
 band names the keys of the option's choice; the others type as ever.</li>
 <li>Hold a key down to run along the list, the session picked shown between the
 arrows: its tab comes to the front once you let go. A key typed as the band goes
-away is dropped, not typed.</li>
+away is dropped, not typed. While no band shows (this session the only one, no
+switch announced), the keys are not the band's: they do what they do without it.</li>
 <li>Answer the question Ctrl+↑ took you to and you go on to the next one waiting, then
 back where you were once none is left; a question you dismiss, or chat about, keeps
 you there.</li>
@@ -155,6 +158,10 @@ to scrolling: with <code>shift-arrow</code>, unbind them in Ghostty's config
 (<code>keybind = shift+arrow_left=unbind</code>, …).</li>
 <li>Ctrl+Alt with the arrows never reaches Claude Code: Ghostty moves between panes with
 it, GNOME between workspaces.</li>
+<li>macOS binds Ctrl with the arrows to Mission Control and Spaces by default: the
+default <code>ctrl-arrow</code> may never reach Claude Code there. Turn those shortcuts off in
+System Settings &gt; Keyboard &gt; Keyboard Shortcuts &gt; Mission Control, or pick
+<code>alt-arrow</code>. Not yet verified on a Mac.</li>
 </ul>
 <p>Unbind them, or pick another <code>keyboard</code> choice.</p>
 <h2 id="options">Options <a class="anchor" href="#options" aria-label="Link to this section: Options">#</a></h2>
@@ -165,7 +172,7 @@ permissions, then finished turns, each the longest waiting first, then the sessi
 at work); by start (<code>oldest</code>, <code>newest</code>).</li>
 <li><strong><code>band</code></strong>: at the right end of the line under the prompt, keys only (<code>hint</code>, the
 default); on a line of its own above every prompt, with buttons to click (<code>above</code>:
-<code>[ghostty] ○●○ (Ctrl ←) ◀ api  web  docs ▶ (Ctrl →)</code>); above the prompt only around
+<code>[ghostty] ○●○ (Ctrl ←) ◀ api web docs ▶ (Ctrl →)</code>); above the prompt only around
 automatic switches (<code>switches</code>).</li>
 <li><strong><code>keyboard</code></strong>: the keys above.</li>
 </ul>
@@ -173,9 +180,10 @@ automatic switches (<code>switches</code>).</li>
 <p>Turn on <code>auto_switch</code> (<code>all</code>, or <code>questions</code> for questions and permissions only; <code>off</code>
 by default) and, once you have touched neither keyboard nor mouse for a few seconds
 (<code>auto_switch_delay</code>, 3), the band counts down 5 seconds to the next session waiting
-for you, then takes you there:</p>
+for you, then takes you there. With <code>band</code> at <code>above</code>, in <code>api</code>, <code>web</code> asking a
+question and <code>docs</code> done:</p>
 <blockquote>
-<p>[ghostty] ●○ (Ctrl ←) ◀ Back  api  <strong>web ▶ (Ctrl →)</strong> ⠋ 5s    <em>web waits for your answer · any key stays</em></p>
+<p>[ghostty] ●⭘◌ (Ctrl ←) ◀ docs api <strong>web ▶ (Ctrl →) ⠋ 5s</strong> ? web (Ctrl ↑)    <em>web waits for your answer · any key stays</em></p>
 </blockquote>
 <ul>
 <li>Any key or a mouse move calls it off, and a draft in the prompt keeps you where you
@@ -184,17 +192,19 @@ moves, not when it is nudged.</li>
 <li>It never leaves a session that asks you something, never switches while another
 application has the focus, and switches once per idle spell: the next waits until
 you have done something and stopped again.</li>
-<li>Once none is left, it brings you back where the round started. Do nothing in the
+<li>Once none is left, it brings you back to the session the first switch took you
+from. Do nothing in the
 session it took you to for 30 seconds and it takes you back to the one you were in:
 you did not see it, so it rings again and waits for you.</li>
-<li>Walking the band yourself pauses the switches: while a session waits, <strong>(5) ↻ Auto</strong>
-(or its key) switches again. Not now? <code>cc-ghostty waiting pause 1h</code>.</li>
+<li>Walking the band yourself pauses the switches, which the band says (<code>switches paused</code>). The pause ends by itself 10 minutes after your last step; to switch
+again sooner, press the band's <strong>↻ Auto</strong> (above the prompt), the keypad's <code>5</code>
+(with a <code>pad</code> layout) or run <code>cc-ghostty waiting resume</code>. Not now? <code>cc-ghostty waiting pause 1h</code>.</li>
 <li>The switches need GNOME on Linux (or macOS) to tell that you are idle.</li>
 </ul>
 <p>How the band and the switches work underneath (the watcher, the queue, the files the
-mod reads): <a href="how-it-works.html">How it works</a>.</p>
+mod reads): <a href="how-it-works.html#sessions-waiting-for-you">How it works</a>.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/band.md"><code>docs/band.md</code></a>, as of v0.8.0.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/band.md"><code>docs/band.md</code></a>, as of v0.9.0.</p>
       </article>
     </main>
 

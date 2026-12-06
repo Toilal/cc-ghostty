@@ -56,10 +56,14 @@
             <li class="level-3"><a href="#sessions-started-before-the-plugin-was-installed">Sessions started before the plugin was installed</a></li>
             <li class="level-2"><a href="#naming-sessions">Naming sessions</a></li>
             <li class="level-2"><a href="#sessions-waiting-for-you">Sessions waiting for you</a></li>
-            <li class="level-3"><a href="#the-band-and-the-automatic-switches">The band and the automatic switches</a></li>
+            <li class="level-3"><a href="#the-watcher">The watcher</a></li>
+            <li class="level-3"><a href="#the-band">The band</a></li>
+            <li class="level-3"><a href="#walking-the-band">Walking the band</a></li>
+            <li class="level-3"><a href="#the-automatic-switches">The automatic switches</a></li>
             <li class="level-2"><a href="#account-of-new-sessions">Account of new sessions</a></li>
             <li class="level-2"><a href="#handing-work-over-to-another-repository">Handing work over to another repository</a></li>
-            <li class="level-3"><a href="#commands-to-watch-or-answer">Commands to watch or answer</a></li>
+            <li class="level-2"><a href="#commands-to-watch-or-answer">Commands to watch or answer</a></li>
+            <li class="level-2"><a href="#commands-claude-runs-without-asking">Commands Claude runs without asking</a></li>
             <li class="level-2"><a href="#driving-ghostty">Driving Ghostty</a></li>
             <li class="level-3"><a href="#macos">macOS</a></li>
             <li class="level-3"><a href="#linux">Linux</a></li>
@@ -75,10 +79,14 @@
           <li class="level-3"><a href="#sessions-started-before-the-plugin-was-installed">Sessions started before the plugin was installed</a></li>
           <li class="level-2"><a href="#naming-sessions">Naming sessions</a></li>
           <li class="level-2"><a href="#sessions-waiting-for-you">Sessions waiting for you</a></li>
-          <li class="level-3"><a href="#the-band-and-the-automatic-switches">The band and the automatic switches</a></li>
+          <li class="level-3"><a href="#the-watcher">The watcher</a></li>
+          <li class="level-3"><a href="#the-band">The band</a></li>
+          <li class="level-3"><a href="#walking-the-band">Walking the band</a></li>
+          <li class="level-3"><a href="#the-automatic-switches">The automatic switches</a></li>
           <li class="level-2"><a href="#account-of-new-sessions">Account of new sessions</a></li>
           <li class="level-2"><a href="#handing-work-over-to-another-repository">Handing work over to another repository</a></li>
-          <li class="level-3"><a href="#commands-to-watch-or-answer">Commands to watch or answer</a></li>
+          <li class="level-2"><a href="#commands-to-watch-or-answer">Commands to watch or answer</a></li>
+          <li class="level-2"><a href="#commands-claude-runs-without-asking">Commands Claude runs without asking</a></li>
           <li class="level-2"><a href="#driving-ghostty">Driving Ghostty</a></li>
           <li class="level-3"><a href="#macos">macOS</a></li>
           <li class="level-3"><a href="#linux">Linux</a></li>
@@ -87,49 +95,104 @@
       <article class="prose">
         <svg class="prompt" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 6 L28 18 L4 30" /><path d="M36 36 H62" /></svg>
 <h1 id="how-cc-ghostty-works">How cc-ghostty works</h1>
+<p>cc-ghostty is made of four parts, named the same way throughout these pages:</p>
+<ul>
+<li><strong>the hooks</strong>: Claude Code's <code>SessionStart</code>, <code>Stop</code> and <code>SessionEnd</code> run
+<code>cc-ghostty hook …</code>, which records each session and how it ended;</li>
+<li><strong>the mod</strong>: the plugin's code that Claude Code runs inside each session
+(<code>hooks/register.ts</code> and the modules it imports). It names the session, asks
+before work goes to another repository, records whether the session works or
+waits, and draws the band;</li>
+<li><strong>the watcher</strong>: one background process per machine, <code>cc-ghostty watch</code>, which
+lists the sessions in Ghostty for the band and makes the automatic switches;</li>
+<li><strong>the launcher</strong>: <code>cc-ghostty exec-run</code>, run by every tab or pane cc-ghostty
+opens, which records what runs there and how it ended.</li>
+</ul>
+<p>The <strong>band</strong> is the list of your sessions that each session shows by its prompt;
+<strong>walking</strong> it is going from session to session with its keys; a <strong>switch</strong> is the
+watcher bringing a waiting session's tab to the front by itself; the <strong>hand-over</strong>
+is sending a task to the Claude session of the repository it is about.</p>
 <h2 id="remembering-sessions">Remembering sessions <a class="anchor" href="#remembering-sessions" aria-label="Link to this section: Remembering sessions">#</a></h2>
 <ul>
-<li>A <code>SessionStart</code> hook records each interactive session (id, cwd, <code>CLAUDE_CONFIG_DIR</code>,
+<li>
+<p>A <code>SessionStart</code> hook records each interactive session (id, cwd, <code>CLAUDE_CONFIG_DIR</code>,
 Claude's pid, Ghostty surface) under the <a href="configuration.html#state-directory">state directory</a>
 (<code>~/.local/state/cc-ghostty/</code> on Linux, the path used below); the <code>Stop</code> hook
 records a session the plugin was loaded into after it started. A <code>SessionEnd</code> hook
-records how it ended. Non-interactive runs (<code>claude -p</code>, the SDK) are ignored.</li>
-<li>A session is <strong>interrupted</strong> when its process is gone without a deliberate exit
-(<code>/exit</code>, <code>/clear</code>, logout, <code>cc-ghostty close</code>). Killed processes (SIGHUP, SIGTERM,
-SIGKILL) count as interrupted.</li>
-<li>A crash and a closed tab look alike (Ghostty sends SIGHUP either way), but only a
+records how it ended. Non-interactive runs (<code>claude -p</code>, the SDK) are ignored.</p>
+</li>
+<li>
+<p>A session is <strong>interrupted</strong> when its process is gone without a deliberate exit
+(<code>/exit</code>, <code>/clear</code>, <code>/resume</code> to another conversation, logout, <code>cc-ghostty close</code>):
+ended by a signal, or with no end recorded at all. Killed processes (SIGHUP, SIGTERM,
+SIGKILL) count as interrupted.</p>
+</li>
+<li>
+<p>A crash and a closed tab look alike (Ghostty sends SIGHUP either way), but only a
 crash takes Ghostty down. Each record keeps the Ghostty process it ran under (pid and
-start time): when that Ghostty still runs 10 seconds after a session or tab ended by a
-signal, the user closed its tab or window, and it is recorded as <strong>closed</strong> (checked
-by a detached process the ending tab starts, so a tab closed just before quitting
-Ghostty is not reopened the next day, and again by the hooks and <code>list</code> /
-<code>restore</code>). Quitting Ghostty, a reboot or a kill take
-Ghostty down too, so their sessions stay interrupted. <code>--closed</code> brings back the
-closed ones instead: the last tab or window closed (closed within two minutes of
-each other), or every one with <code>--all</code>.</li>
-<li>By default, only the <strong>last batch</strong> is restored: the sessions interrupted within two
-minutes of the most recent one, i.e. what a single crash took down.</li>
-<li>Sessions still running somewhere are skipped, using Claude Code's own registry of live
-sessions (<code>&lt;config dir&gt;/sessions/*.json</code>).</li>
-<li>Each session reopens in its directory, under its Claude account (<code>CLAUDE_CONFIG_DIR</code>).</li>
-<li>Each tab reopens once. A tab cc-ghostty opened (see below) restarts what it ran,
+start time). When that Ghostty still runs 10 seconds after a session or tab ended by
+a signal, the user closed its tab or window: it is recorded as <strong>closed</strong>. A
+detached process started by the ending tab checks it, so that a tab closed just
+before quitting Ghostty is not reopened the next day; the hooks, <code>list</code> and
+<code>restore</code> check it again. Quitting Ghostty, a reboot or a kill take Ghostty down
+too, so their sessions stay interrupted. <code>--closed</code> brings back the closed ones
+instead: the last tab or window closed (closed within two minutes of each other),
+or every one with <code>--all</code>.</p>
+</li>
+<li>
+<p>By default, only the <strong>last batch</strong> is restored: the sessions interrupted within two
+minutes of the most recent one, i.e. what a single crash took down.</p>
+</li>
+<li>
+<p>A power loss, a freeze or SIGKILL records no end. Such sessions and tabs are dated
+once, when first found gone (by the hooks, <code>list</code> and <code>restore</code>), together with
+the others found gone with them, however long each had been idle:</p>
+<ul>
+<li>when the Ghostty they ran under went, if it recorded the end of others;</li>
+<li>else at the boot, for those last alive before it;</li>
+<li>else when the last of them was last alive.</li>
+</ul>
+<p>The first time cc-ghostty looks, nothing tells since when a session is gone: each
+is dated when it was last alive. Records are deleted 14 days after their end,
+never before they have one.</p>
+</li>
+<li>
+<p>Sessions still running somewhere are skipped, using Claude Code's own registry of live
+sessions (<code>&lt;config dir&gt;/sessions/*.json</code>). So is a tab cc-ghostty opened whose
+session went on elsewhere since (resumed by hand): that session is restored only if
+it was interrupted again, at that date.</p>
+</li>
+<li>
+<p>One <code>restore</code> runs at a time, and what it reopens is not restored again while its
+tabs start (a minute at most).</p>
+</li>
+<li>
+<p>Each session reopens in its directory, under its Claude account (<code>CLAUDE_CONFIG_DIR</code>).</p>
+</li>
+<li>
+<p>Each tab reopens once. A tab cc-ghostty opened (see below) restarts what it ran,
 and the session that ran inside it is not reopened beside it. A tab whose
 conversation Claude Code moved to a background job resumes that job's
 conversation, not the one it was left showing; the job gets no tab of its own.
 cc-ghostty notes which tab each moved conversation belongs to while both run,
-since a crash leaves no trace of it in Claude Code's files.</li>
+since a crash leaves no trace of it in Claude Code's files, and drops the note at
+the tab's next turn once Claude Code names no job for it.</p>
+</li>
 </ul>
 <h3 id="tabs-cc-ghostty-opens">Tabs cc-ghostty opens <a class="anchor" href="#tabs-cc-ghostty-opens" aria-label="Link to this section: Tabs cc-ghostty opens">#</a></h3>
 <p>Every tab or pane cc-ghostty opens (<code>open-tab</code>, <code>split</code>, <code>restore</code>, the hand-over)
-runs a small launcher, <code>cc-ghostty exec-run &lt;id&gt;</code>, with a record under
-<code>~/.local/state/cc-ghostty/runs/</code>:</p>
+runs the launcher, <code>cc-ghostty exec-run &lt;id&gt;</code>, with a record under
+<code>~/.local/state/cc-ghostty/runs/</code>. The record holds the tab's command and, for a new
+Claude session, its first prompt (<code>--prompt</code>, or the task handed over), dropped once
+the session has taken it: once its transcript holds a prompt or a reply. The
+launcher:</p>
 <ul>
-<li>it records its process and titles the tab <code>▶ &lt;name&gt;</code>, then runs the command: a
-new or resumed Claude session, or yours (<code>--run</code>);</li>
-<li>for Claude, it follows which session runs in the tab (its id changes on <code>/clear</code>),
+<li>records its process and titles the tab <code>▶ &lt;name&gt;</code>, then runs the command through
+your login shell: a new or resumed Claude session, or yours (<code>--run</code>);</li>
+<li>for Claude, follows which session runs in the tab (its id changes on <code>/clear</code>),
 so <code>restore</code> resumes that conversation, even on an account whose Claude Code does
 not run cc-ghostty's hooks;</li>
-<li>once the command ends, Ctrl-C and <code>/exit</code> included, the end is recorded as
+<li>once the command ends, Ctrl-C and <code>/exit</code> included, records the end as
 deliberate: a Claude tab closes when Claude is quit, while a command's tab (or a
 Claude one that failed) becomes a plain shell, so its last output can be read; a
 command's shell has the command in its history (bash through an <code>--rcfile</code>, zsh
@@ -138,14 +201,15 @@ brings it back to run it again; a
 signal while it runs (Ghostty sends SIGHUP when it closes or crashes) records it as
 interrupted, hence restorable, unless Ghostty outlives it (a closed tab, see above).</li>
 </ul>
-<p><code>ps</code> lists the command tabs beside the sessions, <code>focus</code> and <code>close</code> find them by
-name, and layout snapshots place them by their <code>▶ &lt;name&gt;</code> title.</p>
+<p>A Claude tab whose session never took its first prompt reopens with its command and
+prompt. <code>ps</code> lists the command tabs beside the sessions, <code>focus</code> and <code>close</code> find
+them by name, and layout snapshots place them by their <code>▶ &lt;name&gt;</code> title.</p>
 <h3 id="windows-and-tab-order">Windows and tab order <a class="anchor" href="#windows-and-tab-order" aria-label="Link to this section: Windows and tab order">#</a></h3>
 <p>The watcher snapshots the layout each time it reads Ghostty's tabs: when the sessions
 or the focused terminal change, else once a minute. When it does not run, the hooks
-do, in the background, at most every 20 seconds: when a session starts and when
-Claude finishes a turn. A snapshot lists, per Ghostty window,
-the sessions of its tabs in order (panes of one tab in a row), read from Ghostty
+do, in the background: when a session starts (at most every 3 seconds) and when
+Claude finishes a turn (at most every 20 seconds). A snapshot lists, per Ghostty
+window, the sessions of its tabs in order (panes of one tab in a row), read from Ghostty
 (AppleScript on macOS, the accessibility tree on Linux). Tabs are matched to sessions
 by title: Claude Code shows the session's name, else its conversation title. The last
 50 distinct snapshots are kept under <code>~/.local/state/cc-ghostty/layouts/</code>.</p>
@@ -182,6 +246,11 @@ launcher sets <code>CC_GHOSTTY_RUN_ID</code> for their command, and the mod leav
 The <code>auto_name</code> plugin option turns it off (no <code>auto-name</code> process, no <code>/rename</code>), and
 so does <code>CC_GHOSTTY_AUTO_NAME=0</code> in the environment.</p>
 <h2 id="sessions-waiting-for-you">Sessions waiting for you <a class="anchor" href="#sessions-waiting-for-you" aria-label="Link to this section: Sessions waiting for you">#</a></h2>
+<p>A session runs <strong>in Ghostty</strong> when its <code>TERM_PROGRAM</code> is <code>ghostty</code>, or, with no
+<code>TERM_PROGRAM</code>, when it has a <code>GHOSTTY_SURFACE_ID</code>: an editor's terminal or a
+multiplexer started from a Ghostty tab inherits the surface but names itself, and the
+tab is not its own. The band, the bell, the switches, <code>run_in_terminal</code> and the
+<code>hand_over</code> option's <code>ghostty</code> follow this rule.</p>
 <p>Each session's last state is a small file, <code>attention/&lt;session id&gt;.json</code> in the state
 directory: <code>working</code>, <code>waiting</code> or <code>done</code>, since when, the session's <code>auto_switch</code> and
 <code>auto_switch_delay</code> options, and whether the user visited it since (<code>served</code>).</p>
@@ -196,128 +265,164 @@ bell: it writes BEL (<code>\a</code>) to the terminal Claude draws in, found fro
 Ghostty. Ghostty's <code>bell-features</code> do the rest: <code>title</code> (a 🔔 in the tab's title until
 the tab is focused) and <code>attention</code> (the window's urgency hint, the dock icon bouncing
 on macOS) are on by default, <code>audio</code> and <code>system</code> off.</p>
-<p><code>cc-ghostty next</code> walks the live sessions in Ghostty, other than its own: the oldest
-<code>waiting</code> first, then the oldest <code>done</code>, and focuses the first whose terminal it finds.</p>
-<h3 id="the-band-and-the-automatic-switches">The band and the automatic switches <a class="anchor" href="#the-band-and-the-automatic-switches" aria-label="Link to this section: The band and the automatic switches">#</a></h3>
-<p>The watcher, <code>cc-ghostty watch</code>, runs while sessions are open in Ghostty: each one
-starts it as it starts (<code>waiting start</code>) and on each change of state, unless one runs
-(a lock file, <code>waiting/watch.lock</code>): one per machine, whatever the account. It stops
-once no session runs in Ghostty, and restarts itself when cc-ghostty's code changes
-on disk. The queue is the sessions in Ghostty <code>waiting</code> or <code>done</code> that the user has
-not visited since: <code>waiting</code> first, each the longest waiting first.</p>
-<p>Every second it reads:</p>
+<p>The <strong>queue</strong> is the sessions in Ghostty that are <code>waiting</code> or <code>done</code> and that the
+user has not visited since: <code>waiting</code> first, then <code>done</code>, each the longest waiting
+first. <code>cc-ghostty next</code> goes to the first of it, its own session left out, and marks
+it visited: the next call goes to the one after.</p>
+<h3 id="the-watcher">The watcher <a class="anchor" href="#the-watcher" aria-label="Link to this section: The watcher">#</a></h3>
+<p>The watcher, <code>cc-ghostty watch</code>, runs while sessions are open in Ghostty, one per
+machine whatever the account (a lock file, <code>waiting/watch.lock</code>). A session starts
+it, unless one runs, when it starts in Ghostty (<code>waiting start</code>, which also sets the
+session's <code>auto_switch</code> and delay, as its mod has them, in the record of its state)
+and at each change of state. It stops once no session runs in Ghostty, and restarts
+itself when cc-ghostty's code changes on disk.</p>
+<p>It records its version and the folder it runs from in <code>waiting/watcher.json</code>. A
+plugin update installs each version in a folder of its own: a session of a later
+version, or of the same version once that folder is gone, asks the watcher to step
+down (<code>waiting/step-down.json</code>, read every second) and starts its own, which waits up
+to 10 seconds for the lock. Asked by an earlier version, the watcher stays. A watcher
+of 0.8.0 or before, which records nothing, is ended instead. <code>cc-ghostty doctor</code>
+shows the running watcher's version.</p>
+<p>Every second, the watcher reads:</p>
 <ul>
 <li>how long the user has touched neither keyboard nor mouse, only while a session's
-<code>auto_switch</code> is on (or a switch is announced): GNOME's
-<code>org.gnome.Mutter.IdleMonitor</code> (Wayland and X11), asked over one D-Bus connection
-kept open (<code>dbus.py</code>), <code>HIDIdleTime</code> from <code>ioreg</code> on macOS, sampled four times a
-second; without either it never switches, and asks again a minute later. Neither tells a key from the mouse, so
-the mod of each Claude session with <code>auto_switch</code> on notes every key pressed there
-(<code>ui.key</code>, in <code>waiting/keyboard</code>, at most twice a second): a key always ends
-an idle spell, other input only when seen again within a second (a move, a
-scroll), so a mouse nudged does not;</li>
-<li>which terminal has the keyboard: the focused Ghostty window's title (Ghostty titles
-a window after its focused tab's focused pane), matched to a session's name (a
-session without one is never switched from). On Linux the accessibility tree tells which window is
-active, read over the accessibility bus with cc-ghostty's own D-Bus client
-(<code>ghostty/a11y.py</code>, under a millisecond per look), asking only Ghostty: libatspi
-would open a direct connection to every application, which at-spi2-core before
-2.62 never releases, and gnome-shell would spend its frames on the dead ones; on macOS AppleScript's <code>front window</code>, when Ghostty is
-frontmost. No title, another application, or a title no Claude session has (a
-shell, a dev server): no switch.</li>
+<code>auto_switch</code> is on, a switch is announced or a question is being answered.
+On Linux it asks GNOME's <code>org.gnome.Mutter.IdleMonitor</code> (Wayland and X11) four
+times a second, over one D-Bus connection kept open (<code>dbus.py</code>, on the bus of
+<code>DBUS_SESSION_BUS_ADDRESS</code>, else <code>$XDG_RUNTIME_DIR/bus</code>). On macOS it reads
+<code>HIDIdleTime</code> from <code>ioreg</code>, a process each time, once a second. Without either, it
+never switches, and asks again a minute later.</li>
+<li>which terminal has the keyboard: the focused Ghostty window's title, which Ghostty
+takes from its focused tab's focused pane, matched to a session's name, both
+without the glyphs in front. A session without a name is never switched from. On
+Linux, the accessibility tree tells which window is active (see
+<a href="#linux">below</a>). On macOS, AppleScript's <code>front window</code>, when Ghostty is
+frontmost, costs an <code>osascript</code>: it is read every second while a session waits or
+a switch is under way, every 5 seconds otherwise. No title, another application,
+or a title no Claude session has (a shell, a dev server): no switch.</li>
 </ul>
-<p>The session with the keyboard counts as visited. The watcher lists every session in
-Ghostty for the bands (<code>waiting/sessions.json</code>), each with its state and whether it
-is in the queue, in the <code>order</code> the mods pass it (<code>waiting/order</code>):</p>
-<ul>
-<li><code>tabs</code> (the default): as Ghostty's tabs, window by window, read from the
-accessibility tree (or AppleScript) and matched to the sessions by title (by name,
-else, for a session without one, by its conversation's title, read from its
-transcript as it grows). Walking every tab is costly: it is read again when the
-sessions or the focused terminal change, else once a minute. A tab's title is its focused pane's, so a session in another pane of it
-shows in no title: the watcher learns its tab when the user moves between the
-panes, one session leaving the titles as another one comes in
-(<code>waiting/tabs.json</code>), and lists the panes of a tab by start; sessions of no known
-tab come last;</li>
-<li><code>waiting</code>: <code>waiting</code> first, then <code>done</code>, each the longest waiting first, then those
-in no known state, then those at work;</li>
-<li><code>oldest</code>, <code>newest</code>: by Claude Code's <code>startedAt</code>.</li>
-</ul>
-<p>A session changing state writes it into the list at once (<code>signal</code>), ahead of the
-watcher's next look. The mod of each session reads it every
-half second. With the <code>band</code> option at <code>above</code>, every session draws
-its band above the prompt: a dot per session in its state's color (a heavy <code>⭘</code> in
-orange a question, a dotted <code>◌</code> in <code>success</code> green a finished turn, a heavy <code>⭘</code> in <code>error</code> red at work), the full one its own,
-then Back, the name of the session shown and Next; no band while the session is the
-only one. Ctrl+← and Ctrl+→ at the prompt, a draft in it or not, move the band's pick in
-place, round the list (Ctrl+Home or Alt+← to the first session, Ctrl+End or Alt+→
-to the last, Ctrl+↑ to the oldest question (<code>since</code> in the list), Ctrl+↓ on to
-the next busy session (at work or asking a question), round them, which the band
-counts in red from two, the session shown included: <code>3 sessions working (Ctrl ↓)</code>;
-the keypad's 5 resumes the switches, the band's ↻ Auto with the arrows); the
-<code>keyboard</code> option picks Shift (<code>shift-arrow</code>) or Alt
-(<code>alt-arrow</code>) instead, or the keypad (<code>pad</code>: 4, 6, 7, 9, 0, 5; <code>ctrl-pad</code>,
-<code>shift-pad</code>, <code>alt-pad</code> with that modifier), and the band names
-the keys it picked. The band offers the questions in orange while another session
-asks one: <code>? NAME, NAME, NAME +N (Ctrl ↑)</code>, the oldest question first, the names
-orange, the rest grey;
-<code>waiting to --answer</code>, <code>waiting/answering.json</code>: once that session goes to work, the
-watcher takes the user to the oldest question left, and once none is left back to
-the session the chain started from; a turn that ends instead (the question
-dismissed or chatted about), or the user gone elsewhere, ends the chain there, before the
-hint's dots), and the pick's tab comes to the front once they rest for
-0.6 seconds (<code>cc-ghostty waiting to</code>): longer than a held key takes to repeat, as a
-tab switch would stop the repeat. The mod decides on each key without awaiting
-anything (a key's hooks have 50 ms, past which it lands in the box), and a walking
-digit that still reaches the empty box is not typed (the keypad's keys alone walk in the empty box only: with a draft, they type). They are dropped for 1.5
-seconds after the band goes away by itself; a survey of Claude Code's own takes the
-band's place. ◀ and ▶ (<code>cc-ghostty waiting back</code> / <code>forward</code>) go to the session
-before or after in the list as shown, round it, the session left going back in the queue. With <code>band</code> at <code>hint</code> (the default), the terminal draws no band: the same list, as text,
-sits at the right end of the line under the prompt, before Claude Code's mode labels,
-its dots on the row below, at its right end
-(<code>SessionMode</code>), the keys walking it, the countdown's spinner after the session it
-goes to.</p>
-<p>With <code>auto_switch</code> on (<code>all</code>, or <code>questions</code> for <code>waiting</code> sessions alone; <code>off</code> by
-default): when the user has been idle for the delay of the session with the keyboard,
-that session does not wait itself and its <code>auto_switch</code> is not <code>off</code>, the watcher
-writes <code>waiting/pending.json</code> for the first session of the queue that <code>auto_switch</code>
-lets it go to: from which session, to which, and when. The mod of the session being
-left draws the seconds left and a spinner right of the button of the session it goes
-to (Next mostly, Back for a return), which takes the band's color; with <code>band</code> at
-<code>switches</code>, the band shows only then, and for 30 seconds after the last move, until
-another key is pressed. Five seconds later, with no input since, the watcher focuses
-that session (<code>present-surface</code>, AppleScript's <code>focus</code>), marks it visited and extends
-the round's trail (<code>waiting/trail.json</code>, the sessions the switches went through and
-where the user stands, cleared once nothing waits). Input in between, any key or mouse move (the idle time drops), a key typed
-in that session's prompt or a draft already there (<code>cc-ghostty waiting cancel</code>) calls
-it off. After a switch, or a switch called off, the next waits for the user to act and
-be idle again.</p>
-<p>Walking the list from a band shown all the time (<code>waiting back</code>/<code>forward --pause</code>)
-pauses the switches (<code>waiting/by-hand</code>) until <code>cc-ghostty waiting resume</code>: while a
-session waits, the band offers it, <code>(5) ↻ Auto</code> where the countdown would run, and its key
-in the empty prompt box presses it. A switch with no input at all for 30 seconds after
-it is undone: announced 25 seconds in with the same countdown, the watcher brings the
-user back to the session it left and puts the other back in the queue, ringing its
-bell again.</p>
-<p>The first switch of a round remembers the session it left; once the queue is empty,
-the next idle spell announces a switch back to it. <code>cc-ghostty waiting pause [DURATION]</code> holds every switch until then (<code>waiting/paused-until</code>), <code>resume</code> lifts
-it, <code>cc-ghostty waiting</code> shows the queue and <code>cc-ghostty waiting log</code> what the watcher
-decided lately, and why.</p>
+<p>The idle time does not tell a key from the mouse. So the mod of each session with
+<code>auto_switch</code> on notes every key pressed there (<code>ui.key</code>, in <code>waiting/keyboard</code>, at
+most twice a second). A key always ends an idle spell. Other input ends it only when
+seen again within a second (two samples in a row on macOS): a mouse moved or a
+scroll does, a mouse nudged does not.</p>
+<p>The session with the keyboard counts as visited.</p>
 <p>A tick that fails (Ghostty or a bus not answering as expected, a state file that
-cannot be written) does not stop the watcher: it calls off the switch it announced,
+cannot be written) does not stop the watcher. It calls off the switch it announced,
 logs one <code>tick failed</code> line while the same failure repeats, writes the traceback to
 <code>waiting/watch-error.log</code> and tries again 1, 2, 4… up to 30 seconds later. After ten
 failures in a row it gives up (<code>watcher gave up</code>); the next session that changes
 state starts another.</p>
+<h3 id="the-band">The band <a class="anchor" href="#the-band" aria-label="Link to this section: The band">#</a></h3>
+<p>The watcher lists every session in Ghostty for the bands (<code>waiting/sessions.json</code>),
+each with its state and whether it is in the queue, in the <code>order</code> the mods pass it
+(<code>waiting/order</code>):</p>
+<ul>
+<li><code>tabs</code> (the default): as Ghostty's tabs, window by window, read from the
+accessibility tree (or AppleScript) and matched to the sessions by title: by name,
+else, for a session without one, by its conversation's title, read from its
+transcript as it grows. Walking every tab is costly: the watcher reads them again
+when the sessions or the focused terminal change, else once a minute.</li>
+<li>A tab's title is its focused pane's, so a session in another pane of it shows in
+no title. The watcher learns its tab when the user moves between the panes, one
+session leaving the titles as another one comes in (<code>waiting/tabs.json</code>), and lists
+the panes of a tab by start. Sessions of no known tab come last.</li>
+<li><code>waiting</code>: <code>waiting</code> first, then <code>done</code>, each the longest waiting first, then those
+in no known state, then those at work.</li>
+<li><code>oldest</code>, <code>newest</code>: by Claude Code's <code>startedAt</code>.</li>
+</ul>
+<p>A session changing state writes it into the list at once (<code>signal</code>), ahead of the
+watcher's next look. The mod of each session reads the list every second (every
+3 seconds while its session is the only one), and every half second while a switch
+is announced or the band is being walked.</p>
+<p>The band shows while another session is open in Ghostty, or a switch is announced.
+Its parts, the same in both places it can be drawn:</p>
+<ul>
+<li>a dot per session in its state's color: a heavy <code>⭘</code> in orange asks a question, a
+dotted <code>◌</code> in <code>success</code> green finished its turn, a heavy <code>⭘</code> in <code>error</code> red is at
+work, a grey <code>○</code> has no known state; the full <code>●</code> is the session shown. Past 20
+sessions, the dots give way to a count (<code>3/25</code>);</li>
+<li>the session shown, between the sessions before and after it in the list, each
+with the key that goes there;</li>
+<li>the questions of the other sessions, in orange, the oldest first, three named at
+most: <code>? api, web, docs +2 (Ctrl ↑)</code>;</li>
+<li>the sessions at work, in red, the session shown included, a session asking a
+question counting as at work: <code>3 sessions working (Ctrl ↓)</code>. A single one shows
+only when it is not the session shown: <code>1 session working</code>;</li>
+<li>the countdown of an announced switch, beside the session it goes to.</li>
+</ul>
+<p>With <code>band</code> at <code>hint</code> (the default), the terminal draws no line of its own: the band,
+as text, sits at the right end of the line under the prompt, before Claude Code's
+mode labels (<code>SessionMode</code>), its dots, questions and sessions at work on the row
+below. Both rows keep to the width Claude Code's footer leaves them: the pause is
+said in fewer words first, then the neighbours' names are cut, then left out, and the
+questions' names give way to their count (<code>? 2</code>).</p>
+<p>With <code>band</code> at <code>above</code>, every
+session draws the band on a line of its own above the prompt (<code>AbovePrompt</code>), with
+buttons to click: ◀ and ▶ go to the session before or after, round the list. With
+<code>switches</code>, the band shows above the prompt only while a switch is announced, and in
+the session a switch brought you to for 30 seconds, until a key is pressed. A survey
+of Claude Code's own takes the band's place.</p>
+<h3 id="walking-the-band">Walking the band <a class="anchor" href="#walking-the-band" aria-label="Link to this section: Walking the band">#</a></h3>
+<p>The keys walk the list in place, round it: the session before or after, the first or
+the last, the next question (the oldest first, round them), the next session at work
+(round them), and, with the keypad, <code>5</code> resumes the switches. The <code>keyboard</code> option
+picks the keys: the arrows with Ctrl (the default), Shift or Alt, or the keypad's
+<code>4</code>, <code>6</code>, <code>7</code>, <code>9</code>, <code>0</code>, <code>1</code> and <code>5</code>, alone or with a modifier. Every key:
+<a href="band.html#keys">the band</a>.</p>
+<p>Each key moves the session the band shows (the pick), and that session's tab comes
+to the front once the keys rest for 0.6 seconds (<code>cc-ghostty waiting to</code>): longer
+than a held key takes to repeat, since a tab switch would stop the repeat. A button
+of the band moves at once.</p>
+<p>The mod decides on each key without awaiting anything: a key's hooks have 50 ms,
+past which the key lands in the prompt box. A keypad digit that still reaches the
+empty box is not typed. With a draft in the box, the keypad's digits alone type as
+ever. The keys are the band's only while it shows, and for 1.5 seconds after it goes
+away by itself, during which they are dropped; otherwise Claude Code gets them.</p>
+<p>A question reached with the question key starts an answer chain (<code>waiting to --answer</code>, <code>waiting/answering.json</code>). Once that session goes to work and no input was
+seen for a second, the watcher takes the user to the oldest question left, and once
+none is left, back to the session the chain started from. A user still at the
+keyboard 10 seconds after answering stays. A turn that ends instead (the question
+dismissed or chatted about), or the user gone elsewhere, ends the chain there.</p>
+<h3 id="the-automatic-switches">The automatic switches <a class="anchor" href="#the-automatic-switches" aria-label="Link to this section: The automatic switches">#</a></h3>
+<p>With <code>auto_switch</code> on (<code>all</code>, or <code>questions</code> for <code>waiting</code> sessions alone; <code>off</code> by
+default), the watcher waits until the user has been idle for the delay of the session
+with the keyboard, when that session does not wait itself and its <code>auto_switch</code> is
+not <code>off</code>. It then writes <code>waiting/pending.json</code> for the first session of the queue
+that <code>auto_switch</code> lets it go to: from which session, to which, and when. The mod of
+the session being left draws the seconds left and a spinner beside the session it
+goes to, in the band's color.</p>
+<p>Five seconds later, with no input since, the watcher focuses that session
+(<code>present-surface</code>, AppleScript's <code>focus</code>), marks it visited and adds it to the
+switches' trail (<code>waiting/trail.json</code>: the sessions the switches went through and
+where the user stands, cleared once nothing waits). Any input in between calls it
+off: a key or a mouse move (the idle time drops), a key typed in that session's
+prompt, or a draft already there (<code>cc-ghostty waiting cancel</code>). After a switch, or a
+switch called off, the next one waits for the user to act and be idle again.</p>
+<p>A switch with no input at all for 30 seconds after it is undone: announced 25 seconds
+in with the same countdown, the watcher brings the user back to the session it left
+and puts the other back in the queue, ringing its bell again. The first switch of a
+trail remembers the session it left; once the queue is empty, the next idle spell
+announces a switch back to it.</p>
+<p>Walking a band shown all the time (<code>band</code> at <code>hint</code> or <code>above</code>) with <code>auto_switch</code> on
+pauses the switches (<code>waiting to --pause</code>, as <code>waiting back --pause</code> and <code>waiting forward --pause</code>): <code>waiting/by-hand</code>, whose last change dates the pause, so each step
+restarts it. It ends by itself 10 minutes after the last step, or at <code>cc-ghostty waiting resume</code>. Meanwhile both bands say <code>switches paused</code>, and offer <code>↻ Auto</code>
+where the countdown would run: a button above the prompt, the keypad's <code>5</code> with a
+<code>pad</code> layout.</p>
+<p><code>cc-ghostty waiting pause [DURATION]</code> holds every switch until then
+(<code>waiting/paused-until</code>), <code>resume</code> lifts both pauses, <code>cc-ghostty waiting</code> shows the
+pauses and the queue, and <code>cc-ghostty waiting log</code> what the watcher decided lately,
+and why.</p>
 <h2 id="account-of-new-sessions">Account of new sessions <a class="anchor" href="#account-of-new-sessions" aria-label="Link to this section: Account of new sessions">#</a></h2>
 <p>A tab, window or pane cc-ghostty opens runs in Ghostty's environment, not in the
 session's: a new Claude session there starts on the account a new terminal opened in
 its directory would pick. Account switchers set <code>CLAUDE_CONFIG_DIR</code> where a tab's
 shell, started for one command, never looks: a prompt hook (claude-switch's
 <code>claude-acc init</code>, a <code>chpwd</code> function), direnv's <code>.envrc</code>, the shell's startup files.
-So cc-ghostty asks: <code>direnv exec &lt;dir&gt;</code> when direnv is installed, else your <code>$SHELL</code>
-started interactively in the directory, prints <code>CLAUDE_CONFIG_DIR</code>, and the tab's
-command pins what it said (none: <code>claude</code> starts as is, on the default account, which
+So cc-ghostty asks: <code>direnv exec &lt;dir&gt;</code> prints <code>CLAUDE_CONFIG_DIR</code> when direnv is
+installed, and, when it sets none, your <code>$SHELL</code> started interactively in the
+directory (<code>-i</code>, so its startup files run) prints it. The tab's command pins what
+they said (none: <code>claude</code> starts as is, on the default account, which
 also covers switchers that swap the default account's credentials). With
 claude-switch installed, tabs also run its <code>claude</code> wrapper rather than the binary
 first on <code>PATH</code>. Switchers that only start Claude through their own command (<code>ccs</code>,
@@ -330,8 +435,7 @@ hooks only, so the <code>SessionStart</code> and <code>Stop</code> hooks record 
 <code>CC_GHOSTTY_SAME_ACCOUNT=1</code> (or <code>0</code>) in the environment overrides the option, also for
 cc-ghostty run outside Claude. <code>restore</code> always resumes a session on its own account.</p>
 <h2 id="handing-work-over-to-another-repository">Handing work over to another repository <a class="anchor" href="#handing-work-over-to-another-repository" aria-label="Link to this section: Handing work over to another repository">#</a></h2>
-<p>A mod (Claude Code function hooks, <code>hooks/register.ts</code> and the modules it imports,
-<code>hand-over.ts</code> for this part) adds:</p>
+<p>The mod (<code>hand-over.ts</code> for this part) adds:</p>
 <ul>
 <li>
 <p>a <code>hand_over</code> tool, whose description has Claude offer the hand-over when you ask
@@ -341,23 +445,28 @@ keep a person's plugins out of (<code>prompt.compose</code>);</p>
 </li>
 <li>
 <p>a guard on <code>Edit</code>, <code>Write</code>, <code>NotebookEdit</code> and <code>Bash</code>: when one is about to change
-another repository, it asks first. Paths are taken with their <code>.</code> and <code>..</code> resolved.
+another repository, it asks first, once for each repository a command line changes;
+so does <code>run_in_terminal</code> given a <code>directory</code> in another repository. Paths are taken
+with their <code>.</code> and <code>..</code> resolved.
 Reading a repository is no work to hand over: a <code>Bash</code> command line is read for the
 places it writes, following its <code>cd</code>, <code>pushd</code> and <code>popd</code> (a subshell's own going
-away with it): where a writing git command works (<code>commit</code>, <code>checkout</code>, <code>add</code>…,
-<code>stash</code> but <code>stash list</code>, <code>tag</code>, <code>branch</code> and <code>worktree</code> in their writing forms;
-<code>git -C</code>), where a package manager installs (<code>npm</code>, <code>pnpm</code>, <code>yarn</code>, <code>bun</code>, <code>uv</code>,
+away with it), each command read past <code>VAR=value</code> and wrappers (<code>env</code>, <code>sudo</code>,
+<code>timeout</code>, <code>nice</code>, <code>xargs</code>, <code>uv run</code>, <code>npx</code>…; <code>env -C</code>): where a writing git command
+works (<code>commit</code>, <code>checkout</code>, <code>add</code>…, <code>stash</code> but <code>stash list</code>, <code>tag</code>, <code>branch</code> and
+<code>worktree</code> in their writing forms; <code>git -C</code>, <code>--git-dir</code>, <code>--work-tree</code>), where a
+package manager installs (<code>npm</code>, <code>pnpm</code>, <code>yarn</code>, <code>bun</code>, <code>uv</code>,
 <code>pip</code>, <code>poetry</code>, <code>cargo</code>, <code>go</code>; their <code>--prefix</code>, <code>-C</code>, <code>--cwd</code> or <code>--directory</code>),
 what a formatter rewrites (<code>ruff format</code>, <code>black</code>, <code>prettier --write</code>, <code>eslint --fix</code>, <code>--fix</code> or <code>--write</code> anywhere), the paths <code>rm</code>, <code>mv</code>, <code>cp</code>, <code>mkdir</code>, <code>touch</code>,
 <code>chmod</code>, <code>ln</code>, <code>tee</code>, <code>truncate</code>, <code>patch</code>, <code>sed -i</code> and <code>perl -i</code> are given, and the
-file of an output redirection (not <code>/dev/null</code>); text in quotes is no command. A
+file of an output redirection (not <code>/dev/null</code>); text in quotes is no command, a
+substitution (<code>$( )</code>, backticks) is one, inside double quotes too. A
 repository in a temporary directory (<code>/tmp</code>, <code>$TMPDIR</code>: a session's scratchpad, a
 clone made there to read or try something) is left alone.</p>
 <p>The guard is a courtesy, not a boundary (Claude Code's permissions decide what may
 run): it does not see what the text does not say. A word holding a variable or a
 command's output (<code>rm &quot;$dir&quot;/x</code>, <code>cd `pwd`/x</code>) is skipped, and so is the work of
-<code>eval</code>, <code>bash -c</code>, <code>make</code>, scripts, aliases and functions, a <code>cd</code> made by an earlier
-call, or a command substitution inside double quotes.</p>
+<code>eval</code>, <code>bash -c</code>, <code>make</code>, scripts, aliases and functions, or a <code>cd</code> made by an
+earlier call.</p>
 </li>
 </ul>
 <p>Answer &quot;Keep working here&quot; and neither asks again for that repository in this session,
@@ -369,17 +478,28 @@ calls made together on one repository share one question.</p>
 tab&quot;) and that wins: Claude passes <code>where</code> to <code>hand_over</code>, which puts that answer first
 in the question (still asked: a new tab starts a session on Claude's text, and <code>where</code>
 is Claude's word) and forgets &quot;Keep working here&quot; for that repository, so the next
-change to it from this session asks again. The question quotes the task's first line.</p>
+change to it from this session asks again.</p>
+<p>The question shows the task that would be sent: all of it up to 600 characters and
+twelve lines, else its beginning, with how many characters of how many that is. The
+task itself, in a new tab's prompt as in the message to an open tab, starts with a line
+saying which session it comes from and that the user did not type it there.</p>
 <p>The question (Claude Code's own dialog, each option saying what it leads to) offers,
 depending on what runs:</p>
 <ul>
-<li><strong>Keep working here</strong>, first: what Claude Code does without the plugin.</li>
+<li><strong>Keep working here</strong>, first: what Claude Code does without the plugin. A question
+dismissed counts as this answer.</li>
 <li><strong>Send to an open tab</strong>: the Claude sessions already open on that repository (any
 account) are listed; the prompt is delivered to the one you pick, as a message from a
-peer session, and its Ghostty tab comes to the front.</li>
+peer session, and its Ghostty tab comes to the front. Claude Code finds a session by
+its id only among those of its own account: one of another account gets the task,
+and later its reports go back, at the socket that session listens on
+(<code>cc-ghostty address</code>), tried once the id fails.</li>
 <li><strong>Open a new tab</strong>: a session named after the repository (<code>claude --name api</code>, or
 <code>api2</code>, <code>api3</code>… when the name is taken) starts with the prompt.</li>
 </ul>
+<p>An answer typed in your own words instead of a choice, to this question as to the
+others the mod asks, refuses the tool call that raised it and gives Claude your words:
+nothing is handed over, started or remembered, and Claude acts on what you wrote.</p>
 <p>Either way, the task ends with how to keep the session that handed it over posted: the
 <code>report_back</code> tool, with that session's id, a status and a short report, at each
 important step (<code>progress</code>), when it needs a decision there (<code>needs-decision</code>) and once
@@ -388,36 +508,51 @@ that session tells you about it, brings a decision to you, and once the task is 
 goes on with what depended on it. A session without the plugin is told to use
 SendMessage instead.</p>
 <p><code>report_back</code> delivers only to a session that handed this one a task, whatever id the
-model gives: one named by a task message from another session (its <code>session.receive</code>;
-a relay's event does not count), or the one a new tab was opened for
-(<code>open-tab --handed-over-by</code>, which the launcher exports as <code>CC_GHOSTTY_HANDED_OVER_BY</code>).
-They are kept with the conversation (<code>$.state</code>), so a resumed session keeps them.</p>
-<p>Worktrees count as their main repository. If anything fails, the mod lets the tool call
-through: it never blocks your work.</p>
+model gives: one named by a task message the plugin itself sent from another session
+(its <code>session.receive</code>: the message starts with the hand-over's heading and comes from
+the plugin's own send; a message a model wrote, a report or a relay's event does not
+count), or the one a new tab was opened for (<code>open-tab --handed-over-by</code>, which the
+launcher exports as <code>CC_GHOSTTY_HANDED_OVER_BY</code>). The first are kept with the
+conversation (<code>$.state</code>), so a resumed session keeps them, for a day after the task
+came or the last report was delivered. The plugin's name on a message is the sending
+session's claim: this keeps one user's sessions from reporting to the wrong one, and
+is no protection against another program of the same user.</p>
+<p>Worktrees count as their main repository. If anything fails before you answered, the
+mod lets the tool call through: it never blocks your work. Once you chose a new tab,
+a tab that fails to open (or does not open in time) refuses the call instead, and
+Claude is told to ask you: the tab may still open, and the work would be done twice.</p>
 <p>The <code>hand_over</code> plugin option turns the question off: <code>here</code> never asks (no <code>hand_over</code>
 tool, no guard: the work stays in the session, as without the plugin), <code>ghostty</code> asks
 only in sessions running in Ghostty; <code>ask</code>, the default, asks in every session.
 <code>report_back</code> stays either way: a session takes tasks whatever its own option.</p>
-<h3 id="commands-to-watch-or-answer">Commands to watch or answer <a class="anchor" href="#commands-to-watch-or-answer" aria-label="Link to this section: Commands to watch or answer">#</a></h3>
-<p>Inside Ghostty, the mod also adds a <code>run_in_terminal</code> tool, whose description says when
-to use it:
-before running a command that keeps running (a dev server, a watcher, <code>tail -f</code>), that
-you will want to watch (a long build, a deploy), or that needs you (a login, a
-password, an interactive tool), Claude asks where it should run: <strong>Run it here</strong>
-first (what Claude Code does without the plugin), <strong>Pane on the right</strong>, <strong>Pane below</strong>
-or <strong>New tab</strong> (each remembered and restored like any tab cc-ghostty opens). A guard on
-<code>Bash</code> asks the same when Claude runs a typical such command directly (<code>npm run dev</code>,
-<code>docker compose up</code>, <code>tail -f</code>, <code>ssh host</code>, <code>gh auth login</code>, <code>make dev</code>, <code>tsc --watch</code>…). It reads each command of the line (after <code>&amp;&amp;</code>, <code>;</code>, a newline, inside
-<code>( )</code> or <code>$( )</code>, after <code>then</code>), past <code>VAR=value</code> and wrappers (<code>env</code>, <code>sudo</code>, <code>uv run</code>,
-<code>npx</code>…), its program by name whatever its path; text in quotes, heredocs and comments
-do not count. A command that ends by itself is let through: <code>--help</code> or <code>--version</code>,
-<code>ssh host cmd</code>, <code>docker compose up -d</code>, <code>tail -f log | grep -m1 ready</code>, a login reading
-its secret from stdin. &quot;Run it here&quot; is remembered for that command in this session.</p>
+<h2 id="commands-to-watch-or-answer">Commands to watch or answer <a class="anchor" href="#commands-to-watch-or-answer" aria-label="Link to this section: Commands to watch or answer">#</a></h2>
+<p>Inside Ghostty, the mod also adds a <code>run_in_terminal</code> tool, whose description says
+when to use it: before running a command that keeps running (a dev server, a
+watcher, <code>tail -f</code>), that you will want to watch (a long build, a deploy), or that
+needs you (a login, a password, an interactive tool), Claude asks where it should
+run: <strong>Run it here</strong> first (what Claude Code does without the plugin), <strong>Pane on the
+right</strong>, <strong>Pane below</strong> or <strong>New tab</strong> (each remembered and restored like any tab
+cc-ghostty opens).</p>
+<p>A guard on <code>Bash</code> asks the same when Claude runs a typical such command directly
+(<code>npm run dev</code>, <code>docker compose up</code>, <code>tail -f</code>, <code>ssh host</code>, <code>gh auth login</code>,
+<code>make dev</code>, <code>tsc --watch</code>…). It reads each command of the line (after <code>&amp;&amp;</code>, <code>;</code>, a
+newline, inside <code>( )</code>, <code>$( )</code> or backticks, after <code>then</code>), past <code>VAR=value</code> and
+wrappers (<code>env</code>, <code>sudo</code>, <code>nice</code>, <code>uv run</code>, <code>npx</code>…), its program by name whatever its
+path. Text in quotes, heredocs and comments do not count, nor does a <code>--watch</code> among
+the words <code>grep</code>, <code>echo</code> or <code>git</code> are given, or after a bare <code>--</code> (but for <code>npm</code>,
+<code>pnpm</code>, <code>yarn</code>, <code>bun</code> and their kin, which hand these words on).</p>
+<p>A command that ends by itself is let through: <code>--help</code> or <code>--version</code>,
+<code>--watch=false</code>, anything under <code>timeout</code>, <code>ssh host cmd</code>, <code>docker compose up -d</code>,
+<code>tail -f log | grep -m1 ready</code>, a login reading its secret from stdin, a wait whose
+output Claude needs (<code>gh pr checks --watch</code>, <code>gh run watch</code>). So is a command Claude
+runs in the background: it stays out of the way, and Claude reads its output. &quot;Run it
+here&quot; is remembered for that command in this session.</p>
 <p>Two more options adjust the commands the guard knows, each entry the first words of a
 command, compared word by word past the wrappers: <code>run_commands_also</code> adds some
 (<code>just serve</code> covers <code>just serve --port 3</code>, not <code>just serve-docs</code>), <code>run_commands_never</code>
-takes some away (<code>ssh</code>); <code>run_commands_never</code> wins over <code>run_commands_also</code>. From a
-shell: <code>echo '{&quot;run_commands_never&quot;: [&quot;ssh&quot;]}' | claude plugin configure ghostty@cc-ghostty --values-stdin</code>.</p>
+takes some away (<code>ssh</code>); <code>run_commands_never</code> wins over <code>run_commands_also</code>. Set them
+in <code>/plugin configure ghostty@cc-ghostty</code>: <code>claude plugin configure --values-stdin</code>
+reads strings only, not lists.</p>
 <p>The <code>run_commands</code> plugin option (<code>/plugin configure</code>) answers for you: <code>here</code> (as
 without the plugin: no question, no <code>run_in_terminal</code> tool), <code>pane-right</code>, <code>pane-down</code>,
 <code>pane-left</code>, <code>pane-up</code> or <code>tab</code>; <code>ask</code>, the default, asks. When the request says where
@@ -426,15 +561,40 @@ the option and skips the question.</p>
 <p><code>where</code> and <code>run_commands</code> pick the place, never whether the command runs: that stays
 Claude Code's decision for the same command run with Bash. The mod answers
 <code>run_in_terminal</code>'s permission check (<code>tool.check</code>) with Claude Code's verdict on
-<code>Bash(command)</code> (<code>$.tool.check</code>) and serves the tool only once the call is allowed
-(<code>tool.run</code>): a command your rules allow runs unasked, one Claude Code would ask about
-brings its permission dialog first (refused where nobody can be asked), one a deny rule
-covers never starts. Under the sandbox, an allow that no rule of yours gives is asked
-about too: a pane runs outside the sandbox. The <code>Bash</code> guard acts once Bash's own check
-has let the command run (<code>tool.run</code>), and stays out under the sandbox. The skills allow
-unprompted only the cc-ghostty commands that start nothing (<code>ps</code>, <code>focus</code>, <code>next</code>,
-<code>waiting</code>, <code>list</code>, <code>doctor</code>); <code>open-tab</code>, <code>open-tabs</code>, <code>split</code>, <code>restore</code>, <code>close</code> and
-<code>setup</code> meet Claude Code's permission prompt, which shows the whole command line.</p>
+<code>Bash(command)</code> (<code>$.tool.check</code>), or on <code>Bash(cd 'directory' &amp;&amp; command)</code> when the tool
+is given a <code>directory</code> that is not the session's own, so that leaving the working
+directories is judged as it is for Bash. It serves the tool only once the call is
+allowed (<code>tool.run</code>): a command your rules allow runs unasked, one Claude Code would
+ask about brings its permission dialog first (refused where nobody can be asked), one
+a deny rule covers never starts. Under the sandbox, an allow that no rule of yours
+gives is asked about too: a pane runs outside the sandbox. What is decided for the tool
+itself counts first: a refusal stands, and so does a question a rule, a <code>PreToolUse</code>
+hook, a setting or another plugin raises on <code>mcp__ghostty__run_in_terminal</code>, unless
+Bash's verdict on the command is a refusal.</p>
+<p>That verdict is a query, which runs no <code>PreToolUse</code> hook. So before a pane or a tab
+starts the command, the mod hands the same line to a <code>Bash</code> call of its own
+(<code>$.tool.call</code>) that it answers itself, nothing run: the <code>PreToolUse</code> hooks set on
+<code>Bash</code>, and other plugins' hooks, see the command as they see one Bash runs. One that
+refuses it stops it, one that rewrites it has the pane run the line as rewritten, and
+a question one raises is put to you by the mod (Claude Code opens no dialog for a
+plugin's own call). A <code>PreToolUse</code> hook that allows a command does not spare the
+permission dialog here, and auto mode's classifier is not asked: a question is yours
+to answer. The <code>Bash</code> guard acts once Bash's own check
+has let the command run (<code>tool.run</code>), and stays out under the sandbox.</p>
+<h2 id="commands-claude-runs-without-asking">Commands Claude runs without asking <a class="anchor" href="#commands-claude-runs-without-asking" aria-label="Link to this section: Commands Claude runs without asking">#</a></h2>
+<p>While one of the skills is active, Claude runs these cc-ghostty command lines without
+asking, and no other: <code>ps</code>, <code>focus</code>, <code>next</code> and <code>doctor</code> with any arguments, <code>waiting</code>,
+<code>waiting log</code>, <code>waiting resume</code>, <code>waiting pause</code> with or without a duration, and,
+written exactly so, <code>list</code>, <code>list --all</code>, <code>list --since 72 --all</code>, <code>list --scan</code>,
+<code>list --closed</code>, <code>list --closed --all</code> and <code>list --since 168</code>. None opens or closes a
+tab or a pane, or runs a command in one: <code>focus</code> and <code>next</code> bring a tab to the front,
+<code>waiting pause</code> and <code>waiting resume</code> hold and release the automatic switches (<code>resume</code>
+also starts the watcher when it is not running), the others only read (<code>list</code> shows
+Claude an excerpt of each interrupted session's last prompt and reply). <code>open-tab</code>,
+<code>open-tabs</code>, <code>split</code>, <code>restore</code>, <code>close</code>, <code>setup</code>, the other <code>waiting</code> actions and any
+other <code>list</code> line (a name, <code>--repo</code>, <code>--config-dir</code>…) meet Claude Code's permission
+prompt, which shows the whole command line, unless a rule of yours allows them. A
+skill's pre-approval ends at your next message after the turn that invoked it.</p>
 <h2 id="driving-ghostty">Driving Ghostty <a class="anchor" href="#driving-ghostty" aria-label="Link to this section: Driving Ghostty">#</a></h2>
 <p>One backend per platform (<code>src/cc_ghostty/ghostty/</code>).</p>
 <h3 id="macos">macOS <a class="anchor" href="#macos" aria-label="Link to this section: macOS">#</a></h3>
@@ -454,7 +614,12 @@ it), else as the only terminal in the session's directory.</li>
 terminal may control Ghostty. <code>macos-applescript = false</code> in Ghostty's config turns
 AppleScript off, and cc-ghostty with it.</li>
 <li>A split opens beside the calling session's terminal, whichever tab is selected,
-then gives the focus back to the terminal that had it.</li>
+then gives the focus back to the terminal that had it. When that terminal cannot
+be told (no title or directory of its own), the split fails and opens nothing;
+from outside any session, it splits the focused terminal.</li>
+<li>A script that fails or does not answer within 30 s ends the command with one line
+(a refused Automation permission is named), and <code>close</code> then leaves the session
+recorded as running.</li>
 <li>Process information comes from <code>ps</code> (there is no <code>/proc</code>): one per process, or,
 for a poll looking at many (the watcher, a tab's launcher, <code>signal</code>), one table of
 every process. Claude Code's <code>procStart</code> cannot be compared with what <code>ps</code> gives,
@@ -464,16 +629,18 @@ the entry: after a crash and a reboot, its pid may name another process.</li>
 <h3 id="linux">Linux <a class="anchor" href="#linux" aria-label="Link to this section: Linux">#</a></h3>
 <p>Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):</p>
 <ul>
-<li><code>ghostty +new-tab -e CMD</code> runs CMD in a new tab of the <strong>focused</strong> window. The D-Bus
-<code>new-tab</code> action ignores the command.
-So a tab asked for from a session opens after that session's surface is presented
-(<code>present-surface</code>), once: in its window, with several open, not the one last used.</li>
+<li><code>ghostty +new-tab --surface-id=ID -e CMD</code> runs CMD in a new tab of the window of
+terminal ID, whichever window has the focus, after that window's selected tab. So a
+tab asked for from a session goes to that session's window, even when the user moves
+to another window while it opens; the session's surface is presented first
+(<code>present-surface</code>), once, so that the tab opens next to it.</li>
 <li>A freshly opened window does not reliably get focus. So restoring opens a new window
-whose first tab runs a bootstrap script: the tab focuses its own surface once (D-Bus
-<code>present-surface</code> with <code>$GHOSTTY_SURFACE_ID</code>), opens the sibling tabs, then resumes
+whose first tab runs a bootstrap script: the tab opens its sibling tabs in its own
+window (<code>--surface-id</code> its <code>$GHOSTTY_SURFACE_ID</code>), brings itself back, then resumes
 its own session.</li>
-<li>Tabs are lazy: a tab's process starts only once the tab is shown, so each new tab
-keeps the focus for a moment before the next one opens.</li>
+<li>Tabs are lazy: a tab's process starts only once the tab is shown. A new tab shows as
+it opens, until the next one does, so each keeps it for a moment before the next one
+opens.</li>
 <li>A session's tab is found through the <code>GHOSTTY_SURFACE_ID</code> of its process
 (<code>/proc/&lt;pid&gt;/environ</code>); <code>focus</code> presents that surface.</li>
 <li>The D-Bus <code>split-*</code> actions of a window take no command: a new pane runs the
@@ -483,7 +650,8 @@ a split, cc-ghostty writes the session's command to a pending script
 (<code>pane-pending.sh</code>, with a deadline), points <code>command</code> at a dispatcher
 (<code>ghostty-pane.sh</code>), reloads the config (D-Bus <code>reload-config</code>), brings this
 session's pane to the front, splits its window, waits for the pending script to be
-taken, then empties <code>command</code> and reloads again. The dispatcher takes the pending
+taken, then empties <code>command</code> and reloads again; a script no pane took within
+10 s is taken back and the split fails. The dispatcher takes the pending
 script by renaming it and runs it in a login shell, unless its deadline is past;
 with nothing pending it gives a login shell. A lock keeps two splits apart; a tab
 you would open in that instant would start the session instead of the pane.</li>
@@ -502,14 +670,18 @@ gives a tab's surface, so a plain shell tab, or a title several tabs share, stay
 behind.</li>
 <li>Which window object (<code>/com/mitchellh/ghostty/window/N</code>) holds the active pane comes
 from the accessibility tree (AT-SPI, over the accessibility bus), whose windows
-come in the same order. With a single window, it is not needed.</li>
+come in the same order. With a single window, it is not needed. cc-ghostty reads
+it with its own D-Bus client (<code>ghostty/a11y.py</code>, under a millisecond per look),
+asking only Ghostty: libatspi would open a direct connection to every
+application, which at-spi2-core before 2.62 never releases, and gnome-shell would
+spend its frames on the dead ones.</li>
 <li>The included file also turns off Ghostty's &quot;configuration reloaded&quot; toast
 (<code>app-notifications = no-config-reload</code>).</li>
 </ul>
 <p>New tabs run Claude by its path: claude-switch's wrapper when installed, else the
 <code>claude</code> the current session runs, since a login shell may find another one.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/how-it-works.md"><code>docs/how-it-works.md</code></a>, as of v0.8.0.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/how-it-works.md"><code>docs/how-it-works.md</code></a>, as of v0.9.0.</p>
       </article>
     </main>
 
