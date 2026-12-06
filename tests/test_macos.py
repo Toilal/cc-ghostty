@@ -35,6 +35,20 @@ def test_terminal_title_drops_claude_glyph() -> None:
     ]
 
 
+def test_a_terminal_whose_directory_is_not_known_yet_is_listed() -> None:
+    terminals = macos.parse_terminals("11\t✳ api\n12\t~\t/home\n")
+
+    assert [(t.id, t.title, t.working_directory) for t in terminals] == [
+        ("11", "api", ""),
+        ("12", "~", "/home"),
+    ]
+    assert macos.find_terminal(terminals, _session("api", "/src/api")).id == "11"  # type: ignore[union-attr]
+
+
+def test_the_listing_gives_an_unknown_directory_as_empty() -> None:
+    assert "if wd is missing value then set wd to" in macos.LIST_TERMINALS
+
+
 def test_find_terminal_of_a_command_tab() -> None:
     terminals = [macos.Terminal("21", "▶ dev", ""), macos.Terminal("22", "✳ api", "")]
 

@@ -129,6 +129,14 @@ def test_restore_reopens_interrupted_sessions_in_a_new_window(
     ghostty.screenshot("restore")
 
 
+def test_a_tab_just_opened_is_found_by_its_name(ghostty: Ghostty) -> None:
+    for n in range(10):
+        name = f"fresh{n}"
+        ghostty.cli("open-tab", str(ghostty.repo(name)))
+        ghostty.started(name)
+        assert ghostty.cli("focus", name, check=False).returncode == 0, name
+
+
 def test_split_opens_a_pane_beside_the_focused_one(ghostty: Ghostty) -> None:
     ghostty.paint("left", "#c04020")
     ghostty.paint("right", "#2040c0")
@@ -358,10 +366,9 @@ def test_waiting_to_brings_a_session_to_the_front_and_the_watcher_marks_it_visit
         15,
         "the last tab to show",
     )
-    if LINUX:
-        # The test display has no window manager to give a window the keyboard:
-        # presenting the session's window does.
-        ghostty.cli("focus", "busy")
+    # Linux's test display has no window manager to give a window the keyboard:
+    # presenting the session's window does.
+    ghostty.cli("focus", "busy")
 
     def visited(session_id: str) -> bool:
         found = attention.recorded(session_id)
