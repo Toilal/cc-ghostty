@@ -321,7 +321,8 @@ Five seconds later, with no input since, the watcher focuses that session
 switches' trail (`waiting/trail.json`: the sessions the switches went through and
 where the user stands, cleared once nothing waits). Any input in between calls it
 off: a key or a mouse move (the idle time drops), a key typed in that session's
-prompt, or a draft already there (`cc-ghostty waiting cancel`). After a switch, or a
+prompt, or a draft already there (`cc-ghostty waiting cancel`), which the mod knows
+from the box's edits and one read of it as it loads, never polling the box. After a switch, or a
 switch called off, the next one waits for the user to act and be idle again.
 
 A switch with no input at all for 30 seconds after it is undone: announced 25 seconds

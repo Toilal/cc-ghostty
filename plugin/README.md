@@ -78,8 +78,9 @@ nothing anywhere.
     (`$.session.send`, local; to a session of another Claude account, through that
     session's socket in `$XDG_RUNTIME_DIR/cc-socks/`); a task handed to a new tab is
     that tab's first prompt, written to its record (see below);
-  - checks whether the prompt box holds a draft, to call off an automatic switch,
-    without keeping what it says;
+  - tells whether the prompt box holds a draft, to call off an automatic switch and
+    let the keypad's digits type: from the box's edits, and one read of the box as
+    the mod loads, without keeping what it says;
   - writes the time of your last keystroke in the prompt box to its state directory,
     which the watcher counts as input, as it does any key, and runs
     `/reload-plugins` in each session when you run `cc-ghostty waiting reload`;
