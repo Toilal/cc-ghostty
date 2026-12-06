@@ -49,9 +49,9 @@ function tabLabels(sessions: readonly TabSession[]): string[] {
 
 const HANDED_OVER_BY = { plugin: 'ghostty', key: 'handedOverBy' } as const
 
-/** Deliveries that may carry a task from another session, its model's or a plugin's
- * send: not a relay's event, whose text a third party may have written. */
-export const PEER_ORIGINS: ReadonlySet<string> = new Set(['peer', 'peer-send-message'])
+/** How long a session that handed a task over may be reported to, counted from the
+ * hand-over or from the last report delivered to it. */
+const REPORTS_FOR_MS = 24 * 60 * 60 * 1000
 
 const TASK_HEADING = 'Task handed over'
 
@@ -65,18 +65,24 @@ const taskHeading = (here: string | null) =>
  * of the task, read back from the message carrying it. */
 const reportBackTo = (id: string) => `with the ${REPORT_TOOL} tool, session_id "${id}"`
 
-export const REPORT_BACK_TO = new RegExp(reportBackTo('([^"]+)'), 'g')
+const REPORT_BACK_TO = new RegExp(reportBackTo('([^"]+)'), 'g')
 
 export async function rememberHandedOverBy($: EngineInterface, id: string): Promise<void> {
   const { value = {} } = await $.state.get(HANDED_OVER_BY)
-  await $.state.set(HANDED_OVER_BY, { ...value, [id]: await $.clock.now() }, { lasts: 'transcript' })
+  const now = await $.clock.now()
+  const lasting = Object.entries(value).filter(([, at]) => now - at <= REPORTS_FOR_MS)
+  await $.state.set(HANDED_OVER_BY, { ...Object.fromEntries(lasting), [id]: now }, { lasts: 'transcript' })
 }
 
-/** Whether `id` handed this session a task: in a message it got, or through the tab
- * cc-ghostty opened for it (`CC_GHOSTTY_HANDED_OVER_BY`). */
+/** Whether `id` handed this session a task: through the tab cc-ghostty opened for it
+ * (`CC_GHOSTTY_HANDED_OVER_BY`), or in a message it got within REPORTS_FOR_MS. */
 export async function handedOverBy($: EngineInterface, id: string): Promise<boolean> {
+  if (!id) return false
+  if ((await $.env.get('CC_GHOSTTY_HANDED_OVER_BY')) === id) return true
   const { value = {} } = await $.state.get(HANDED_OVER_BY)
-  return id in value || (await $.env.get('CC_GHOSTTY_HANDED_OVER_BY')) === id
+  // `in` would answer for `constructor` and every other inherited name.
+  const at: unknown = Object.prototype.hasOwnProperty.call(value, id) ? value[id] : undefined
+  return typeof at === 'number' && (await $.clock.now()) - at <= REPORTS_FOR_MS
 }
 
 /** Asks where work on `root` goes, unless the user chose this session for it
@@ -313,13 +319,18 @@ export async function registerReportTool($: EngineInterface): Promise<void> {
 }
 
 /** A task handed over by an open tab arrives as a message: the session it names is
- * remembered, for report_back to deliver to. */
+ * remembered, for report_back to deliver to. Only a message this plugin composed
+ * counts, and only a task: a model's own message, or a report, whose body is a
+ * model's text too, may name any session. The plugin's name is the sender's claim,
+ * good between one user's sessions and no further. */
 export async function noteTaskSender(
   $: EngineInterface,
-  e: { text: string; agentId?: string; origin: { kind: string } },
+  e: { text: string; agentId?: string; origin: { kind: string; plugin?: string } },
 ): Promise<void> {
+  if (e.agentId !== undefined || e.origin.kind !== 'peer' || e.origin.plugin !== $.plugin.name) return
+  if (!e.text.trimStart().startsWith(TASK_HEADING)) return
   const id = [...e.text.matchAll(REPORT_BACK_TO)].pop()?.[1]
-  if (id && e.agentId === undefined && PEER_ORIGINS.has(e.origin.kind)) await rememberHandedOverBy($, id)
+  if (id) await rememberHandedOverBy($, id)
 }
 
 export type HandOverInput = { repo_path: string; prompt: string; where?: unknown }
@@ -364,7 +375,9 @@ export async function serveReportBack($: EngineInterface, s: Session, input: Rep
     to: { sessionId: input.session_id },
     text: `${REPORT_HEADINGS[status]}${to}:\n\n${input.report}`,
   })
-  return sent.isDelivered ? 'Report sent.' : `The report was not delivered: ${sent.reason}`
+  if (!sent.isDelivered) return `The report was not delivered: ${sent.reason}`
+  await rememberHandedOverBy($, input.session_id).catch(() => undefined)
+  return 'Report sent.'
 }
 
 export type GuardedCall = { tool: string; agentId?: string } & Record<string, unknown>
