@@ -13,7 +13,7 @@ and links to `main` only: a feature's site commit is pushed once the feature is 
   at each release, the `site` job of the `ci` workflow removes the folder, renders
   the released tag's markdown with that tag's `.github/scripts/site_docs.py` and
   pushes the result here. To change a page's text, change the markdown on `develop`.
-  The pages' paths are public (`llms.txt`, `sitemap.xml`, the footers): keep them.
+  The pages' paths are public (`llms.txt`, `sitemap.xml`, the home page): keep them.
 - `docs.template.html`, `docs.css`: the look of those pages. The script fills the
   template's tags, read as Mustache reads them: `{{title}}`, `{{description}}`,
   `{{canonical}}`, `{{root}}` (the way up to this folder), `{{{content}}}`,

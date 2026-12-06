@@ -30,15 +30,13 @@ const watcher = new IntersectionObserver(
       if (entry.isIntersecting) showing.add(entry.target.id)
       else showing.delete(entry.target.id)
     }
-    const first = [...tabs.keys()].find(id => showing.has(id))
-    if (first) select(first)
+    const first = sections.find(section => showing.has(section.id))
+    if (first) select(first.id)
   },
   { rootMargin: '-30% 0px -60% 0px' },
 )
-for (const id of tabs.keys()) {
-  const section = document.getElementById(id)
-  if (section) watcher.observe(section)
-}
+const sections = [...document.querySelectorAll('main > section[id]')]
+for (const section of sections) watcher.observe(section)
 
 const video = document.querySelector('.demo video')
 if (video && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
