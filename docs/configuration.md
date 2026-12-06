@@ -26,7 +26,8 @@ echo '{"auto_switch": "all", "band": "above"}' \
   | claude plugin configure ghostty@cc-ghostty --values-stdin
 ```
 
-Options left out keep their values. The mod reads the options as it loads: a session
+Options left out keep their values. `--values-stdin` reads strings only: set the list
+options (`run_commands_also`, `run_commands_never`) in `/plugin configure`. The mod reads the options as it loads: a session
 started afterwards gets them, a running one after `/reload-plugins`. `same_account`
 is read by the hooks, which record it with the session: in a running session, it
 applies after the next turn.
@@ -43,7 +44,7 @@ Set by cc-ghostty for the processes it starts, not meant to be set by hand:
 
 | Variable | Use |
 | --- | --- |
-| `CC_GHOSTTY_RUN_ID` | the record of a tab or pane cc-ghostty opened, for its launcher; the mod leaves the session there unnamed |
+| `CC_GHOSTTY_RUN_ID` | the record of a tab or pane cc-ghostty opened, for its [launcher](how-it-works.md#tabs-cc-ghostty-opens); the mod leaves the session there unnamed |
 | `CC_GHOSTTY_HANDED_OVER_BY` | the session that handed over the task a new tab was opened for: the one its reports go to |
 | `CC_GHOSTTY_COMMAND` | a tab's command line, handed to `/bin/sh` by a login shell that is not sh-like (fish…), and unset before the command runs |
 | `CC_GHOSTTY_HISTORY` | the command a stopped tab's shell puts in its history |
@@ -62,6 +63,8 @@ log) and the files it hands Ghostty in one directory:
 14 days after their session or tab ended, and only the last 50 layout snapshots are
 kept.
 
-Each file is written whole, through a temporary file beside it, under its
-directory's lock (`.lock`). A record that cannot be read counts as absent, and a
-line in `rejected.log` names it, once per version of the file.
+The directory and those under it are private (`0700`), and so are its files (`0600`;
+`0700` for the scripts it hands Ghostty), whatever the umask. Each file is written
+whole, through a temporary file beside it, under its directory's lock (`.lock`). A
+record that cannot be read counts as absent, and a line in `rejected.log` names it,
+once per version of the file.
