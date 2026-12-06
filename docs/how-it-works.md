@@ -384,10 +384,21 @@ Claude Code's decision for the same command run with Bash. The mod answers
 brings its permission dialog first (refused where nobody can be asked), one a deny rule
 covers never starts. Under the sandbox, an allow that no rule of yours gives is asked
 about too: a pane runs outside the sandbox. The `Bash` guard acts once Bash's own check
-has let the command run (`tool.run`), and stays out under the sandbox. The skills allow
-unprompted only the cc-ghostty commands that start nothing (`ps`, `focus`, `next`,
-`waiting`, `list`, `doctor`); `open-tab`, `open-tabs`, `split`, `restore`, `close` and
-`setup` meet Claude Code's permission prompt, which shows the whole command line.
+has let the command run (`tool.run`), and stays out under the sandbox.
+
+While one of the skills is active, Claude runs these cc-ghostty command lines without
+asking, and no other: `ps`, `focus`, `next` and `doctor` with any arguments, `waiting`,
+`waiting log`, `waiting resume`, `waiting pause` with or without a duration, and,
+written exactly so, `list`, `list --all`, `list --since 72 --all`, `list --scan`,
+`list --closed`, `list --closed --all` and `list --since 168`. None opens or closes a
+tab or a pane, or runs a command in one: `focus` and `next` bring a tab to the front,
+`waiting pause` and `waiting resume` hold and release the automatic switches (`resume`
+also starts the watcher when it is not running), the others only read (`list` shows
+Claude an excerpt of each interrupted session's last prompt and reply). `open-tab`,
+`open-tabs`, `split`, `restore`, `close`, `setup`, the other `waiting` actions and any
+other `list` line (a name, `--repo`, `--config-dir`…) meet Claude Code's permission
+prompt, which shows the whole command line, unless a rule of yours allows them. A
+skill's pre-approval ends at your next message after the turn that invoked it.
 
 ## Driving Ghostty
 
