@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -120,3 +121,41 @@ def test_no_accessibility_bus_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(dbus, "call", fail)
 
     assert a11y.windows(42) is None
+
+
+def _bus_at(monkeypatch: pytest.MonkeyPatch, address: str) -> None:
+    def call(*args: str) -> list[Any]:
+        assert args[4] == "GetAddress"
+        return [address]
+
+    monkeypatch.setattr(dbus, "session_address", lambda: "unix:path=/session")
+    monkeypatch.setattr(dbus, "call", call)
+
+
+def test_a_socket_gone_is_told(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _bus_at(monkeypatch, f"unix:path={tmp_path / 'at-spi' / 'bus'},guid=1")
+
+    assert "log out and back in" in (a11y.unreachable() or "")
+
+
+@pytest.mark.parametrize("abstract", [False, True])
+def test_a_socket_there_is_no_reason(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, abstract: bool
+) -> None:
+    (tmp_path / "bus").touch()
+    kind = "abstract=/tmp/a11y" if abstract else f"path={tmp_path / 'bus'}"
+    _bus_at(monkeypatch, f"unix:{kind},guid=1")
+
+    assert a11y.unreachable() is None
+
+
+def test_no_accessibility_service_is_no_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail(*args: str) -> list[Any]:
+        raise dbus.Error("no bus")
+
+    monkeypatch.setattr(dbus, "session_address", lambda: "unix:path=/session")
+    monkeypatch.setattr(dbus, "call", fail)
+
+    assert a11y.unreachable() is None

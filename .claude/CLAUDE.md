@@ -335,6 +335,12 @@ Ghostty:
   gnome-shell and every GTK3 app, and gnome-shell, iterating every frame, ends up
   at 100 % of a core. Ask the bus for apps' pids (`GetConnectionUnixProcessID`) and
   call Ghostty alone; GTK4 refuses direct connections.
+- The accessibility bus's address (`org.a11y.Bus` `GetAddress` on the session bus)
+  is `unix:path=$XDG_RUNTIME_DIR/at-spi/bus` (at-spi2-core 2.60). An
+  `at-spi-bus-launcher` that another session bus activates in the same runtime
+  directory binds that path over the desktop's socket and removes the file as it
+  stops: the desktop's bus runs on, out of reach of every process not yet connected
+  to it, until the user logs in again (`a11y.unreachable` tells it).
 - GNOME's idle time: `org.gnome.Mutter.IdleMonitor` `GetIdletime` on
   `/org/gnome/Mutter/IdleMonitor/Core` (ms, keyboard and mouse, Wayland too). A tty's
   atime is no substitute: the kernel updates it at most every few seconds.

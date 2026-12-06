@@ -236,10 +236,10 @@ def test_a_runtime_directory_without_a_bus_socket_is_no_session_bus(
 
 
 def test_addresses() -> None:
-    assert dbus._socket_path("unix:path=/run/user/1/bus") == "/run/user/1/bus"
-    assert dbus._socket_path("unix:abstract=/tmp/dbus-x,guid=1") == "\0/tmp/dbus-x"
+    assert dbus.socket_path("unix:path=/run/user/1/bus") == "/run/user/1/bus"
+    assert dbus.socket_path("unix:abstract=/tmp/dbus-x,guid=1") == "\0/tmp/dbus-x"
     with pytest.raises(dbus.Error):
-        dbus._socket_path("tcp:host=localhost,port=1")
+        dbus.socket_path("tcp:host=localhost,port=1")
 
 
 IDLE_TIME = (2, "t", struct.pack("<Q", 12058))

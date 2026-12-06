@@ -146,7 +146,7 @@ class _Reader:
         return [self.value(t) for t in _types(signature)]
 
 
-def _socket_path(address: str) -> str:
+def socket_path(address: str) -> str:
     for entry in address.split(";"):
         transport, _, options = entry.partition(":")
         if transport != "unix":
@@ -166,7 +166,7 @@ class Connection:
         self._buffer = b""
         self._serial = 0
         try:
-            self._sock.connect(_socket_path(address))
+            self._sock.connect(socket_path(address))
             self._sock.sendall(
                 b"\0AUTH EXTERNAL " + str(os.getuid()).encode().hex().encode() + b"\r\n"
             )

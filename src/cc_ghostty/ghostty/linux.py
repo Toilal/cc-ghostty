@@ -245,6 +245,9 @@ def active_window_path() -> str:
         return paths[0]
     windows = accessible_windows()
     if windows is None or len(windows) != len(paths):
+        why = a11y.unreachable() if windows is None else None
+        if why:
+            raise Unsupported(f"cannot tell which Ghostty window is active: {why}")
         raise Unsupported(
             "cannot tell which Ghostty window is active: the accessibility bus "
             "does not answer"
