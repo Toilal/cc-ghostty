@@ -177,7 +177,10 @@ in CI): python-semantic-release derives versions and the changelog from them.
 ## Adding a command
 
 Declare the command and its options in `cli.build_parser()` with `_add_command`, and
-write `commands/<name>.py` with `run(args: argparse.Namespace) -> int`. `cli.py` imports
+write `commands/<name>.py` with `run(args: argparse.Namespace) -> int`. A command the
+plugin runs for itself takes `internal=True`, which leaves it out of `--help`'s list,
+and is named in the Internal section of `docs/cli.md`; any other is documented there
+with the user's. `cli.py` imports
 nothing of the package but `__version__`: a command's module is imported only when it
 runs (hooks run `hook` on every session start and end), so keep its imports to what
 it needs and never import `cc_ghostty.commands` from library modules.
