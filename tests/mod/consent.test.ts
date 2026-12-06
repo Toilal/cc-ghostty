@@ -1,5 +1,5 @@
 import type { On } from 'claude-code'
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 const RUN_TOOL = 'mcp__ghostty__run_in_terminal'
 const HAND_OVER = 'mcp__ghostty__hand_over'
@@ -10,8 +10,8 @@ const ALLOWED = { decision: 'allow', rule: 'Bash(npm run dev:*)' } as const
 
 const ran = (stdout: string) => ({ exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
 
-/** The machine a session sees: inside Ghostty, `bash` standing for Claude Code's
- * verdict on a command run with Bash, every cc-ghostty run recorded.
+/** The machine a session sees: inside Ghostty, in /work/web, `bash` standing for
+ * Claude Code's verdict on a command run with Bash, every cc-ghostty run recorded.
  * `answer`: the user's to every question, the first option when not given. */
 function machine(
   on: On,
@@ -21,6 +21,7 @@ function machine(
   const runs: string[][] = []
   const asked: { question: string; labels: string[] }[] = []
   const checked: string[] = []
+  mock.clock(on, { now: 1_000_000 })
   on('env.get', (_, e) => ({ value: e.name === 'GHOSTTY_SURFACE_ID' ? '1a' : e.name === 'HOME' ? '/home/user' : undefined }))
   on('settings.read', () => ({ value: options.sandbox ? { sandbox: { enabled: true } } : {} }))
   on('session.cwd', () => ({ value: '/work/web' }))
@@ -34,7 +35,8 @@ function machine(
   on('process.run', (_, e) => {
     runs.push(e.argv.slice(2))
     if (e.argv[2] === 'route') {
-      return { value: ran(JSON.stringify({ root: '/work/api', sessions: [] })) }
+      const root = (e.argv[3] ?? '').split('/').slice(0, 3).join('/')
+      return { value: ran(JSON.stringify({ root, sessions: [], temporary: false })) }
     }
     return { value: ran('') }
   })
@@ -136,6 +138,81 @@ test('hand_over to a new tab starts it once the user says so', async ($, on) => 
   expect(m.asked).toHaveLength(1)
   expect(m.started()).toHaveLength(1)
   expect(m.started()[0]).toContain('open-tab')
+})
+
+test('with a directory outside the session\'s, Bash is asked about the command behind a cd to it, quoted', async ($, on) => {
+  const m = machine(on, ALLOWED)
+
+  await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', directory: "/srv/it's here", where: 'tab' })
+  await $.tool.call({ tool: RUN_TOOL, command: 'make watch', directory: 'packages/app', where: 'tab' })
+  await $.tool.call({ tool: RUN_TOOL, command: 'npm start', directory: '~/site', where: 'tab' })
+
+  expect(m.checked).toEqual([
+    "cd '/srv/it'\\''s here' && npm run dev",
+    "cd '/work/web/packages/app' && make watch",
+    "cd '/home/user/site' && npm start",
+  ])
+  expect(m.started().map(r => r.slice(0, 4))).toEqual([
+    ['open-tab', "/srv/it's here", '--run', 'npm run dev'],
+    ['open-tab', '/work/web/packages/app', '--run', 'make watch'],
+    ['open-tab', '/home/user/site', '--run', 'npm start'],
+  ])
+})
+
+test('with no directory, or the session\'s own, Bash is asked about the command alone', async ($, on) => {
+  const m = machine(on, ALLOWED)
+
+  await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', where: 'tab' })
+  await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', directory: '/work/web', where: 'tab' })
+  await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', directory: '.', where: 'tab' })
+  await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', directory: '/work/web/', where: 'tab' })
+
+  expect(m.checked).toEqual(['npm run dev', 'npm run dev', 'npm run dev', 'npm run dev'])
+  expect(m.started()).toHaveLength(4)
+})
+
+test('a command Claude Code refuses from its directory never starts there', async ($, on) => {
+  const m = machine(on, { decision: 'deny', reason: 'outside the working directories' })
+
+  const done = await $.tool.call({ tool: RUN_TOOL, command: 'npm install', directory: '/srv/site', where: 'tab' })
+
+  expect(m.started()).toHaveLength(0)
+  expect(done.text).toContain("refuses `cd '/srv/site' && npm install` as a Bash call: outside the working directories")
+})
+
+test('a directory in another repository raises the hand-over question, then not again once kept here', async ($, on) => {
+  const m = machine(on, ALLOWED)
+  const run = { tool: RUN_TOOL, command: 'npm run dev', directory: '/work/api', where: 'tab' } as const
+
+  await $.tool.call(run)
+  await $.tool.call(run)
+
+  expect(m.asked.map(q => q.labels)).toEqual([['Keep working here', 'Open a new tab']])
+  expect(m.asked[0]?.question).toStartWith('This is work on api, outside web')
+  expect(m.started().map(r => r.slice(0, 4))).toEqual([
+    ['open-tab', '/work/api', '--run', 'npm run dev'],
+    ['open-tab', '/work/api', '--run', 'npm run dev'],
+  ])
+})
+
+test('a directory in another repository handed over starts no command', async ($, on) => {
+  const m = machine(on, ALLOWED, { answer: 'Open a new tab' })
+
+  const done = await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', directory: '../api', where: 'tab' })
+
+  expect(done.deny).toStartWith('cc-ghostty: the user handed the work on /work/api over to a new Ghostty tab')
+  expect(m.started()).toHaveLength(1)
+  expect(m.started()[0]?.slice(0, 2)).toEqual(['open-tab', '/work/api'])
+  expect(m.started()[0]).not.toContain('--run')
+  expect(m.checked).toEqual([])
+})
+
+test('a directory in the session\'s repository raises no hand-over question', async ($, on) => {
+  const m = machine(on, ALLOWED)
+
+  await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', directory: 'packages/app', where: 'tab' })
+
+  expect(m.asked).toEqual([])
 })
 
 for (const raised of [{ hook: 'PreToolUse' }, { setting: 'permissions.blockReadsOutsideWorkingDirectories' }, { rule: `${RUN_TOOL}` }]) {

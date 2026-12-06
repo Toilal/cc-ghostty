@@ -193,7 +193,7 @@ export const register: Register = (on, options) => {
     return deny === undefined ? next(e) : { deny }
   }).catch(($, e, next) => next(e))
 
-  on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit', 'Bash'] }, async ($, e, next) => {
+  on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit', 'Bash', RUN_TOOL] }, async ($, e, next) => {
     const deny = await handedOverDenial($, s, o, e as unknown as GuardedCall)
     return deny === undefined ? next(e) : { deny }
   }).catch(($, e, next) => next(e))

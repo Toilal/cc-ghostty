@@ -19,7 +19,7 @@ const RUN_HERE = 'Run it here'
 const RUN_DESCRIPTION = [
   'Run, in a Ghostty pane or tab, a command that keeps running (a dev server, a watcher, `tail -f`, logs), that the user will want to watch (a long build, a deploy), or that needs a human (a login, a password, a prompt, an interactive tool).',
   'Call it instead of Bash for such commands. Without `where`, it asks the user whether to run it in a pane on the right, a pane below, a new tab, or here; follow its answer.',
-  'Claude Code asks the user before it starts when it would ask before running the same command with Bash, and refuses it when it would refuse it with Bash.',
+  'Whether it starts follows Claude Code\'s permissions for the same command run with Bash, behind a `cd` to `directory` when one is given: the user is asked first when Claude Code would ask before running it with Bash, and it is refused when Claude Code would refuse it with Bash. A `directory` in another repository asks the user where that work goes, as a change there does.',
   "A command run in a pane or tab is the user's: you cannot read its output, so do not wait for it; ask the user when you need its result.",
 ].join(' ')
 
@@ -65,22 +65,38 @@ async function sandboxed($: EngineInterface): Promise<boolean> {
   return sandbox?.enabled === true
 }
 
-/** What Claude Code decides for a command a pane or a tab would run: the same as for
- * that command run with Bash. `where` and `run_commands` pick the place, never
+const quoted = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`
+
+/** The command as a Bash call carries it, and the directory it runs in: behind a
+ * `cd` to `directory` when that is not the session's own, so that Claude Code's
+ * rules for leaving the working directories, and the hooks reading the line, see
+ * where it runs. */
+async function bashLine(
+  $: EngineInterface,
+  command: string,
+  directory?: string,
+): Promise<{ line: string; dir: string }> {
+  const cwd = await resolvePath($, '.')
+  const dir = directory ? await resolvePath($, directory) : cwd
+  return { line: dir === cwd ? command : `cd ${quoted(dir)} && ${command}`, dir }
+}
+
+/** What Claude Code decides for a command line a pane or a tab would run: the same
+ * as for that line run with Bash. `where` and `run_commands` pick the place, never
  * whether it runs. A Bash allow that may rest on the sandbox is no allow here: a pane
  * runs outside it. */
-async function commandVerdict($: EngineInterface, command: string): Promise<Verdict> {
-  const bash = await $.tool.check({ tool: 'Bash', input: { command } })
+async function commandVerdict($: EngineInterface, line: string): Promise<Verdict> {
+  const bash = await $.tool.check({ tool: 'Bash', input: { command: line } })
   if (bash.decision === 'deny') {
     return {
       decision: 'deny',
-      reason: `cc-ghostty: Claude Code refuses \`${command}\` as a Bash call${bash.reason ? `: ${bash.reason}` : '.'}`,
+      reason: `cc-ghostty: Claude Code refuses \`${line}\` as a Bash call${bash.reason ? `: ${bash.reason}` : '.'}`,
     }
   }
   if (bash.decision === 'allow' && (bash.rule || !(await sandboxed($)))) return { decision: 'allow' }
   return {
     decision: 'ask',
-    reason: `Run \`${command}\` in a Ghostty pane or tab? Claude Code would ask before running it with Bash.`,
+    reason: `Run \`${line}\` in a Ghostty pane or tab? Claude Code would ask before running it with Bash.`,
   }
 }
 
@@ -91,9 +107,10 @@ async function commandVerdict($: EngineInterface, command: string): Promise<Verd
  * verdict. */
 export async function runVerdict($: EngineInterface, own: Verdict, input: unknown): Promise<Verdict> {
   if (own.decision === 'deny') return own
-  const command = (input as { command?: unknown } | undefined)?.command
+  const { command, directory } = (input ?? {}) as { command?: unknown; directory?: unknown }
   if (typeof command !== 'string') return { decision: 'deny', reason: 'cc-ghostty: no command given.' }
-  const bash = await commandVerdict($, command)
+  const { line } = await bashLine($, command, typeof directory === 'string' ? directory : undefined)
+  const bash = await commandVerdict($, line)
   const raised = own.decision === 'ask' && Boolean(own.rule || own.hook || own.setting || own.plugin)
   return raised && bash.decision !== 'deny' ? own : bash
 }
@@ -156,11 +173,11 @@ export async function serveRunInTerminal(
   const { target, words }: { target: RunTarget; words?: string } =
     said && said !== 'ask' ? { target: said } : await pickRunTarget($, s, o, input.command)
   if (words !== undefined) return { deny: inOwnWords(`where \`${input.command}\` should run`, words) }
+  const { line, dir } = await bashLine($, input.command, input.directory)
   if (target === 'here' || target === 'ask') {
-    s.runHere.add(input.command)
+    s.runHere.add(input.command).add(line)
     return { result: 'The user wants it run here, in this session: run it with Bash.' }
   }
-  const dir = input.directory ? await resolvePath($, input.directory) : await $.session.cwd()
   const went = await place($, target, dir, input.command, input.name)
   return { result: `Started in ${went}; the user watches it there. Do not run it again here, and do not wait for it.` }
 }

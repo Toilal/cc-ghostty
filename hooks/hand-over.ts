@@ -10,6 +10,7 @@ import type { Route, TabSession } from './cli'
 import { forgetKeptHere, keepHere, keepsHere } from './kept-here'
 import type { Options } from './options'
 import { basename, dirname } from './paths'
+import { RUN_TOOL } from './run'
 import type { Session } from './session'
 
 const TOOL_NAME = 'hand_over'
@@ -382,7 +383,14 @@ export async function serveReportBack($: EngineInterface, s: Session, input: Rep
 
 export type GuardedCall = { tool: string; agentId?: string } & Record<string, unknown>
 
-/** The cross-repository guard on a tool call that writes in another repository: why
+/** The places a guarded call works in: the paths a write touches, or the directory
+ * run_in_terminal runs its command in. */
+function workedIn(e: GuardedCall): string[] {
+  if (e.tool !== RUN_TOOL) return toolTargets(e)
+  return typeof e.directory === 'string' && e.directory ? [e.directory] : []
+}
+
+/** The cross-repository guard on a tool call that works in another repository: why
  * it is denied once the user handed that work over, answered in their own words or
  * chose a tab that failed to open; undefined to let it through. Each repository is
  * asked about once, the first handed over ending the call. */
@@ -393,14 +401,15 @@ export async function handedOverDenial(
   e: GuardedCall,
 ): Promise<string | undefined> {
   if (e.agentId !== undefined || !(await asksHandOver($, o))) return undefined
-  const targets = toolTargets(e)
+  const targets = workedIn(e)
   if (!targets.length) return undefined
   const here = await currentRoot($, s)
+  const namesDirectories = e.tool === 'Bash' || e.tool === RUN_TOOL
   const asked = new Set<string>()
   for (const raw of targets) {
     const path = await resolvePath($, raw)
     if (here && (path === here || path.startsWith(`${here}/`))) continue
-    const dir = e.tool === 'Bash' ? path : dirname(path)
+    const dir = namesDirectories ? path : dirname(path)
     const found = await routeOf($, s, dir)
     // A clone in a scratchpad is read or tried out, not a project to hand over.
     if (!found.root || found.root === here || found.temporary || asked.has(found.root)) continue
