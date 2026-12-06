@@ -137,8 +137,9 @@ same rule as `open-tab`). It works the name out while the session starts and que
 `/rename` right away, which Claude Code applies as soon as the session is ready; until
 then the tab shows Claude Code's default name (`<directory>-<hex>`), which is replaced.
 A name of your own (`claude --name`, `/rename`) is kept, and so is a resumed
-session's, named or not: the mod leaves alone a session that starts with a
-conversation (`claude --resume`, `--continue`, `restore`). Sessions in the tabs
+session's, named or not: the mod names only a session Claude Code started afresh
+(`SessionStart`'s `source` is `startup`), never one resumed or forked (`claude
+--resume`, `--continue`, `restore`), and reads none of its conversation to tell. Sessions in the tabs
 cc-ghostty opens are named when it opens them (`claude --name`), or resumed: the
 launcher sets `CC_GHOSTTY_RUN_ID` for their command, and the mod leaves them alone too.
 The `auto_name` plugin option turns it off (no `auto-name` process, no `/rename`), and
