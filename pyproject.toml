@@ -45,6 +45,7 @@ lint = [
 test = [
     "pytest",
     "pytest-cov",
+    { include-group = "site" },  # tests/test_site_docs.py renders the documents
 ]
 dev = [
     { include-group = "lint" },
@@ -59,6 +60,10 @@ integration = [
 ]
 release = [
     "python-semantic-release>=10.7.0",
+]
+# .github/scripts/site_docs.py, which renders the documents into the site's pages.
+site = [
+    "markdown-it-py[linkify]",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -136,7 +141,7 @@ required-imports = ["from __future__ import annotations"]
 [tool.mypy]
 # The oldest mypy checks for; the CI runs the tests on 3.9 too.
 python_version = "3.10"
-files = ["src"]
+files = ["src", ".github/scripts/site_docs.py"]
 strict = true
 
 [tool.pytest.ini_options]
