@@ -311,15 +311,23 @@ but `OPEN_TABS`: `if application "Ghostty" is not running then return ""`.
 Ghostty:
 
 - `ghostty +new-tab -e CMD` and `ghostty +new-window -e CMD` run CMD. The D-Bus actions
-  `new-tab` (`(tas)`) and `new-window-command` **ignore the command** and open the
-  default shell.
-- `+new-tab` targets the **focused** window. A window opened with `+new-window` does not
+  `new-tab` (`(tas)`: a surface id, then the arguments) and `new-window-command`
+  (`as`) run a command only after a `-e` among their arguments, as the CLI sends it;
+  without one they open the default shell.
+- `+new-tab` opens the tab in the window of `--surface-id` (hex, as
+  `GHOSTTY_SURFACE_ID`), whichever window has the focus; without the option, the
+  `GHOSTTY_SURFACE_ID` of its own environment stands for it (from a terminal, the
+  tab goes to that terminal's window), and with neither, the **focused** window
+  takes it. The tab goes after the target window's selected tab (the default
+  `window-new-tab-position = current`). A window opened with `+new-window` does not
   reliably get focus, hence the bootstrap script run as the new window's first tab.
 - Each terminal gets `GHOSTTY_SURFACE_ID` (hex). D-Bus `present-surface` takes it as a
   `uint64`: `printf %u "$GHOSTTY_SURFACE_ID"`.
-- **Tabs are lazy**: a tab's process starts only once the tab is shown. Re-presenting the
-  bootstrap surface between `+new-tab` calls hides each new tab before it starts. Present
-  once, then give each new tab ~0.7 s of focus.
+- **Tabs are lazy**: a tab's process starts only once the tab is shown. A new tab is
+  selected as it opens, in a window with the focus or not; the next one opened before
+  it starts hides it (of five D-Bus `new-tab`s in a row only the last started), and so
+  does re-presenting the bootstrap surface between `+new-tab` calls. Give each new tab
+  ~0.7 s.
 - No config option disables the laziness, and no D-Bus action switches tabs. Per-window
   objects `/com/mitchellh/ghostty/window/N` expose `new-tab`, `close-tab`, `close`,
   splits… (`close` with no running process closes without confirmation).

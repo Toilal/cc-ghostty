@@ -2,15 +2,20 @@
 
 What works on Ghostty 1.4 GTK, and the traps around it:
 - `ghostty +new-tab -e CMD` / `+new-window -e CMD` run CMD. The equivalent D-Bus
-  actions (`new-tab`, `new-window-command`) silently ignore the command.
-- `+new-tab` targets the focused window, and a new window does not reliably get focus.
-- A tab only spawns its process once it has been shown.
+  actions (`new-tab`, `new-window-command`) run a command only after a `-e` among
+  their arguments, as the CLI sends it, and ignore one without.
+- `+new-tab --surface-id=ID` opens the tab in the window of terminal ID, whichever
+  window has the focus, after that window's selected tab. Without it, the
+  `GHOSTTY_SURFACE_ID` of its environment stands for ID, and outside a terminal the
+  focused window takes the tab. A new window does not reliably get focus.
+- A tab only spawns its process once it has been shown: a new tab is selected as it
+  opens, and the next one opened before it starts hides it.
 - The D-Bus `split-*` actions of a window take no command: they open `command` of the
   config, which `reload-config` re-reads.
 
 So filling a new window takes a bootstrap script run as the window's first tab: it
-focuses its own surface once, then opens each sibling tab and lets it keep focus long
-enough to start. And a pane running a command takes a config file Ghostty includes
+opens each sibling tab in its own window and lets it show long enough to start.
+And a pane running a command takes a config file Ghostty includes
 (`config-file = ?<state dir>/ghostty-pane.conf`, added once by `cc-ghostty setup`):
 for the split's instant it sets `command` to a dispatcher script that runs the
 pending pane once. A split killed midway leaves that `command` in place: the
@@ -357,15 +362,13 @@ def bootstrap_script(commands: Sequence[str], done: Path | None = None) -> str:
     """The first tab of a new window: opens its sibling tabs, then runs its own
     command; touches `done` once the siblings are open."""
     first, *others = commands
-    lines = [
-        "#!/usr/bin/env bash",
-        'rm -f -- "$0"',
-        present_surface_command(),
-        "sleep 0.5",
-    ]
+    lines = ["#!/usr/bin/env bash", 'rm -f -- "$0"']
     for command in others:
         tab_argv = " ".join(shlex.quote(a) for a in _shell_argv(command))
-        lines += [f"ghostty +new-tab -e {tab_argv}", f"sleep {TAB_START_DELAY}"]
+        lines += [
+            f'ghostty +new-tab --surface-id="$GHOSTTY_SURFACE_ID" -e {tab_argv}',
+            f"sleep {TAB_START_DELAY}",
+        ]
     if done is not None:
         lines.append(f"(umask 077; : > {shlex.quote(str(done))})")
     lines += [present_surface_command(), f"exec {shlex.join(_shell_argv(first))}", ""]
@@ -382,17 +385,19 @@ class LinuxBackend:
         absent = [c for c in ("ghostty", "gdbus") if shutil.which(c) is None]
         return f"{' and '.join(absent)} not found" if absent else None
 
-    def _new_tab(self, command: str) -> None:
+    def _new_tab(self, command: str, beside: str | None) -> None:
+        into = [f"--surface-id={beside}"] if beside else []
         _run(
-            ["ghostty", "+new-tab", "-e", *_shell_argv(command)],
+            ["ghostty", "+new-tab", *into, "-e", *_shell_argv(command)],
             GHOSTTY_TIMEOUT,
             "ghostty +new-tab",
         )
 
     def open_tabs(self, commands: Sequence[str], target: Target) -> None:
         if target == "current-window":
+            caller = _caller_surface()
             for command in commands:
-                self._new_tab(command)
+                self._new_tab(command, caller)
                 time.sleep(TAB_START_DELAY)
             return
         stem = registry.state_dir() / "plans" / f"restore-{time.time_ns()}"
@@ -405,7 +410,8 @@ class LinuxBackend:
             GHOSTTY_TIMEOUT,
             "ghostty +new-window",
         )
-        # `+new-tab` follows the focus: let this window fill up before another opens.
+        # Panes go into these tabs, and the window's last step brings its first tab
+        # back: let it fill up before anything else opens.
         deadline = time.monotonic() + 5 + TAB_START_DELAY * len(commands)
         while not done.exists() and time.monotonic() < deadline:
             time.sleep(0.1)
@@ -502,8 +508,8 @@ class LinuxBackend:
         surface = _caller_surface()
         if surface:
             self.present_surface(surface)
-            # Presenting is asynchronous: a `+new-tab` right after it would go to the
-            # window focused before.
+            # Presenting is asynchronous: a `+new-tab` right after it would open after
+            # the tab selected before.
             time.sleep(CALLER_FOCUS_DELAY)
         return bool(surface)
 
