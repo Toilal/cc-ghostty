@@ -62,8 +62,8 @@ ANSWER_STAY_SECONDS = 10.0
 # step down stands.
 HAND_OVER_SECONDS = 10.0
 LOCK_POLL_SECONDS = 0.1
-# The command line of the watchers up to 0.8.0, which record nothing of themselves
-# and heed no request to step down.
+# What ends the command line of the watchers up to 0.8.0, which record nothing of
+# themselves and heed no request to step down.
 _UNRECORDED_WATCHER = "from cc_ghostty.cli import main; sys.exit(main(['watch']))"
 _VERSION = re.compile(r"\d+(?:\.\d+)*")
 
@@ -746,7 +746,7 @@ def _end_unrecorded() -> bool:
     """Ends the watchers that record nothing of themselves (0.8.0 and before, which
     heed no request), found by their command line; whether there was one."""
     ended = False
-    for pid in procs.commands_holding(_UNRECORDED_WATCHER):
+    for pid in procs.commands_ending(_UNRECORDED_WATCHER):
         if not _same_state_dir(pid):
             continue
         with suppress(OSError):

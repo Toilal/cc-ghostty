@@ -1540,7 +1540,7 @@ def started(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 
     monkeypatch.setattr(watcher, "ensure_watching", real_ensure_watching)
     monkeypatch.setattr(subprocess, "Popen", popen)
-    monkeypatch.setattr(procs, "commands_holding", lambda text: [])
+    monkeypatch.setattr(procs, "commands_ending", lambda text: [])
     return commands
 
 
@@ -1812,6 +1812,7 @@ def test_the_user_s_processes_are_found_by_their_command_line_on_linux(
     lines = {
         "41": WATCHER_0_8_0.replace(" ", "\0", 2),
         "42": "python3\0-c\0main(['watch', '--wait', '10'])",
+        "44": f"grep\0-rn\0{watcher._UNRECORDED_WATCHER}\0src",
         str(os.getpid()): WATCHER_0_8_0,
         "self": WATCHER_0_8_0,
     }
@@ -1820,7 +1821,7 @@ def test_the_user_s_processes_are_found_by_their_command_line_on_linux(
         (tmp_path / name / "cmdline").write_text(line)
     (tmp_path / "43").mkdir()
 
-    assert procs.commands_holding(watcher._UNRECORDED_WATCHER) == [41]
+    assert procs.commands_ending(watcher._UNRECORDED_WATCHER) == [41]
 
 
 def test_the_user_s_processes_are_found_by_their_command_line_off_linux(
@@ -1831,13 +1832,14 @@ def test_the_user_s_processes_are_found_by_their_command_line_off_linux(
         [
             f"   41 {WATCHER_0_8_0}",
             "   42 python3 -c main(['watch', '--wait', '10'])",
+            f"   44 grep -rn {watcher._UNRECORDED_WATCHER} src",
             f"{os.getpid():>5} {WATCHER_0_8_0}",
         ]
     )
     monkeypatch.setattr(procs, "LINUX", False)
     monkeypatch.setattr(procs, "_run_ps", lambda *args: asked.append(args) or table)
 
-    assert procs.commands_holding(watcher._UNRECORDED_WATCHER) == [41]
+    assert procs.commands_ending(watcher._UNRECORDED_WATCHER) == [41]
     assert asked == [("-xww", "-o", "pid=,command=")]
 
 
@@ -1860,7 +1862,7 @@ def test_a_watcher_that_records_nothing_is_ended_for_the_one_started(
 ) -> None:
     asked: list[str] = []
     monkeypatch.setattr(
-        procs, "commands_holding", lambda text: asked.append(text) or [4242, 4243]
+        procs, "commands_ending", lambda text: asked.append(text) or [4242, 4243]
     )
     monkeypatch.setattr(
         procs,

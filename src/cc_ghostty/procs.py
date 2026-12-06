@@ -263,8 +263,8 @@ def environ_var(pid: int, name: str) -> str | None:
     return None
 
 
-def commands_holding(text: str) -> list[int]:
-    """The user's other processes whose command line holds `text`."""
+def commands_ending(text: str) -> list[int]:
+    """The user's other processes whose command line ends with `text`."""
     lines: dict[int, str] = {}
     if LINUX:
         for entry in PROC.iterdir():
@@ -284,7 +284,11 @@ def commands_holding(text: str) -> list[int]:
             pid, _, command = line.strip().partition(" ")
             if pid.isdigit():
                 lines[int(pid)] = command
-    return [pid for pid, line in lines.items() if text in line and pid != os.getpid()]
+    return [
+        pid
+        for pid, line in lines.items()
+        if line.rstrip().endswith(text) and pid != os.getpid()
+    ]
 
 
 def terminal_of(pid: int, terminal: str = "ghostty") -> tuple[int, str] | None:
