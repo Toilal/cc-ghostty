@@ -103,6 +103,8 @@ if (band) {
   } else {
     let at = 0
     let timer = null
+    let stopped = false
+    let inView = false
     const play = () => {
       draw(STEPS[at])
       timer = setTimeout(() => {
@@ -110,13 +112,26 @@ if (band) {
         play()
       }, STEPS[at].ms)
     }
+    const halt = () => {
+      clearTimeout(timer)
+      timer = null
+    }
+    const toggle = document.createElement('button')
+    toggle.type = 'button'
+    toggle.className = 'pause'
+    toggle.textContent = 'Pause the demo'
+    toggle.addEventListener('click', () => {
+      stopped = !stopped
+      toggle.textContent = stopped ? 'Play the demo' : 'Pause the demo'
+      if (stopped) halt()
+      else if (inView && timer === null) play()
+    })
+    band.after(toggle)
     draw(STEPS[0])
     new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && timer === null) play()
-      else if (!entry.isIntersecting && timer !== null) {
-        clearTimeout(timer)
-        timer = null
-      }
+      inView = entry.isIntersecting
+      if (inView && timer === null && !stopped) play()
+      else if (!inView && timer !== null) halt()
     }, { threshold: 0.3 }).observe(band)
   }
 }

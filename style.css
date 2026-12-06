@@ -217,6 +217,18 @@ kbd {
 .countdown .tag { color: var(--coral); }
 
 .with-demo .demo, .with-demo .band-demo { grid-column: 1 / -1; max-width: 52rem; }
+.pause {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 0.25rem 0.75rem;
+  border: 2px solid var(--frame);
+  border-radius: 8px;
+  background: none;
+  color: var(--chalk);
+  font: 500 0.85rem var(--sans);
+  cursor: pointer;
+}
+.pause:hover { border-color: var(--coral); }
 
 /* Terminal blocks: what you type and what you see */
 .term {
