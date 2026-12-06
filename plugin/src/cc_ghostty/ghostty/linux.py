@@ -78,7 +78,9 @@ def pending_pane() -> Path:
 def dispatcher_script() -> str:
     """What a terminal runs while the pane config holds a `command`: the pending
     pane, taken by renaming it (one terminal only) and run unless its deadline is
-    past; else a login shell."""
+    past; else a login shell. The pending pane is sh: a login shell of another kind
+    (fish) hands it to sh, through the environment, as no shell expands inside
+    single quotes."""
     pending = shlex.quote(str(pending_pane()))
     return f"""#!/bin/sh
 pending={pending}
@@ -86,7 +88,11 @@ taken="$pending.$$"
 if mv -f -- "$pending" "$taken" 2>/dev/null; then
     read -r _ _ until < "$taken"
     if [ "$(date +%s)" -le "${{until:-0}}" ] 2>/dev/null; then
-        exec "${{SHELL:-/bin/sh}}" -l "$taken"
+        case "${{SHELL##*/}}" in
+            sh|bash|zsh|dash|ksh|"") exec "${{SHELL:-/bin/sh}}" -l "$taken" ;;
+        esac
+        CC_GHOSTTY_PANE="$taken" exec "$SHELL" -l -c \\
+            "exec /bin/sh -c 'exec /bin/sh \\"\\$CC_GHOSTTY_PANE\\"'"
     fi
     rm -f -- "$taken"
 fi
@@ -528,8 +534,13 @@ class LinuxBackend:
             return False
         closing()
         # The tab's processes go first, so none of them runs on (e.g. into a new
-        # shell) once Claude has exited.
-        for pid in reversed(tab):
-            os.kill(pid, signal.SIGKILL)
-        os.kill(session.pid, signal.SIGTERM)
+        # shell) once Claude has exited. SIGHUP, as closing the tab would send: an
+        # editor Claude runs inside saves what it can, where SIGKILL would lose it.
+        # A shell passes SIGHUP on to its jobs: the next one may be gone already.
+        for pid, signum in [
+            *((pid, signal.SIGHUP) for pid in reversed(tab)),
+            (session.pid, signal.SIGTERM),
+        ]:
+            with suppress(ProcessLookupError):
+                os.kill(pid, signum)
         return True

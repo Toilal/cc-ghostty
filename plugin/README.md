@@ -135,7 +135,8 @@ nothing anywhere.
 - **What it stops:** only when you ask to close a session or a command tab
   (`cc-ghostty close`, the `sessions` skill): `SIGTERM` to its Claude process (for a
   command tab, its launcher) and, to
-  close its tab on Linux, `SIGKILL` to the other processes of that tab.
+  close its tab on Linux, `SIGHUP` to the other processes of that tab, as closing the
+  tab yourself would.
 - **What it changes:** nothing in Claude Code's settings or permission rules. While
   one of its skills is active, Claude runs without asking a few cc-ghostty commands
   that open or close no tab or pane (listing sessions, bringing a tab to the front,

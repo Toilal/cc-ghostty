@@ -161,19 +161,10 @@ async function pickTab(
   return { tab: open.find(o => o.label === label), words }
 }
 
-const SHOWN_CHARACTERS = 600
-const SHOWN_LINES = 12
-
-/** The task as the question shows it: whole when short, else its beginning, with
- * how much of it that is and that the rest is sent too. */
+/** The task as the question shows it: whole, since a new tab starts a session on
+ * every word of it. */
 function shownTask(task: string): string {
-  const whole = task.trim()
-  const beginning = whole.split('\n').slice(0, SHOWN_LINES).join('\n').slice(0, SHOWN_CHARACTERS).trimEnd()
-  if (beginning.length === whole.length) return `with this task:\n\n${whole}`
-  return (
-    `with a task whose first ${beginning.length} characters of ${whole.length} follow ` +
-    `(the rest is sent too):\n\n${beginning}…`
-  )
+  return `with this task:\n\n${task.trim()}`
 }
 
 /** Asks where the task goes, offering first what the user said (`where`). An open

@@ -185,13 +185,14 @@ async function place(
   command: string,
   name?: string,
 ): Promise<string> {
-  const named = name ? ['--name', name] : []
+  // One argument each: a value starting with a dash is no option to cc-ghostty's parser.
+  const named = name ? [`--name=${name}`] : []
   if (target === 'tab') {
-    await cli($, ['open-tab', dir, '--run', command, ...named])
+    await cli($, ['open-tab', dir, `--run=${command}`, ...named])
     return 'a new Ghostty tab'
   }
   const side = target.slice('pane-'.length) as keyof typeof PANE_SIDES
-  await cli($, ['split', side, dir, '--run', command, ...named])
+  await cli($, ['split', side, dir, `--run=${command}`, ...named])
   return `a Ghostty pane ${PANE_SIDES[side]}`
 }
 

@@ -56,7 +56,7 @@ function machine(
     asked,
     /** The command lines Claude Code was asked about, as Bash calls. */
     checked,
-    started: () => runs.filter(r => r.some(a => a === '--run' || a.startsWith('--prompt'))),
+    started: () => runs.filter(r => r.some(a => a.startsWith('--run=') || a.startsWith('--prompt'))),
   }
 }
 
@@ -158,9 +158,9 @@ test('with a directory outside the session\'s, Bash is asked about the command b
     "cd '/home/user/site' && npm start",
   ])
   expect(m.started().map(r => r.slice(0, 4))).toEqual([
-    ['open-tab', "/srv/it's here", '--run', 'npm run dev'],
-    ['open-tab', '/work/web/packages/app', '--run', 'make watch'],
-    ['open-tab', '/home/user/site', '--run', 'npm start'],
+    ['open-tab', "/srv/it's here", '--run=npm run dev'],
+    ['open-tab', '/work/web/packages/app', '--run=make watch'],
+    ['open-tab', '/home/user/site', '--run=npm start'],
   ])
 })
 
@@ -195,8 +195,8 @@ test('a directory in another repository raises the hand-over question, then not 
   expect(m.asked.map(q => q.labels)).toEqual([['Keep working here', 'Open a new tab']])
   expect(m.asked[0]?.question).toStartWith('This is work on api, outside web')
   expect(m.started().map(r => r.slice(0, 4))).toEqual([
-    ['open-tab', '/work/api', '--run', 'npm run dev'],
-    ['open-tab', '/work/api', '--run', 'npm run dev'],
+    ['open-tab', '/work/api', '--run=npm run dev'],
+    ['open-tab', '/work/api', '--run=npm run dev'],
   ])
 })
 
@@ -208,7 +208,7 @@ test('a directory in another repository handed over starts no command', async ($
   expect(done.deny).toStartWith('cc-ghostty: the user handed the work on /work/api over to a new Ghostty tab')
   expect(m.started()).toHaveLength(1)
   expect(m.started()[0]?.slice(0, 2)).toEqual(['open-tab', '/work/api'])
-  expect(m.started()[0]).not.toContain('--run')
+  expect(m.started()[0]?.some(a => a.startsWith('--run'))).toBe(false)
   expect(m.checked).toEqual([])
 })
 
@@ -293,7 +293,7 @@ test('a PreToolUse hook on Bash that lets the command through sees it, and it st
   const done = await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', where: 'pane-right' })
 
   expect(seen).toEqual(['npm run dev'])
-  expect(m.started()).toEqual([['split', 'right', '/work/web', '--run', 'npm run dev']])
+  expect(m.started()).toEqual([['split', 'right', '/work/web', '--run=npm run dev']])
   expect(String(done.result)).toStartWith('Started in a Ghostty pane on the right')
 })
 
@@ -305,7 +305,7 @@ test('a command a PreToolUse hook on Bash rewrote starts as rewritten', async ($
 
   await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', where: 'tab' })
 
-  expect(m.started()).toEqual([['open-tab', '/work/web', '--run', 'firejail npm run dev', '--name', 'npm run dev']])
+  expect(m.started()).toEqual([['open-tab', '/work/web', '--run=firejail npm run dev', '--name=npm run dev']])
 })
 
 test('a question a PreToolUse hook raises on Bash is put to the user, who lets the command start', async ($, on) => {

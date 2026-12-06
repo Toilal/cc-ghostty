@@ -29,8 +29,8 @@ export default {
     },
     { "argv": ["auto-name"] },
     { "argv": ["open-tab", "<path>", "--prompt=<text>", "--handed-over-by=<session>"] },
-    { "argv": ["open-tab", "<path>", "--run", "<text>"], "optional": [["--name", "<name>"]] },
-    { "argv": ["split", "<side>", "<path>", "--run", "<text>"], "optional": [["--name", "<name>"]] },
+    { "argv": ["open-tab", "<path>", "--run=<text>"], "optional": [["--name=<name>"]] },
+    { "argv": ["split", "<side>", "<path>", "--run=<text>"], "optional": [["--name=<name>"]] },
     { "argv": ["focus", "<session>"] },
     { "argv": ["waiting", "where"] },
     {
