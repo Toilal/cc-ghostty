@@ -251,6 +251,51 @@ def test_closed_and_exited_tabs_are_not_restored(isolated_home: Path) -> None:
     assert restore.from_runs(0) == []
 
 
+DEAD_PID = 2**22 + 1
+DAY = 86400
+
+
+def _written(record: runs.RunRecord, written_at: float) -> None:
+    os.utime(runs._path(record.run_id), (written_at, written_at))
+
+
+def test_prune_keeps_a_tab_gone_with_no_recorded_end_until_it_is_dated(
+    isolated_home: Path,
+) -> None:
+    now = time.time()
+    crashed = runs.create("command", isolated_home, "npm run dev", "dev")
+    crashed.pid = DEAD_PID
+    crashed.save()
+    _written(crashed, now - 20 * DAY)
+
+    runs.prune(14 * DAY)
+
+    assert [r.run_id for r in runs.all_records()] == [crashed.run_id]
+
+    runs.note_lost(crashed.run_id, now - 20 * DAY)
+    runs.prune(14 * DAY)
+
+    assert runs.all_records() == []
+
+
+def test_prune_removes_a_tab_ended_long_ago_and_one_never_started(
+    isolated_home: Path,
+) -> None:
+    now = time.time()
+    ended = runs.create("command", isolated_home, "make", "ended")
+    ended.pid, ended.ended_at, ended.end_reason = DEAD_PID, now - 20 * DAY, runs.EXITED
+    ended.save()
+    never_started = runs.create("command", isolated_home, "make", "never")
+    _written(never_started, now - 20 * DAY)
+    recent = runs.create("command", isolated_home, "make", "recent")
+    recent.pid, recent.ended_at, recent.end_reason = DEAD_PID, now - DAY, runs.EXITED
+    recent.save()
+
+    runs.prune(14 * DAY)
+
+    assert [r.name for r in runs.all_records()] == ["recent"]
+
+
 def test_a_claude_tab_without_session_yet_is_not_restored(isolated_home: Path) -> None:
     record = runs.create("claude", isolated_home, "claude", "api")
     record.pid, record.ended_at, record.end_reason = 1, time.time(), runs.INTERRUPTED

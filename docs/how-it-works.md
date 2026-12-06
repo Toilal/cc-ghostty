@@ -23,6 +23,12 @@
   each other), or every one with `--all`.
 - By default, only the **last batch** is restored: the sessions interrupted within two
   minutes of the most recent one, i.e. what a single crash took down.
+- A power loss, a freeze or SIGKILL records no end. Such sessions and tabs are dated
+  once, when first found gone (by the hooks, `list` and `restore`), together with
+  the others found gone with them, however long each had been idle: when the
+  Ghostty they ran under went, if it recorded the end of others; else at the boot,
+  for those last alive before it; else when the last of them was last alive. Records
+  are deleted 14 days after their end, never before they have one.
 - Sessions still running somewhere are skipped, using Claude Code's own registry of live
   sessions (`<config dir>/sessions/*.json`).
 - Each session reopens in its directory, under its Claude account (`CLAUDE_CONFIG_DIR`).

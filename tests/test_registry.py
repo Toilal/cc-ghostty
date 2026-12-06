@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 
 import pytest
 
@@ -89,6 +90,29 @@ def test_prune_removes_old_finished_records():
 
     assert registry.prune(3600) == 1
     assert [r.session_id for r in registry.all_records()] == ["new"]
+
+
+DAY = 86400
+
+
+def test_prune_keeps_a_session_with_no_recorded_end_however_long_ago_it_started():
+    registry.SessionRecord(
+        session_id="crashed", cwd="/repo", claude_pid=2**22 + 1, started_at=1
+    ).save()
+
+    assert registry.prune(14 * DAY) == 0
+    assert registry.get("crashed") is not None
+
+
+def test_prune_removes_a_session_found_gone_long_ago():
+    now = time.time()
+    for session_id, lost_at in (("long-ago", now - 20 * DAY), ("yesterday", now - DAY)):
+        registry.SessionRecord(
+            session_id=session_id, cwd="/repo", started_at=1, lost_at=lost_at
+        ).save()
+
+    assert registry.prune(14 * DAY) == 1
+    assert [r.session_id for r in registry.all_records()] == ["yesterday"]
 
 
 def _live_entry(home, session_id, **entry):

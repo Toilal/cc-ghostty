@@ -74,8 +74,9 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   - `registry.py` — the plugin's own session records (`sessions/`).
   - `claude.py` — read-only access to Claude Code's files (config dirs, accounts, live
     sessions, transcripts).
-  - `restore.py` — interrupted-session detection, batching, account, repository and
-    name filters, resume command.
+  - `restore.py` — interrupted-session detection, the dating of the ends nothing
+    recorded (`settle`), batching, account, repository and name filters, resume
+    command.
   - `attention.py` — whether a session works or waits for its user (`ps`, `next`),
     recorded by the mod (`signal`), and the bell rung on its terminal.
   - `waiting/` — the sessions waiting for the user and the automatic switches to
@@ -122,7 +123,8 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     directory (`direnv exec`, else the user's `$SHELL -i`), which new tabs pin.
   - `repos.py` — repository root of a path, linked worktrees mapped to their main repo.
   - `procs.py` — process helpers, `/proc` on Linux and `ps` (C locale) on macOS: pid
-    liveness with start time, environment variables, a tab's processes, Claude's pid.
+    liveness with start time, environment variables, a tab's processes, Claude's pid,
+    the boot time (`sysctl` on macOS).
   - `cli.py` — argparse: every command and its options, each pointing at its handler.
   - `commands/` — one module per command, exposing `run(args) -> int`.
 

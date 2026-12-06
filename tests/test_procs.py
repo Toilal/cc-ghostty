@@ -13,6 +13,8 @@ from cc_ghostty.commands import exec_run
 from tests.conftest import FakePs
 
 GHOSTTY = "/Applications/My Apps/Ghostty.app/Contents/MacOS/ghostty"
+# `isolated_home` stubs it: its own tests need the real one.
+boot_time = procs.boot_time
 
 
 def test_one_ps_tells_a_process_with_spaces_in_its_path(fake_ps: FakePs) -> None:
@@ -266,3 +268,46 @@ def test_an_environment_variable_from_ps_e(ps: RunPs) -> None:
     assert procs._ps_environ_var(200, "TERM_PROGRAM") is None
     assert procs._ps_environ_var(999, "HOME") is None
     assert ["ps", "-E", "-ww", "-p", "200", "-o", "command="] in ps.calls
+
+
+def test_the_boot_time_on_linux_is_the_kernel_s(monkeypatch, tmp_path):
+    (tmp_path / "stat").write_text("cpu  1 2 3\nbtime 1796551200\nprocesses 42\n")
+    monkeypatch.setattr(procs, "LINUX", True)
+    monkeypatch.setattr(procs, "PROC", tmp_path)
+
+    assert boot_time() == 1796551200.0
+
+
+def test_the_boot_time_off_linux_is_asked_of_sysctl(monkeypatch):
+    calls = []
+
+    def sysctl(argv, **kwargs):
+        calls.append(argv)
+        out = "{ sec = 1796551200, usec = 123456 } Sun Dec  6 09:20:00 2026\n"
+        return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+
+    monkeypatch.setattr(procs, "LINUX", False)
+    monkeypatch.setattr(subprocess, "run", sysctl)
+
+    assert boot_time() == 1796551200.0
+    assert calls == [["sysctl", "-n", "kern.boottime"]]
+
+
+@pytest.mark.parametrize("linux", [True, False])
+def test_a_boot_time_that_cannot_be_told_is_none(monkeypatch, tmp_path, linux):
+    def no_sysctl(argv, **kwargs):
+        raise FileNotFoundError(argv[0])
+
+    monkeypatch.setattr(procs, "LINUX", linux)
+    monkeypatch.setattr(procs, "PROC", tmp_path)
+    monkeypatch.setattr(subprocess, "run", no_sysctl)
+
+    assert boot_time() is None
+
+
+@pytest.mark.spawns
+def test_the_boot_time_of_this_machine_is_before_this_test_started():
+    booted = boot_time()
+
+    assert booted is not None
+    assert 0 < booted < time.time()

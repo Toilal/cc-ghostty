@@ -5,7 +5,7 @@ import json
 import sys
 import time
 
-from cc_ghostty import attention, layout, registry, runs
+from cc_ghostty import attention, layout, registry, restore, runs
 
 RECORD_RETENTION_SECONDS = 14 * 24 * 3600
 # A new tab changes the layout: snapshot it sooner than after a turn.
@@ -47,7 +47,7 @@ def run(args: argparse.Namespace) -> int:
             runs.prune(RECORD_RETENTION_SECONDS)
             attention.prune(RECORD_RETENTION_SECONDS)
             if registry.is_interactive_session():
-                runs.settle_closed_tabs()
+                restore.settle()
                 _snapshot_soon(START_SNAPSHOT_INTERVAL)
             if sys.platform != "darwin":
                 from cc_ghostty.ghostty import linux
@@ -62,7 +62,7 @@ def run(args: argparse.Namespace) -> int:
         elif registry.is_interactive_session():
             registry.record_turn(hook_input)
             if _due("settle.stamp", TURN_SETTLE_INTERVAL):
-                runs.settle_closed_tabs()
+                restore.settle()
             _snapshot_soon()
     except Exception as error:
         print(f"cc-ghostty: {error}", file=sys.stderr)

@@ -57,8 +57,9 @@ log) and the files it hands Ghostty in one directory:
 - else, on Linux, `~/.local/state/cc-ghostty`;
 - else, on macOS, `~/Library/Application Support/cc-ghostty`.
 
-`cc-ghostty waiting where` prints its `waiting/` subdirectory. Records older than 14
-days are deleted, and only the last 50 layout snapshots are kept.
+`cc-ghostty waiting where` prints its `waiting/` subdirectory. Records are deleted
+14 days after their session or tab ended, and only the last 50 layout snapshots are
+kept.
 
 Each file is written whole, through a temporary file beside it, under its
 directory's lock (`.lock`). A record that cannot be read counts as absent, and a

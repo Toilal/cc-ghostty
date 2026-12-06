@@ -18,6 +18,8 @@ included, or `cc-ghostty close` closed it; interrupted when a signal ends the ta
 while it runs: Ghostty sends SIGHUP when it closes or crashes. Once Ghostty turns out
 to have outlived the tab, the user closed it: `settle_closed_tabs` records so, run
 by `settle_later` as the tab ends, and again by the hooks, `list` and `restore`.
+A tab whose launcher went with no end recorded (a power loss, SIGKILL) is
+interrupted too, and dated once found so (`restore.date_lost`).
 """
 
 from __future__ import annotations
@@ -66,6 +68,8 @@ class RunRecord:
     ended_at: float | None = None
     end_reason: str | None = None
     handed_over_by: str | None = None
+    # When its launcher went, for one found gone with no end recorded.
+    lost_at: float | None = None
 
     @property
     def key(self) -> str:
@@ -94,13 +98,25 @@ class RunRecord:
             self.pid is not None and not self.running
         )
 
-    def interrupted_at(self) -> float:
-        if self.ended_at is not None:
-            return self.ended_at
+    @property
+    def lost(self) -> bool:
+        """Its launcher went with no end recorded."""
+        return self.pid is not None and self.ended_at is None and not self.tab_open
+
+    @property
+    def gone_at(self) -> float | None:
+        """When it ended, as recorded: by its launcher, else once found gone."""
+        return self.ended_at or self.lost_at
+
+    def written_at(self) -> float:
+        """Its record's last write: the last sign of a tab that records no end."""
         try:
             return _path(self.run_id).stat().st_mtime
         except OSError:
             return self.created_at
+
+    def interrupted_at(self) -> float:
+        return self.gone_at or self.written_at()
 
     def save(self) -> None:
         state.write_json(_path(self.run_id), asdict(self), indent=2)
@@ -168,6 +184,19 @@ def _update(run_id: str, change: Callable[[RunRecord], bool]) -> None:
         return asdict(record) if record is not None and change(record) else None
 
     state.update(path, apply, indent=2)
+
+
+def note_lost(run_id: str, lost_at: float | None) -> None:
+    """When the tab, found gone with no end recorded, went; None for one that turns
+    out to run."""
+
+    def lose(record: RunRecord) -> bool:
+        if record.ended_at is not None or (record.lost_at is None) == (lost_at is None):
+            return False
+        record.lost_at = lost_at
+        return True
+
+    _update(run_id, lose)
 
 
 def all_records() -> list[RunRecord]:
@@ -267,5 +296,9 @@ def tab_command(record: RunRecord) -> str:
 def prune(max_age_seconds: float) -> None:
     cutoff = time.time() - max_age_seconds
     for record in all_records():
-        if not record.running and record.interrupted_at() < cutoff:
+        # One whose launcher went with no end waits to be dated; one never started
+        # has its record's last write only.
+        if record.running or (record.lost and record.lost_at is None):
+            continue
+        if record.interrupted_at() < cutoff:
             _path(record.run_id).unlink(missing_ok=True)

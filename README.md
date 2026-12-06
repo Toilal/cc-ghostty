@@ -264,7 +264,7 @@ nothing anywhere.
 - **What it stores:** session, tab, layout and session state records in its state
   directory: `~/.local/state/cc-ghostty/` on Linux, `~/Library/Application
   Support/cc-ghostty/` on macOS, `$XDG_STATE_HOME/cc-ghostty/` when that is set.
-  Records older than 14 days are deleted, and only the
+  Records are deleted 14 days after their session or tab ended, and only the
   last 50 layout snapshots are kept.
 - **What it runs:** `ghostty` and `gdbus` on Linux, `osascript` and `ioreg` (idle time) on macOS, and `claude` to start or resume sessions in the tabs
   it opens.

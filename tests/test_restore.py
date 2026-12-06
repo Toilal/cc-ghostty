@@ -164,6 +164,207 @@ def test_a_crash_without_transcript_is_dated_by_its_start(isolated_home):
     assert candidate.title is None
 
 
+def _dead_tab(kind, name, written_at=None, **fields):
+    record = runs.create(kind, "/repo", "npm run dev", name)
+    record.pid = DEAD_PID
+    for field, value in fields.items():
+        setattr(record, field, value)
+    record.save()
+    if written_at is not None:
+        os.utime(runs._path(record.run_id), (written_at, written_at))
+    return record
+
+
+def _listed(capsys, *args):
+    main(["list", "--no-summary", "--json", *args])
+    return json.loads(capsys.readouterr().out)
+
+
+def test_sessions_with_no_recorded_end_are_one_batch_however_long_each_was_idle(
+    isolated_home, capsys
+):
+    now = time.time()
+    for session_id, idle in (("a", 30), ("b", 30 * 60), ("c", 2 * 3600)):
+        write_transcript(
+            isolated_home / ".claude", session_id, "/repo", mtime=now - idle
+        )
+        _dead_record(session_id, "/repo", started_at=now - 5 * 3600)
+
+    listed = _listed(capsys)
+
+    assert sorted(c["session_id"] for c in listed) == ["a", "b", "c"]
+    assert [c["interrupted_at"] for c in listed] == [pytest.approx(now - 30)] * 3
+
+
+def test_what_was_last_alive_before_the_boot_went_at_the_latest_at_the_shutdown(
+    isolated_home, capsys, monkeypatch
+):
+    now = time.time()
+    boot = now - 600
+    monkeypatch.setattr(procs, "boot_time", lambda: boot)
+    write_transcript(isolated_home / ".claude", "idle", "/repo", mtime=now - 3 * DAY)
+    _dead_record("idle", "/repo", started_at=now - 5 * DAY)
+    write_transcript(isolated_home / ".claude", "busy", "/repo", mtime=boot - 60)
+    _dead_record("busy", "/repo", started_at=now - DAY)
+
+    listed = _listed(capsys)
+
+    assert sorted(c["session_id"] for c in listed) == ["busy", "idle"]
+    assert [c["interrupted_at"] for c in listed] == [boot, boot]
+
+
+def test_a_command_tab_opened_long_before_the_crash_is_listed(
+    isolated_home, capsys, monkeypatch
+):
+    now = time.time()
+    boot = now - 3600
+    monkeypatch.setattr(procs, "boot_time", lambda: boot)
+    tab = _dead_tab(
+        "command", "dev", written_at=now - 30 * 3600, created_at=now - 30 * 3600
+    )
+
+    (listed,) = _listed(capsys)
+
+    assert (listed["run_id"], listed["interrupted_at"]) == (tab.run_id, boot)
+
+
+def test_a_session_ended_through_its_hook_keeps_the_date_of_its_end(
+    isolated_home, capsys, monkeypatch
+):
+    now = time.time()
+    monkeypatch.setattr(procs, "boot_time", lambda: now - 60)
+    _dead_record(
+        "hooked", "/repo", started_at=now - DAY, ended_at=now - 300, end_reason="other"
+    )
+
+    (listed,) = _listed(capsys)
+
+    assert listed["interrupted_at"] == now - 300
+    assert registry.get("hooked").lost_at is None
+
+
+def test_a_session_whose_end_hook_did_not_run_went_with_its_ghostty(
+    isolated_home, capsys, monkeypatch
+):
+    now = time.time()
+    evening = now - 12 * 3600
+    monkeypatch.setattr(procs, "boot_time", lambda: now - 600)
+    _dead_record(
+        "hooked",
+        "/repo",
+        started_at=evening - 3600,
+        ended_at=evening,
+        end_reason="other",
+        **CRASHED,
+    )
+    write_transcript(
+        isolated_home / ".claude", "unhooked", "/repo", mtime=evening - 1800
+    )
+    _dead_record("unhooked", "/repo", started_at=evening - 7200, **CRASHED)
+    elsewhere = _dead_tab("command", "dev", written_at=evening - 7200)
+
+    listed = _listed(capsys, "--all")
+
+    assert {c["session_id"]: c["interrupted_at"] for c in listed} == {
+        "hooked": evening,
+        "unhooked": evening,
+        f"run:{elsewhere.run_id}": now - 600,
+    }
+
+
+def test_a_session_gone_in_a_ghostty_that_still_runs_is_dated_by_its_last_sign(
+    isolated_home,
+):
+    now = time.time()
+    _dead_record("closed-tab", "/repo", ended_at=now - 5, end_reason="other", **ALIVE)
+    write_transcript(isolated_home / ".claude", "killed", "/repo", mtime=now - 900)
+    _dead_record("killed", "/repo", started_at=now - 3600, **ALIVE)
+
+    restore.settle()
+
+    assert registry.get("killed").lost_at == pytest.approx(now - 900)
+    found = restore.from_registry(since=0)
+    assert sorted(c.session_id for c in found) == ["closed-tab", "killed"]
+
+
+def test_the_boot_time_is_asked_only_once_something_is_found_gone(
+    isolated_home, monkeypatch
+):
+    _dead_record("ended", "/repo", ended_at=time.time(), end_reason="other")
+    registry.SessionRecord(
+        session_id="running",
+        cwd="/repo",
+        claude_pid=os.getpid(),
+        proc_start=procs.proc_start(os.getpid()),
+    ).save()
+    monkeypatch.setattr(procs, "boot_time", lambda: pytest.fail("boot time asked"))
+
+    restore.date_lost()
+
+    assert registry.get("running").lost_at is None
+
+
+def test_a_session_gone_with_no_end_is_dated_once(isolated_home):
+    now = time.time()
+    claude_dir = isolated_home / ".claude"
+    write_transcript(claude_dir, "first", "/repo", mtime=now - 7200)
+    _dead_record("first", "/repo", started_at=now - DAY)
+    restore.date_lost()
+    write_transcript(claude_dir, "second", "/repo", mtime=now - 60)
+    _dead_record("second", "/repo", started_at=now - 3600)
+
+    restore.date_lost()
+
+    assert registry.get("first").lost_at == pytest.approx(now - 7200)
+    assert registry.get("second").lost_at == pytest.approx(now - 60)
+
+
+def test_a_session_and_a_tab_dated_as_gone_that_run_after_all_lose_the_date(
+    isolated_home,
+):
+    running = {"proc_start": procs.proc_start(os.getpid())}
+    registry.SessionRecord(
+        session_id="s1", cwd="/repo", claude_pid=os.getpid(), lost_at=1.0, **running
+    ).save()
+    tab = runs.create("command", "/repo", "npm run dev", "dev")
+    tab.pid, tab.proc_start, tab.lost_at = os.getpid(), running["proc_start"], 1.0
+    tab.save()
+
+    restore.date_lost()
+
+    assert registry.get("s1").lost_at is None
+    assert runs.get(tab.run_id).lost_at is None
+
+
+def test_a_session_started_long_ago_and_lost_yesterday_outlives_the_session_starts(
+    isolated_home, monkeypatch
+):
+    import io
+
+    from cc_ghostty.commands import hook
+
+    now = time.time()
+    monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
+    write_transcript(isolated_home / ".claude", "old", "/repo", mtime=now - DAY)
+    _dead_record("old", "/repo", started_at=now - 20 * DAY)
+    tab = _dead_tab(
+        "claude",
+        "old",
+        written_at=now - 20 * DAY,
+        created_at=now - 20 * DAY,
+        session_id="old",
+    )
+    assert hook.RECORD_RETENTION_SECONDS < 20 * DAY
+
+    for _ in range(2):
+        start = json.dumps({"session_id": "new", "cwd": "/repo"})
+        monkeypatch.setattr("sys.stdin", io.StringIO(start))
+        main(["hook", "session-start"])
+
+    assert registry.get("old").lost_at == pytest.approx(now - DAY)
+    assert runs.get(tab.run_id).lost_at == pytest.approx(now - DAY)
+
+
 def test_a_custom_title_wins_over_an_ai_title_set_after_it(isolated_home):
     path = write_transcript(isolated_home / ".claude", "s1", "/repo", title="mine")
     with path.open("a") as transcript:
@@ -183,7 +384,7 @@ def test_list_json_of_sessions_in_and_out_of_since(isolated_home, capsys):
     write_transcript(claude_dir, "ended", "/repo/b", title="web", mtime=now - 290)
     _dead_record("ended", "/repo/b", ended_at=now - 280, end_reason="other")
     write_transcript(claude_dir, "stale", "/repo/c", title="old", mtime=now - DAY * 2)
-    _dead_record("stale", "/repo/c", started_at=now - 3 * DAY)
+    _dead_record("stale", "/repo/c", started_at=now - 3 * DAY, lost_at=now - 2 * DAY)
     _dead_record("gone", "/repo/d", ended_at=now - 2 * DAY, end_reason="other")
 
     main(["list", "--no-summary", "--json"])

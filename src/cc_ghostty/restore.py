@@ -4,14 +4,18 @@ from __future__ import annotations
 
 import shlex
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
-from cc_ghostty import claude, registry, repos, runs, sessions
+from cc_ghostty import claude, locks, procs, registry, repos, runs, sessions
 
 BATCH_WINDOW_SECONDS = 120
 IDLE_FOR_SUMMARY_SECONDS = 3600
+# Two passes dating the lost at once would each date a part of one batch.
+LOST_LOCK_SECONDS = 2.0
 
 
 @dataclass
@@ -80,11 +84,12 @@ def from_registry(since: float, closed: bool = False) -> list[Candidate]:
             or not _registry_pick(record, closed)
         ):
             continue
-        if record.ended_at is not None and record.ended_at < since:
+        gone_at = record.gone_at
+        if gone_at is not None and gone_at < since:
             continue
         transcript, written_at = _transcript_of(record)
-        # A crash runs no end hook: the transcript's last write dates it.
-        interrupted_at = record.ended_at or written_at or record.started_at
+        # Gone with no end recorded, and not dated yet (`date_lost`): its last sign.
+        interrupted_at = gone_at or written_at or record.started_at
         if interrupted_at < since:
             continue
         candidates.append(
@@ -127,6 +132,128 @@ def from_transcripts(
                 )
             )
     return candidates
+
+
+@dataclass
+class _Lost:
+    """A session or tab whose process went with no end recorded."""
+
+    last_alive: float
+    ghostty: tuple[int, str]
+    date: Callable[[float], None]
+
+
+def _ghostty_of(record: registry.SessionRecord | runs.RunRecord) -> tuple[int, str]:
+    return record.ghostty_pid or 0, record.ghostty_start or ""
+
+
+def _taken_down(
+    session_records: list[registry.SessionRecord], tabs: list[runs.RunRecord]
+) -> dict[tuple[int, str], float]:
+    """Per Ghostty that no longer runs, the last end a signal gave what ran under
+    it: when it went, taking the rest down with it."""
+    signalled = [
+        (r.ended_at, _ghostty_of(r))
+        for r in session_records
+        if r.end_reason == registry.SIGNALLED
+    ]
+    signalled += [
+        (t.ended_at, _ghostty_of(t)) for t in tabs if t.end_reason == runs.INTERRUPTED
+    ]
+    went: dict[tuple[int, str], float] = {}
+    for ended_at, (pid, start) in signalled:
+        if (
+            ended_at is None
+            or not (pid and start)
+            or registry.outlived_by_ghostty(ended_at, pid, start, 0)
+        ):
+            continue
+        went[pid, start] = max(ended_at, went.get((pid, start), ended_at))
+    return went
+
+
+def _dates(
+    lost: list[_Lost], taken_down: dict[tuple[int, str], float], boot: float | None
+) -> list[float]:
+    """When each went: with its Ghostty, when that recorded the end of others (some
+    end hooks ran, not all); else, last alive before the boot, at the latest at
+    the shutdown; else when the last of those found together was last alive."""
+    after_boot = [
+        item.last_alive for item in lost if boot is None or item.last_alive >= boot
+    ]
+    together = max(after_boot, default=0.0)
+    dates = []
+    for item in lost:
+        with_ghostty = taken_down.get(item.ghostty)
+        if (
+            with_ghostty is not None
+            and with_ghostty >= item.last_alive - registry.SETTLE_DELAY_SECONDS
+        ):
+            dates.append(with_ghostty)
+        elif boot is not None and item.last_alive < boot:
+            dates.append(boot)
+        else:
+            dates.append(together)
+    return dates
+
+
+def _lost_sessions(
+    records: list[registry.SessionRecord], live: set[str]
+) -> Iterator[_Lost]:
+    for record in records:
+        if record.ended_at is not None:
+            continue
+        if record.running or record.session_id in live:
+            if record.lost_at is not None:
+                registry.note_lost(record.session_id, None)
+        elif record.lost_at is None:
+            written_at = _transcript_of(record)[1]
+            yield _Lost(
+                max(written_at or 0.0, record.started_at),
+                _ghostty_of(record),
+                partial(registry.note_lost, record.session_id),
+            )
+
+
+def _lost_tabs(tabs: list[runs.RunRecord]) -> Iterator[_Lost]:
+    for tab in tabs:
+        if tab.running and tab.lost_at is not None:
+            runs.note_lost(tab.run_id, None)
+        elif tab.lost and tab.lost_at is None:
+            yield _Lost(
+                max(tab.written_at(), _session_written_at(tab) or 0.0),
+                _ghostty_of(tab),
+                partial(runs.note_lost, tab.run_id),
+            )
+
+
+def date_lost() -> None:
+    """Date, once, the sessions and tabs whose process went with no end recorded
+    (a power loss, a freeze, SIGKILL: no hook, no handler ran). Those found gone
+    together went together, however long each had been idle: one batch. One dated
+    by mistake, that runs after all, loses its date."""
+    with ExitStack() as stack:
+        with suppress(locks.Held):
+            stack.enter_context(
+                locks.exclusive(registry.state_dir() / "lost.lock", LOST_LOCK_SECONDS)
+            )
+        with procs.snapshot():
+            session_records = registry.all_records()
+            tabs = runs.all_records()
+            live = claude.live_session_ids(_known_config_dirs(session_records))
+            lost = [*_lost_sessions(session_records, live), *_lost_tabs(tabs)]
+            if not lost:
+                return
+            taken_down = _taken_down(session_records, tabs)
+        for item, date in zip(lost, _dates(lost, taken_down, procs.boot_time())):
+            item.date(date)
+
+
+def settle(min_age: float = registry.SETTLE_DELAY_SECONDS) -> None:
+    """Record what no hook and no launcher could: the tabs closed in a Ghostty that
+    still runs, and when the sessions and tabs gone with no end went."""
+    runs.settle_closed_tabs(min_age)
+    date_lost()
 
 
 def scan_config_dirs(extra: Iterable[str]) -> list[str | None]:
@@ -211,6 +338,14 @@ def _run_pick(record: runs.RunRecord, closed: bool) -> bool:
     if closed:
         return record.end_reason in registry.CLOSED_END_REASONS
     return record.interrupted
+
+
+def _session_written_at(record: runs.RunRecord) -> float | None:
+    """When the session of a Claude tab was last written to."""
+    if record.kind != "claude" or not record.session_id:
+        return None
+    transcript = claude.find_transcript(record.config_dir, record.session_id)
+    return _modified(transcript) if transcript else None
 
 
 def from_runs(since: float, closed: bool = False) -> list[Candidate]:

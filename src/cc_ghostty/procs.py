@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -174,6 +175,39 @@ def is_alive_per_claude(
         and found.started_at is not None
         and found.started_at <= written_at + START_TOLERANCE_SECONDS
     )
+
+
+def _linux_boot_time() -> float | None:
+    try:
+        lines = (PROC / "stat").read_text().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        name, _, value = line.partition(" ")
+        if name == "btime" and value.strip().isdigit():
+            return float(value)
+    return None
+
+
+def _sysctl_boot_time() -> float | None:
+    # `{ sec = 1796551200, usec = 123456 } Sun Dec  6 09:20:00 2026`
+    try:
+        done = subprocess.run(
+            ["sysctl", "-n", "kern.boottime"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    found = re.search(r"\bsec = (\d+)", done.stdout)
+    return float(found.group(1)) if done.returncode == 0 and found else None
+
+
+def boot_time() -> float | None:
+    """When the machine booted: nothing started before it still runs. None when
+    it cannot be told. A resume from sleep is no boot."""
+    return _linux_boot_time() if LINUX else _sysctl_boot_time()
 
 
 def _parent_pid(pid: int) -> int | None:

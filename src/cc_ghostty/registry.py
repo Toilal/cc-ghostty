@@ -65,6 +65,8 @@ class SessionRecord:
     # The session of the background job Claude moved this conversation to, the tab
     # left showing it.
     parked_into: str | None = None
+    # When its process went, for one found gone with no end recorded.
+    lost_at: float | None = None
 
     @property
     def running(self) -> bool:
@@ -77,6 +79,11 @@ class SessionRecord:
     @property
     def deliberately_ended(self) -> bool:
         return self.end_reason not in (None, SIGNALLED)
+
+    @property
+    def gone_at(self) -> float | None:
+        """When it ended, as recorded: by its end hook, else once found gone."""
+        return self.ended_at or self.lost_at
 
     def save(self) -> None:
         state.write_json(_path(self.session_id), asdict(self), indent=2)
@@ -131,6 +138,21 @@ def note_parked(tab_session: str, job_session: str) -> None:
         return record
 
     _update(tab_session, park)
+
+
+def note_lost(session_id: str, lost_at: float | None) -> None:
+    """When the session, found gone with no end recorded, went; None for one that
+    turns out to run."""
+
+    def lose(record: SessionRecord | None) -> SessionRecord | None:
+        if record is None or record.ended_at is not None:
+            return None
+        if (record.lost_at is None) == (lost_at is None):
+            return None
+        record.lost_at = lost_at
+        return record
+
+    _update(session_id, lose)
 
 
 def all_records() -> list[SessionRecord]:
@@ -343,8 +365,9 @@ def prune(max_age_seconds: float) -> int:
     kept = []
     removed = 0
     for record in all_records():
-        last_seen = record.ended_at or record.started_at
-        if last_seen < cutoff and not record.running:
+        # One with no end yet runs, or waits to be found gone and dated.
+        gone_at = record.gone_at
+        if gone_at is not None and gone_at < cutoff and not record.running:
             _path(record.session_id).unlink(missing_ok=True)
             removed += 1
         else:
