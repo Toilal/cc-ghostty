@@ -16,10 +16,12 @@ from cc_ghostty.cli import main
 from cc_ghostty.commands.waiting import duration_seconds
 from cc_ghostty.ghostty import linux
 from cc_ghostty.waiting import files, moves, roster, watcher
+from tests.conftest import FakePs
 
 T0 = 1_000_000.0
-# `isolated_home` stubs it: its own tests need the real one.
+# `isolated_home` stubs them: their own tests need the real ones.
 real_ensure_watching = watcher.ensure_watching
+real_environ_var = procs.environ_var
 
 
 def _session(name: str, in_ghostty: bool = True) -> sessions.Session:
@@ -65,8 +67,11 @@ def waiting_first() -> None:
 
 
 @pytest.fixture(autouse=True)
-def steady_clock(monkeypatch: pytest.MonkeyPatch, fake_clock: Any) -> None:
-    """Reads that take no time unless a test sleeps."""
+def as_on_linux(monkeypatch: pytest.MonkeyPatch, fake_clock: Any) -> None:
+    """The watcher's pace where no read costs a process, whatever the platform the
+    tests run on, and reads that take no time unless a test sleeps."""
+    monkeypatch.setattr(watcher, "SAMPLES_PER_TICK", 4)
+    monkeypatch.setattr(watcher, "TITLE_REFRESH_SECONDS", 0.0)
     monkeypatch.setattr(fake_clock, "monotonic", lambda: fake_clock.slept)
 
 
@@ -1894,3 +1899,133 @@ def test_asking_whether_a_watcher_runs_keeps_no_one_from_asking() -> None:
     with watcher._watch_lock() as mine:
         assert mine
         assert watcher.is_watching()
+
+
+def _claude_sessions(fake_ps: FakePs, home: Path, count: int) -> None:
+    directory = home / ".claude" / "sessions"
+    directory.mkdir(parents=True)
+    for index in range(count):
+        pid = 2000 + index
+        fake_ps.processes[pid] = (1, "04:00", "/usr/local/bin/claude")
+        entry = {"pid": pid, "sessionId": f"s{index}", "cwd": "/work/api"}
+        (directory / f"{pid}.json").write_text(json.dumps(entry))
+
+
+def test_off_linux_a_session_s_environment_is_asked_once(
+    monkeypatch: pytest.MonkeyPatch, fake_ps: FakePs, isolated_home: Path
+) -> None:
+    _claude_sessions(fake_ps, isolated_home, 5)
+    asked: list[int] = []
+
+    def ps_e(pid: int) -> str:
+        asked.append(pid)
+        return "claude HOME=/home/user TERM_PROGRAM=ghostty"
+
+    monkeypatch.setattr(procs, "environ_var", real_environ_var)
+    monkeypatch.setattr(procs, "_ps_e", ps_e)
+    monkeypatch.setattr(procs, "_environments", {})
+    monkeypatch.setattr(idle, "seconds", lambda: 0.0)
+    watching = watcher.Watcher(Desktop(focused=None))  # type: ignore[arg-type]
+
+    for tick in range(10):
+        watching.tick(T0 + tick * watcher.LIVE_REFRESH_SECONDS)
+
+    assert len(watching._live) == 5
+    assert all(session.in_ghostty for session in watching._live)
+    assert sorted(asked) == [2000, 2001, 2002, 2003, 2004]
+
+    fake_ps.processes[2000] = (1, "00:01", "/usr/local/bin/claude")
+    monkeypatch.setattr(FakePs, "LSTART", "Wed Dec  2 11:30:00 2026")
+    procs.environ_var(2000, "TERM_PROGRAM")
+    with procs.snapshot():
+        procs.environ_var(2000, "TERM_PROGRAM")
+        procs.environ_var(2000, "GHOSTTY_SURFACE_ID")
+    assert asked.count(2000) == 3
+
+
+class CountingDesktop(Desktop):
+    def __init__(self, focused: str | None) -> None:
+        super().__init__(focused)
+        self.title_reads = 0
+
+    def focused_title(self) -> str | None:
+        self.title_reads += 1
+        return super().focused_title()
+
+
+def test_where_the_title_costs_a_process_it_is_read_at_every_tick_only_while_one_waits(
+    monkeypatch: pytest.MonkeyPatch, live: list[sessions.Session]
+) -> None:
+    monkeypatch.setattr(watcher, "TITLE_REFRESH_SECONDS", 5.0)
+    monkeypatch.setattr(idle, "seconds", lambda: pytest.fail("idle time asked"))
+    desktop = CountingDesktop(focused="api")
+    for name in ("api", "web", "docs"):
+        _record(name, attention.WORKING, at=0, auto_switch=attention.SETTING_OFF)
+    watching = _watcher(desktop)
+
+    for second in range(10):
+        watching.tick(T0 + second)
+    assert desktop.title_reads == 2
+
+    _record("web", attention.WAITING, at=1, auto_switch=attention.SETTING_OFF)
+    for second in range(10, 15):
+        watching.tick(T0 + second)
+    assert desktop.title_reads == 2 + 5
+
+    desktop.focused = "web"
+    for second in range(15, 20):
+        watching.tick(T0 + second)
+    assert attention.recorded("id-web").served  # type: ignore[union-attr]
+    assert desktop.title_reads == 2 + 5 + 1
+
+
+def test_where_the_idle_time_costs_a_process_it_is_read_once_a_tick(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop, sleeps: list[float]
+) -> None:
+    monkeypatch.setattr(watcher, "SAMPLES_PER_TICK", 1)
+    monkeypatch.setattr(watcher, "_code_stamp", lambda: 1.0)
+    asked: list[float] = []
+    monkeypatch.setattr(idle, "seconds", lambda: asked.append(1) or 0.0)
+    _record("api", attention.WORKING, at=0)
+    real_tick = watcher.Watcher.tick
+    turns = iter(range(6))
+
+    def tick(self: watcher.Watcher, now: float) -> bool:
+        return next(turns) < 5 and real_tick(self, now)
+
+    monkeypatch.setattr(watcher.Watcher, "tick", tick)
+
+    watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert len(asked) == 5
+    assert sleeps == [watcher.TICK_SECONDS] * 5
+
+
+def test_input_seen_by_two_ticks_in_a_row_ends_the_idle_spell_read_once_a_tick(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    monkeypatch.setattr(watcher, "SAMPLES_PER_TICK", 1)
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watching = _watcher(desktop)
+
+    _run(watching, desktop, [(0, 5), (1, 0.6), (2, 0.2), (4, 2.2)])
+    assert files.read_pending() is None
+
+    _run(watching, desktop, [(9.8, 8)])
+    assert files.read_pending() is not None
+
+
+def test_a_lone_input_stays_one_where_the_idle_time_is_read_once_a_tick(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    monkeypatch.setattr(watcher, "SAMPLES_PER_TICK", 1)
+    _record("api", attention.DONE, at=0)
+    _record("web", attention.DONE, at=1)
+    watching = _watcher(desktop)
+
+    _run(watching, desktop, [(0, 5), (1, 0.6), (2, 1.6), (3, 2.6)])
+
+    pending = files.read_pending()
+    assert pending is not None
+    assert pending.announced_at == T0 + 3

@@ -198,10 +198,35 @@ def find_claude_pid() -> int | None:
     return None
 
 
+ENVIRONMENTS_KEPT = 256
+_environments: dict[tuple[int, str], str] = {}
+
+
+def _environment(pid: int) -> str | None:
+    """`ps -E`'s line for a process: the environment it started with, which never
+    changes. Within a snapshot, which tells the process's start for free, it is
+    asked once per process (pid and start) and kept."""
+    if _snapshot.table is None:
+        return _ps_e(pid)
+    found = _snapshot.table.get(pid)
+    if found is None:
+        return None
+    key = (pid, found.start)
+    line = _environments.get(key)
+    if line is None:
+        line = _ps_e(pid)
+        if line is None:
+            return None
+        if len(_environments) >= ENVIRONMENTS_KEPT:
+            _environments.clear()
+        _environments[key] = line
+    return line
+
+
 def _ps_environ_var(pid: int, name: str) -> str | None:
     # macOS `ps -E` appends the environment to the command line: best effort, a
     # value holding spaces is cut at the first one.
-    line = _ps_e(pid)
+    line = _environment(pid)
     if line is None:
         return None
     prefix = f"{name}="

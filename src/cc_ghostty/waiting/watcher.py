@@ -36,7 +36,12 @@ COUNTDOWN_SECONDS = 5.0
 RETURN_SECONDS = 30.0
 CODE_CHECK_SECONDS = 5.0
 TICK_SECONDS = 1.0
-SAMPLES_PER_TICK = 4
+# Reading the idle time is a call on a kept D-Bus connection on Linux, a process
+# elsewhere.
+SAMPLES_PER_TICK = 4 if procs.LINUX else 1
+# Off Linux the focused title costs a process: read at this pace while no session
+# waits and no switch is under way, at every tick otherwise.
+TITLE_REFRESH_SECONDS = 0.0 if procs.LINUX else 5.0
 LIVE_REFRESH_SECONDS = 5.0
 # Ghostty's tabs are walked again when the sessions or the focused terminal change
 # (a tab opened or closed, the user moving between tabs and panes), else at this
@@ -112,7 +117,7 @@ class Watcher:
         self.home: str | None = None
         self.pending: files.Pending | None = None
         self.answered: tuple[str, float] | None = None
-        self.activity = idle.Activity()
+        self.activity = _activity()
         self.idle_spell: float | None = None
         self.switched_while_idle = False
         self.empty_ticks = 0
@@ -125,6 +130,8 @@ class Watcher:
         self.needs_idle = True
         self.idle_known = True
         self._idle_retry_at: float | None = None
+        self._title: str | None = None
+        self._title_at = float("-inf")
 
     def live(self, now: float) -> list[sessions.Session]:
         if now - self._live_at >= LIVE_REFRESH_SECONDS:
@@ -243,6 +250,11 @@ class Watcher:
         self.activity.observe(now, raw, files.last_keystroke())
         return True
 
+    def _focused_title(self, now: float, at_once: bool) -> str | None:
+        if at_once or now - self._title_at >= TITLE_REFRESH_SECONDS:
+            self._title, self._title_at = self.backend.focused_title(), now
+        return self._title
+
     def observe(self, now: float) -> Seen:
         """Every read of one look at the desktop: the sessions and their states, the
         user's input, the terminal with the keyboard, the round's trail and the
@@ -264,16 +276,25 @@ class Watcher:
             )
         )
         if not self.needs_idle:
-            self.activity = idle.Activity()
+            self.activity = _activity()
         # The idle time counts back from the moment it is read: taken as read at
         # `now`, after reads that took a while, one input would be placed too early,
         # and seen again, later, by the next sample.
         sampled_at = now + (time.monotonic() - began)
         self.idle_known = self.needs_idle and self.sample(sampled_at)
-        title = self.backend.focused_title()
-        current = roster.focused_session(title, live)
         on_disk = files.read_trail()
         trail = files.without_gone(on_disk, live) if on_disk is not None else None
+        # Where the user is matters at once while a session waits for a visit or a
+        # move is under way.
+        title = self._focused_title(
+            now,
+            at_once=self.pending is not None
+            or self.home is not None
+            or answering
+            or on_disk is not None
+            or bool(roster.queue(live, states)),
+        )
+        current = roster.focused_session(title, live)
         return Seen(
             now=now,
             live=live,
@@ -393,6 +414,12 @@ class Watcher:
             )
             if left is not None:
                 attention.ring(left.pid)
+
+
+def _activity() -> idle.Activity:
+    """The user's input as this watcher samples it: input seen by two samples in a
+    row counts as one burst however far apart the samples are."""
+    return idle.Activity(max(idle.BURST_SECONDS, 2 * TICK_SECONDS / SAMPLES_PER_TICK))
 
 
 def _quiet(seen: Seen, since: float) -> bool:
