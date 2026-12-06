@@ -3,17 +3,19 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, idle, layout, selfcmd, sessions
+from cc_ghostty import attention, idle, layout, selfcmd, sessions, state
 from cc_ghostty import cli as cli_module
 from cc_ghostty.cli import main
 from cc_ghostty.commands.waiting import duration_seconds
 from cc_ghostty.ghostty import linux
 from cc_ghostty.waiting import files, moves, roster, watcher
+from tests.modes import open_to_others, umask
 
 T0 = 1_000_000.0
 
@@ -394,6 +396,43 @@ def test_it_never_switches_where_idle_time_cannot_be_told(
 
     assert files.read_pending() is None
     assert roster.roster_path().exists()
+
+
+def test_what_the_watcher_writes_is_for_its_owner_only_whatever_the_umask(
+    monkeypatch: pytest.MonkeyPatch, desktop: Desktop
+) -> None:
+    root = state.state_dir()
+    shutil.rmtree(root)
+    real_tick = watcher.Watcher.tick
+    idle_for = iter([5.0, 13.0, 20.0])
+
+    def tick(self: watcher.Watcher, now: float) -> bool:
+        desktop.idle = next(idle_for, None)
+        return desktop.idle is not None and real_tick(self, now)
+
+    monkeypatch.setattr(watcher.Watcher, "tick", tick)
+    monkeypatch.setattr(watcher.Watcher, "sample", lambda self, now: True)
+    desktop.tabs = [["api", "web"], ["docs"]]
+
+    with umask(0o002):
+        roster.set_order("tabs")
+        _record("api", attention.WORKING, at=0)
+        _record("web", attention.DONE, at=1)
+        files.take_over()
+        files.resume()
+        files.take_over()
+        watcher.watch(desktop)  # type: ignore[arg-type]
+
+    assert open_to_others(root) == {}
+    written = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+    assert {
+        "waiting/events.log",
+        "waiting/watch.lock",
+        "waiting/by-hand",
+        "waiting/tabs.json",
+        "attention/id-web.json",
+    } <= written
+    assert any(name.startswith("layouts/") for name in written)
 
 
 def test_one_watcher_at_a_time(desktop: Desktop) -> None:

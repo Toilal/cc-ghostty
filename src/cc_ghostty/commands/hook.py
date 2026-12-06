@@ -5,7 +5,7 @@ import json
 import sys
 import time
 
-from cc_ghostty import attention, layout, registry, restore, runs
+from cc_ghostty import attention, layout, registry, restore, runs, state
 
 RECORD_RETENTION_SECONDS = 14 * 24 * 3600
 # A new tab changes the layout: snapshot it sooner than after a turn.
@@ -22,8 +22,7 @@ def _due(name: str, interval: float) -> bool:
             return False
     except OSError:
         pass
-    stamp.parent.mkdir(parents=True, exist_ok=True)
-    stamp.touch()
+    state.touch(stamp)
     return True
 
 

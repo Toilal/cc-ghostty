@@ -2,6 +2,9 @@
 
 Every write goes to a temporary file of its own beside the target, then replaces it:
 a reader never sees half a file, and two processes writing one file both succeed.
+The state directory, the directories under it and their files are for their owner
+only, whatever the umask: some are run (a tab's record, a pane's script) or included
+by Ghostty (the pane config).
 Writes, and the read-modify-writes of `update`, hold the lock of their directory
 (`<directory>/.lock`), waited for LOCK_SECONDS at most: past that they go on
 unlocked, since a hook must not hang and the launcher's signal handler may interrupt
@@ -13,13 +16,15 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager, suppress
 from datetime import datetime
+from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from cc_ghostty import locks
 
@@ -31,6 +36,14 @@ LOCK_SECONDS = 2.0
 # A write holds the lock for well under a millisecond: waiters try again often.
 LOCK_POLL_SECONDS = 0.01
 REJECTED_KEPT = 200
+DIR_MODE = 0o700
+FILE_MODE = 0o600
+SCRIPT_MODE = 0o700
+_ID = re.compile(r"[A-Za-z0-9_-]+")
+
+
+class InvalidId(ValueError):
+    """An id that cannot name a record's file."""
 
 
 def state_dir() -> Path:
@@ -45,6 +58,58 @@ def rejected_log() -> Path:
     return state_dir() / "rejected.log"
 
 
+def is_id(value: object) -> bool:
+    """Whether `value` may name a record's file: letters, digits, `-` and `_` only,
+    as the ids of Claude Code's sessions and of cc-ghostty's tabs are. An id given
+    on the command line, or read from a file, could otherwise name a file anywhere.
+    """
+    return isinstance(value, str) and _ID.fullmatch(value) is not None
+
+
+def record_path(directory: Path, record_id: str) -> Path:
+    """The file of the record `record_id` among those of `directory`."""
+    if not is_id(record_id):
+        raise InvalidId(f"not an id: {record_id!r}")
+    return directory / f"{record_id}.json"
+
+
+def make_dir(directory: Path) -> None:
+    """Create `directory` and its missing parents. The state directory and those
+    under it are made for their owner only, and brought back to it when found open
+    to others (an earlier version made them as the umask said)."""
+    root = state_dir()
+    try:
+        below = directory.relative_to(root).parts
+    except ValueError:
+        directory.mkdir(parents=True, exist_ok=True)
+        return
+    private = [root]
+    for part in below:
+        private.append(private[-1] / part)
+    for path in private:
+        try:
+            mode = path.stat().st_mode
+        except FileNotFoundError:
+            path.mkdir(mode=DIR_MODE, parents=True, exist_ok=True)
+            continue
+        if mode & 0o077:
+            with suppress(PermissionError):
+                path.chmod(DIR_MODE)
+
+
+def open_append(path: Path) -> IO[str]:
+    """Open a file of the state directory to add to it, creating it, for its owner
+    only, when it is missing."""
+    make_dir(path.parent)
+    return open(path, "a", opener=partial(os.open, mode=FILE_MODE))
+
+
+def touch(path: Path) -> None:
+    """Create the file, or mark it as changed now."""
+    with open_append(path):
+        os.utime(path)
+
+
 @contextmanager
 def _locked(directory: Path, name: str = LOCK_NAME) -> Iterator[None]:
     with ExitStack() as stack:
@@ -55,12 +120,14 @@ def _locked(directory: Path, name: str = LOCK_NAME) -> Iterator[None]:
         yield
 
 
-def _replace(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+def _replace(path: Path, text: str, mode: int = FILE_MODE) -> None:
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f"{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w") as handle:
             handle.write(text)
+            # `mkstemp` makes the file for its owner only.
+            if mode != FILE_MODE:
+                os.fchmod(handle.fileno(), mode)
         os.replace(tmp, path)
     except BaseException:
         with suppress(OSError):
@@ -68,10 +135,10 @@ def _replace(path: Path, text: str) -> None:
         raise
 
 
-def write_text(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+def write_text(path: Path, text: str, *, mode: int = FILE_MODE) -> None:
+    make_dir(path.parent)
     with _locked(path.parent):
-        _replace(path, text)
+        _replace(path, text, mode)
 
 
 def write_json(path: Path, data: object, *, indent: int | None = None) -> None:
@@ -100,7 +167,7 @@ def update(
     """Read the file (None when absent), and write what `change` makes of it, under
     one lock; `change` returning None leaves the file as it is. What the file holds
     afterwards."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    make_dir(path.parent)
     with _locked(path.parent):
         current = read_json(path)
         changed = change(current)
@@ -120,7 +187,7 @@ def rejected(path: Path, why: str) -> None:
     key = f" {path} @{version}:"
     log = rejected_log()
     with suppress(OSError):
-        log.parent.mkdir(parents=True, exist_ok=True)
+        make_dir(log.parent)
         with _locked(log.parent, REJECTED_LOCK_NAME):
             try:
                 lines = log.read_text().splitlines()

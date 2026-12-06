@@ -3,11 +3,14 @@ from __future__ import annotations
 import argparse
 import sys
 
-from cc_ghostty import attention, procs, sessions
+from cc_ghostty import attention, procs, sessions, state
 from cc_ghostty.waiting import roster, watcher
 
 
 def run(args: argparse.Namespace) -> int:
+    if not state.is_id(args.session):
+        print(f"cc-ghostty: not a session id: {args.session!r}", file=sys.stderr)
+        return 2
     # Run by the mod as the session's state changes: never fail it.
     try:
         with procs.snapshot():

@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from cc_ghostty import layout, registry, runs
+from cc_ghostty import layout, registry, runs, state
 from cc_ghostty.cli import main
-from tests.conftest import write_transcript
+from tests.conftest import real_snapshot_soon, write_transcript
+from tests.modes import open_to_others, umask
 
 DEAD_PID = 2**22 + 1
 
@@ -50,6 +53,36 @@ def test_hooks_then_restore_dry_run(
 
     assert main(["restore", "--dry-run"]) == 0
     assert "claude --resume s1" in capsys.readouterr().out
+
+
+def test_what_the_hooks_write_is_for_its_owner_only_whatever_the_umask(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    monkeypatch.setenv("CLAUDE_PID", str(DEAD_PID))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(isolated_home / "work"))
+    monkeypatch.setattr(layout, "snapshot_soon", real_snapshot_soon)
+    # Only the snapshot's process: off Linux, `procs` reads processes through `ps`.
+    started: list[list[str]] = []
+    snapshot = SimpleNamespace(
+        Popen=lambda argv, **kwargs: started.append(argv), DEVNULL=subprocess.DEVNULL
+    )
+    monkeypatch.setattr(layout, "subprocess", snapshot)
+    root = state.state_dir()
+
+    with umask(0o002):
+        _run_hook(monkeypatch, "session-start", {"session_id": "s1", "cwd": "/repo"})
+        _run_hook(monkeypatch, "stop", {"session_id": "s1", "cwd": "/repo"})
+        _run_hook(monkeypatch, "session-end", {"session_id": "s1", "reason": "other"})
+
+    assert len(started) == 1
+    assert open_to_others(root) == {}
+    written = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+    assert {
+        "sessions/s1.json",
+        "config-dirs.json",
+        "layout.stamp",
+        "settle.stamp",
+    } <= written
 
 
 def test_restore_skips_sessions_whose_directory_is_gone(

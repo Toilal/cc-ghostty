@@ -1,16 +1,19 @@
 from __future__ import annotations
 
+import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
 import sys
 import time
+from dataclasses import asdict
 from pathlib import Path
 
 import pytest
 
-from cc_ghostty import claude, procs, restore, runs, selfcmd, sessions
+from cc_ghostty import claude, procs, restore, runs, selfcmd, sessions, state
 from cc_ghostty.cli import main
 from cc_ghostty.commands import exec_run
 from tests.conftest import FakeClock
@@ -24,17 +27,18 @@ def _exec_run(run_id: str) -> list[str]:
         "from cc_ghostty import runs; runs.settle_later = lambda: None; "
         f"from cc_ghostty.cli import main; sys.exit(main(['exec-run', {run_id!r}]))"
     )
-    return [sys.executable, "-c", code]
+    return [sys.executable, "-I", "-c", code]
 
 
 def _launch(
     record: runs.RunRecord,
     stdin: int = subprocess.DEVNULL,
     stdout: int = subprocess.DEVNULL,
+    shell: str = "/bin/sh",
 ) -> subprocess.Popen[bytes]:
     return subprocess.Popen(
         _exec_run(record.run_id),
-        env={**os.environ, "SHELL": "/bin/sh"},
+        env={**os.environ, "SHELL": shell},
         stdout=stdout,
         stdin=stdin,
     )
@@ -433,3 +437,229 @@ def test_another_shell_is_left_as_is() -> None:
 
     assert argv == ["/usr/bin/fish"]
     assert "CC_GHOSTTY_HISTORY" not in env
+
+
+BAD_IDS = ["../outside", "nested/inside", "..", ""]
+
+
+def _run_file_at(run_id: str, isolated_home: Path) -> Path:
+    """A well-formed record where a path built from `run_id` would land: its command
+    leaves a marker when run."""
+    path = runs.runs_dir() / f"{run_id}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = runs.create("command", isolated_home, "touch ran", "decoy", save=False)
+    path.write_text(json.dumps(asdict(record)))
+    return path
+
+
+@pytest.mark.parametrize("run_id", BAD_IDS)
+def test_a_run_id_that_is_no_file_name_reads_as_no_record(
+    isolated_home: Path, run_id: str
+) -> None:
+    _run_file_at(run_id, isolated_home)
+
+    assert runs.get(run_id) is None
+
+
+@pytest.mark.parametrize("run_id", BAD_IDS)
+def test_a_run_id_that_is_no_file_name_is_never_written(
+    isolated_home: Path, run_id: str
+) -> None:
+    path = _run_file_at(run_id, isolated_home)
+    before = path.read_text()
+    record = runs.create("command", isolated_home, "true", save=False)
+    record.run_id = run_id
+
+    with pytest.raises(state.InvalidId):
+        record.save()
+    with pytest.raises(state.InvalidId):
+        runs.mark_closed(record)
+
+    assert path.read_text() == before
+
+
+@pytest.mark.parametrize("run_id", BAD_IDS)
+def test_exec_run_refuses_a_run_id_that_is_no_file_name(
+    isolated_home: Path, run_id: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = _run_file_at(run_id, isolated_home)
+    before = path.read_text()
+
+    code = main(["exec-run", run_id])
+
+    assert code == 1
+    assert "no run" in capsys.readouterr().err
+    assert path.read_text() == before
+    assert not (isolated_home / "ran").exists()
+
+
+def test_a_record_naming_another_file_as_its_run_reads_as_absent(
+    isolated_home: Path,
+) -> None:
+    record = runs.create("command", isolated_home, "true", save=False)
+    path = runs.runs_dir() / f"{record.run_id}.json"
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({**asdict(record), "run_id": "../outside"}))
+
+    assert runs.get(record.run_id) is None
+    assert runs.all_records() == []
+    assert str(path) in state.rejected_log().read_text()
+
+
+def test_the_run_ids_cc_ghostty_gives_name_a_record(isolated_home: Path) -> None:
+    record = runs.create("command", isolated_home, "true")
+
+    assert state.is_id(record.run_id)
+    assert runs.get(record.run_id) == record
+
+
+ESC, BEL, CSI, ST = "\x1b", "\x07", "\x9b", "\x9c"
+DIRTY_NAMES = [
+    f"web{ESC}]2;other title{BEL}",
+    f"web{ESC}[2J{ESC}c",
+    "web\nserver",
+    f"web{CSI}2J{ST}",
+    "web\x00\x7f\x85",
+    f"\t web {BEL}",
+]
+
+
+def _controls(text: str) -> list[str]:
+    return [c for c in text if ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F]
+
+
+@pytest.mark.parametrize("name", DIRTY_NAMES)
+def test_a_record_stores_its_name_without_control_characters(
+    isolated_home: Path, name: str
+) -> None:
+    record = runs.create("command", isolated_home, "true", name)
+
+    stored = runs.get(record.run_id)
+    assert stored is not None
+    assert _controls(stored.name) == []
+    assert stored.name.startswith("web")
+    assert stored.name == stored.name.strip()
+
+
+def test_a_line_break_in_a_name_becomes_a_space(isolated_home: Path) -> None:
+    record = runs.create("command", isolated_home, "true", "fix the\r\n\tparser")
+
+    assert record.name == "fix the parser"
+
+
+def test_a_name_made_of_control_characters_gives_way_to_the_command_s(
+    isolated_home: Path,
+) -> None:
+    record = runs.create("command", isolated_home, "npm run dev", f"{ESC}{BEL}\n")
+
+    assert record.name == "npm run dev"
+
+
+def test_a_name_taken_from_the_command_holds_no_control_character(
+    isolated_home: Path,
+) -> None:
+    record = runs.create("command", isolated_home, f"echo 'a\nb{ESC}[2J' c")
+
+    assert record.name == "echo a b[2J c"
+
+
+@pytest.mark.parametrize("name", [*DIRTY_NAMES, "plain", "café ▶ 日本"])
+def test_the_title_sequence_holds_no_control_character_but_its_own(name: str) -> None:
+    written = exec_run.title_sequence(name).encode()
+
+    assert written.startswith(b"\x1b]2;")
+    assert written.endswith(b"\x07")
+    title = written[len(b"\x1b]2;") : -1].decode()
+    assert _controls(title) == []
+    assert title.startswith(runs.TITLE_PREFIX)
+
+
+@pytest.mark.spawns
+def test_the_launcher_titles_the_tab_of_an_older_record_without_its_control_characters(
+    isolated_home: Path,
+) -> None:
+    record = runs.create("command", isolated_home, "true", "web")
+    record.name = f"web{ESC}]2;other title{BEL}{CSI}2J\nserver"
+    record.save()
+
+    launcher = _launch(record, stdout=subprocess.PIPE)
+    written, _ = launcher.communicate(timeout=10)
+
+    # What follows the sequence is the login shell's, if it prints anything.
+    title, end, _ = written.partition(b"\x07")
+    assert end
+    assert title == f"\x1b]2;{runs.TITLE_PREFIX}web]2;other title2J server".encode()
+
+
+TRICKY_PROMPT = """it's a \\' test: $(touch pwned) `touch pwned` "$HOME" \\
+two lines; touch pwned & 'quoted' \\"""
+
+
+@pytest.mark.parametrize(
+    "shell", ["/bin/bash", "/usr/bin/zsh", "/bin/sh", "dash", "ksh"]
+)
+def test_an_sh_like_login_shell_parses_the_command_line_itself(shell: str) -> None:
+    line = shlex.join(["claude", "--", TRICKY_PROMPT])
+
+    assert exec_run.command_argv(shell, line) == ([shell, "-lc", line], {})
+
+
+@pytest.mark.parametrize("shell", ["/usr/bin/fish", "/opt/homebrew/bin/nu", "tcsh"])
+def test_another_login_shell_gets_the_command_line_in_its_environment(
+    shell: str,
+) -> None:
+    line = shlex.join(["claude", "--", TRICKY_PROMPT])
+
+    argv, env = exec_run.command_argv(shell, line)
+
+    assert argv == [shell, "-lc", exec_run.RELAY]
+    assert env == {exec_run.COMMAND_ENV: line}
+    # One single-quoted word without a backslash: every shell reads it alike.
+    before, script, after = exec_run.RELAY.split("'")
+    assert (before, after) == ("exec /bin/sh -c ", "")
+    assert "\\" not in script
+
+
+def _recorder(directory: Path) -> Path:
+    """A stand-in for `claude` that writes down its arguments and what is left of
+    the launcher's variable."""
+    path = directory / "claude-stub"
+    path.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "seen = {'args': sys.argv[1:], "
+        f"'left': os.environ.get({exec_run.COMMAND_ENV!r})}}\n"
+        "json.dump(seen, open('seen.json', 'w'))\n"
+    )
+    path.chmod(0o700)
+    return path
+
+
+def _login_shell(kind: str, directory: Path) -> str:
+    """`/bin/sh`, or a shell that is not sh-like by its name: what such a shell is
+    given to parse is plain enough for sh to stand in for it."""
+    if kind == "sh":
+        return "/bin/sh"
+    shell = directory / kind
+    shell.symlink_to("/bin/sh")
+    return str(shell)
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("kind", ["sh", "fish"])
+def test_a_prompt_reaches_claude_as_one_argument_whatever_the_login_shell(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path, kind: str
+) -> None:
+    from cc_ghostty import delegate
+
+    monkeypatch.setattr(claude, "executable", lambda: str(_recorder(isolated_home)))
+    line = delegate.claude_command(isolated_home, "it's \\' api", TRICKY_PROMPT)
+    shell = _login_shell(kind, isolated_home)
+    record = runs.create("claude", isolated_home, line, "api")
+
+    assert _launch(record, shell=shell).wait(10) == 0
+
+    seen = json.loads((isolated_home / "seen.json").read_text())
+    assert seen["args"] == ["--name", "it's \\' api", "--", TRICKY_PROMPT]
+    assert seen["left"] is None
+    assert not (isolated_home / "pwned").exists()

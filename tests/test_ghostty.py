@@ -9,8 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from cc_ghostty import state
 from cc_ghostty.ghostty import linux as ghostty
 from cc_ghostty.sessions import Session
+from tests.modes import mode, open_to_others, umask
 
 
 def test_bootstrap_focuses_once_then_opens_siblings_and_execs_first(monkeypatch):
@@ -37,7 +39,7 @@ def test_bootstrap_signals_once_siblings_are_open(monkeypatch, tmp_path):
 
     script = ghostty.bootstrap_script(["first", "second"], done).splitlines()
 
-    assert script.index(f": > {done}") > max(
+    assert script.index(f"(umask 077; : > {done})") > max(
         i for i, line in enumerate(script) if line.startswith("ghostty +new-tab")
     )
     assert script[-1] == "exec /bin/bash -lc first"
@@ -72,22 +74,30 @@ def test_a_new_window_opens_each_command_intact(
     ]
     real_run = subprocess.run
     windows: list[list[str]] = []
+    modes: list[int] = []
 
     def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         windows.append(argv[:4])
-        return real_run(
+        script = Path(argv[4])
+        modes.append(mode(script))
+        done = real_run(
             ["bash", argv[4]],
             env={**os.environ, "PATH": f"{stubs}:/usr/bin:/bin", "STUB_LOG": str(log)},
             check=True,
             capture_output=True,
             text=True,
         )
+        modes.append(mode(script.with_suffix(".done")))
+        return done
 
     monkeypatch.setattr(ghostty.subprocess, "run", run)
 
-    ghostty.LinuxBackend().open_tabs(commands, "new-window")
+    with umask(0o002):
+        ghostty.LinuxBackend().open_tabs(commands, "new-window")
 
     assert windows == [["ghostty", "+new-window", "-e", "bash"]]
+    assert modes == [0o700, 0o600]
+    assert open_to_others(state.state_dir()) == {}
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     shell = str(stubs / "shell")
     present = [c for c in calls if c[0] == "gdbus"]

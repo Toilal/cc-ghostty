@@ -238,9 +238,7 @@ def write_error_log(error: BaseException) -> None:
 
 def log_event(text: str) -> None:
     """What the watcher decided and why, for `cc-ghostty waiting log`."""
-    path = _events_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as log:
+    with state.open_append(_events_path()) as log:
         log.write(f"{datetime.now():%H:%M:%S} {text}\n")
 
 
@@ -272,9 +270,7 @@ def _by_hand_path() -> Path:
 
 def take_over() -> None:
     """The user walks the round themselves: no switch until they resume."""
-    path = _by_hand_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.touch()
+    state.touch(_by_hand_path())
 
 
 def by_hand() -> bool:

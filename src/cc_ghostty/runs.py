@@ -25,6 +25,7 @@ interrupted too, and dated once found so (`restore.date_lost`).
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import subprocess
 import time
@@ -43,6 +44,9 @@ Kind = Literal["command", "claude"]
 # How long a tab `restore` reopens may take to start: until then, what it brings
 # back is no longer to restore.
 RESTORE_START_SECONDS = 60.0
+_LINE_BREAKS = re.compile(r"[\t\n\v\f\r\x85]+")
+# C0 and C1, DEL included.
+_CONTROLS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 def runs_dir() -> Path:
@@ -50,7 +54,7 @@ def runs_dir() -> Path:
 
 
 def _path(run_id: str) -> Path:
-    return runs_dir() / f"{run_id}.json"
+    return state.record_path(runs_dir(), run_id)
 
 
 @dataclass
@@ -165,7 +169,7 @@ def create(
         kind=kind,
         cwd=str(cwd),
         command=command,
-        name=name or default_name(command),
+        name=clean_name(name or "") or default_name(command),
         session_id=session_id,
         config_dir=config_dir,
         handed_over_by=handed_over_by,
@@ -175,12 +179,19 @@ def create(
     return record
 
 
+def clean_name(name: str) -> str:
+    """`name` without its control characters, a line break or a tab turned into a
+    space: a name is written to the terminal inside the sequence that titles the
+    tab, which a control character ends, the rest then read as other sequences."""
+    return _CONTROLS.sub("", _LINE_BREAKS.sub(" ", name)).strip()
+
+
 def default_name(command: str) -> str:
     try:
         words = shlex.split(command)
     except ValueError:
         words = command.split()
-    return " ".join(words[:3])[:40] or "run"
+    return clean_name(" ".join(words[:3]))[:40].strip() or "run"
 
 
 def _from_data(data: Any, path: Path) -> RunRecord | None:
@@ -188,13 +199,19 @@ def _from_data(data: Any, path: Path) -> RunRecord | None:
         return None
     try:
         known = {k: v for k, v in data.items() if k in RunRecord.__dataclass_fields__}
-        return RunRecord(**known)
+        record = RunRecord(**known)
     except (AttributeError, TypeError) as error:
         state.rejected(path, repr(error))
         return None
+    if not state.is_id(record.run_id):
+        state.rejected(path, f"not an id: {record.run_id!r}")
+        return None
+    return record
 
 
 def get(run_id: str) -> RunRecord | None:
+    if not state.is_id(run_id):
+        return None
     path = _path(run_id)
     return _from_data(state.read_json(path), path)
 

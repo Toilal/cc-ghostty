@@ -42,7 +42,7 @@ def sessions_dir() -> Path:
 
 
 def _path(session_id: str) -> Path:
-    return sessions_dir() / f"{session_id}.json"
+    return state.record_path(sessions_dir(), session_id)
 
 
 @dataclass
@@ -101,13 +101,19 @@ class SessionRecord:
             return None
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         try:
-            return cls(**known)
+            record = cls(**known)
         except TypeError as error:
             state.rejected(path, str(error))
             return None
+        if not state.is_id(record.session_id):
+            state.rejected(path, f"not an id: {record.session_id!r}")
+            return None
+        return record
 
 
 def get(session_id: str) -> SessionRecord | None:
+    if not state.is_id(session_id):
+        return None
     return SessionRecord.load(_path(session_id))
 
 
