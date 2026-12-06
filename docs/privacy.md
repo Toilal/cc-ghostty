@@ -14,8 +14,9 @@ lists, in technical detail, everything it runs, reads and stores.
   Claude config directory (to tell your accounts apart), and the transcripts of the
   sessions it lists or restores: their titles, and their last prompt and reply, to
   show where each one stopped. When you ask Claude to list your interrupted sessions,
-  it is shown a short excerpt of each one's last prompt and reply, the sessions of
-  your other Claude accounts on this machine included.
+  it is shown a short excerpt of each one's last prompt and reply, for the sessions
+  of its own Claude account only: of your other accounts' sessions, it sees when
+  they were last active, not what they said.
 - **Your processes:** which Claude sessions run, and in which Ghostty tab
   (`GHOSTTY_SURFACE_ID` and a few other variables of their environment).
 - **Ghostty:** the titles of its windows and tabs, and which one has the focus.

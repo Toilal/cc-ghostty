@@ -610,6 +610,23 @@ def test_list_skips_the_summary_after_a_crash(isolated_home, capsys):
     assert "asked: ship the release" in capsys.readouterr().out
 
 
+def test_a_claude_session_sees_no_prompt_of_another_account(
+    isolated_home, capsys, monkeypatch
+):
+    _interrupted_conversation(isolated_home, idle_seconds=5 * 3600)
+    monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(isolated_home / ".claude-work"))
+
+    main(["list", "--summary"])
+    out = capsys.readouterr().out
+    assert "last active:" in out
+    assert "asked:" not in out
+
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR")
+    main(["list", "--summary"])
+    assert "asked: ship the release" in capsys.readouterr().out
+
+
 def test_list_no_summary_wins(isolated_home, capsys):
     _interrupted_conversation(isolated_home, idle_seconds=5 * 3600)
 

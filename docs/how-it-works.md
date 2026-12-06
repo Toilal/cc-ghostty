@@ -537,7 +537,8 @@ written exactly so, `list`, `list --all`, `list --since 72 --all`, `list --scan`
 tab or a pane, or runs a command in one: `focus` and `next` bring a tab to the front,
 `waiting pause` and `waiting resume` hold and release the automatic switches (`resume`
 also starts the watcher when it is not running), the others only read (`list` shows
-Claude an excerpt of each interrupted session's last prompt and reply). `open-tab`,
+Claude an excerpt of each interrupted session's last prompt and reply, of its own
+account's sessions only). `open-tab`,
 `open-tabs`, `split`, `restore`, `close`, `setup`, the other `waiting` actions and any
 other `list` line (a name, `--repo`, `--config-dir`…) meet Claude Code's permission
 prompt, which shows the whole command line, unless a rule of yours allows them. A

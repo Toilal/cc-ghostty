@@ -104,7 +104,9 @@ nothing anywhere.
   their environment: `GHOSTTY_SURFACE_ID` (their Ghostty tab), `TERM_PROGRAM`,
   `CC_GHOSTTY_RUN_ID`, `HOME` and `XDG_STATE_HOME`.
   When Claude lists interrupted sessions for you, it is shown a short excerpt of each
-  one's last prompt and reply, the sessions of your other Claude accounts included.
+  one's last prompt and reply, for the sessions of its own Claude account only: of
+  your other accounts' sessions, it sees when they were last active, not what they
+  said.
 - **What it stores:** session, tab, layout and session state records in its state
   directory: `~/.local/state/cc-ghostty/` on Linux, `~/Library/Application
   Support/cc-ghostty/` on macOS, `$XDG_STATE_HOME/cc-ghostty/` when that is set.
