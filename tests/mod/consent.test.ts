@@ -1,6 +1,7 @@
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
-import { CHECK_DESCRIPTION, isTerminalCheck } from '../../hooks/run'
+import { CHECK_DESCRIPTION, checkedForTerminal, checkedLine, isTerminalCheck } from '../../hooks/run'
+import { newSession } from '../../hooks/session'
 
 const RUN_TOOL = 'mcp__ghostty__run_in_terminal'
 const HAND_OVER = 'mcp__ghostty__hand_over'
@@ -387,4 +388,27 @@ test('a Bash call of the model\'s carrying that description runs as any other', 
 
   expect(done.result).toBe('ran here')
   expect(m.started()).toHaveLength(0)
+})
+
+test('the check call\'s result has the shape Claude Code holds a Bash result to', () => {
+  const out = checkedForTerminal(newSession(), 'npm run dev')
+
+  expect(typeof out.stdout).toBe('string')
+  expect(typeof out.stderr).toBe('string')
+  expect(typeof out.interrupted).toBe('boolean')
+})
+
+test('the line a check call let through is read back once', () => {
+  const s = newSession()
+  const out = checkedForTerminal(s, 'npm run dev')
+
+  expect(checkedLine(s, out)).toBe('npm run dev')
+  expect(checkedLine(s, out)).toBeUndefined()
+})
+
+test('the output of a command Bash really ran is never taken for a checked line', () => {
+  const ranByBash = { stdout: 'npm run dev', stderr: '', interrupted: false }
+
+  expect(checkedLine(newSession(), ranByBash)).toBeUndefined()
+  expect(checkedLine(newSession(), 'npm run dev')).toBeUndefined()
 })

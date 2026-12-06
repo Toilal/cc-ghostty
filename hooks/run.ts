@@ -126,9 +126,21 @@ export function isTerminalCheck(name: string, origin: { plugin: string }, descri
   return origin.plugin === name || (origin.plugin !== 'engine' && description === CHECK_DESCRIPTION)
 }
 
-/** What stands for Bash's result on the call run_in_terminal makes of its command:
- * the line as the hooks left it, for the pane or tab to run. */
-export const checkedForTerminal = (command: unknown) => ({ checkedForTerminal: command })
+/** What stands for Bash's result on the call run_in_terminal makes of its command, in
+ * the shape Claude Code holds a Bash result to: the line as the hooks left it, for the
+ * pane or tab to run, as its output. The line is noted in `s`, so that the output of a
+ * command Bash really ran is never taken for it. */
+export function checkedForTerminal(s: Session, command: unknown) {
+  const line = typeof command === 'string' ? command : ''
+  s.checkedForTerminal.add(line)
+  return { stdout: line, stderr: '', interrupted: false, isImage: false, noOutputExpected: false }
+}
+
+/** The line a check call's result carries, once `checkedForTerminal` gave it. */
+export function checkedLine(s: Session, result: unknown): string | undefined {
+  const line = (result as { stdout?: unknown } | undefined)?.stdout
+  return typeof line === 'string' && line && s.checkedForTerminal.delete(line) ? line : undefined
+}
 
 /** The verdict on the Bash call run_in_terminal makes of its command, `beneath`
  * being Claude Code's. Such a call opens no dialog, a question on it running the
@@ -235,8 +247,8 @@ export async function serveRunInTerminal(
   if (checked.deny !== undefined) {
     return { deny: `cc-ghostty: \`${input.command}\` was not started, refused as a Bash call: ${checked.deny}` }
   }
-  const allowed = (checked.result as { checkedForTerminal?: unknown } | undefined)?.checkedForTerminal
-  if (typeof allowed !== 'string') {
+  const allowed = checkedLine(s, checked.result)
+  if (allowed === undefined) {
     return {
       deny:
         `cc-ghostty: \`${input.command}\` was not started in a pane or tab: the hooks set on Bash ` +

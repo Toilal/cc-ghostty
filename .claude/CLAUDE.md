@@ -384,6 +384,11 @@ Claude Code:
   hooks (`next.origin.plugin` names the caller), and opens no dialog: per the API docs
   every ask on it becomes an allow and deny rules do not cover it, while `claude
   plugin test` refuses an ask nobody answers (verified there, not in a live session).
+  In a live session (Claude Code 2.1.337), a `PreToolUse` settings or plugin hook on
+  `Bash` sees a plugin's `$.tool.call` of Bash and its refusal comes back as `{ deny }`;
+  a `tool.run` hook answering such a call must give Bash's output shape (`stdout`,
+  `stderr`, `interrupted`), else the call comes back as an error, which `claude plugin
+  test` does not check; Bash refuses a standalone foreground `sleep` before any hook.
 - `$.ui.ask` resolves to the label picked or to the text typed under "Other", and
   rejects when dismissed.
 

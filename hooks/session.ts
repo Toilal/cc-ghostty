@@ -63,6 +63,8 @@ export type Session = {
   /** `$.ui.ask` takes labels only: its AskUserQuestion call gets their descriptions
    * here. */
   described: Map<string, Choice[]>
+  /** The lines run_in_terminal's check calls let through, until it reads them back. */
+  checkedForTerminal: Set<string>
 }
 
 export function newSession(): Session {
@@ -94,5 +96,6 @@ export function newSession(): Session {
     reloading: false,
     autoRenames: new Set(),
     described: new Map(),
+    checkedForTerminal: new Set(),
   }
 }
