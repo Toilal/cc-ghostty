@@ -293,14 +293,14 @@ def test_a_watcher_of_another_version_warns(
     assert told.format(__version__) in check.detail
 
 
-def test_the_watcher_is_not_needed_without_the_band_nor_switches(
+def test_a_watcher_not_running_warns_even_without_the_band_nor_switches(
     machine: Machine,
 ) -> None:
     machine.watching = False
     machine.live = [_session("s1")]
     _record("s1", plugin_options={"band": "switches", "auto_switch": "off"})
 
-    assert _check("watcher").status == doctor.OK
+    assert _check("watcher").status == doctor.WARN
 
 
 def test_the_mod_reports_the_sessions_states(machine: Machine) -> None:
@@ -530,7 +530,10 @@ def test_no_ghostty_app_on_macos_fails_without_asking_further(
     check = _check("Ghostty.app")
     code, out = _doctor(capsys)
 
-    assert (check.status, check.detail) == (doctor.FAIL, "not found in /Applications")
+    assert (check.status, check.detail) == (
+        doctor.FAIL,
+        "not found in /Applications or ~/Applications",
+    )
     assert "AppleScript" not in out
     assert not {"defaults", "pgrep", "osascript"} & set(mac.programs())
     assert code == 1

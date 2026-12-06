@@ -126,7 +126,8 @@ test('with the keypad, the paused hint band names the key that resumes the switc
   expect(await footer($)).toContain('  switches paused · (5) ↻ Auto')
 })
 
-test('the pause of a walk shows for 10 minutes after its last step, and no longer', { options: { auto_switch: 'all' } }, async ($, on) => {
+// Sixteen minutes of polls: past the default 5 s on a loaded machine.
+test('the pause of a walk shows for 10 minutes after its last step, and no longer', { options: { auto_switch: 'all' }, timeoutMs: 30_000 }, async ($, on) => {
   const w = await inGhostty($, on, { files: { ...SESSIONS, 'by-hand': '' } })
   expect(WATCHED.byHandMs).toBe(10 * MINUTE)
 

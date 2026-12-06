@@ -43,7 +43,7 @@ Every line `doctor` marks `warn` or `FAIL`. It exits 1 on a `FAIL` only.
 | `accessibility bus` (Linux) | `Ghostty's windows unreadable` | the accessibility bus does not answer: no tab order, no automatic switch, `split` and `restore` cannot tell the active window among several | install `at-spi2-core` (there on every desktop) |
 | `panes (split)` (Linux) | ``run `cc-ghostty setup` once`` | Ghostty's config does not include cc-ghostty's pane config, through which a pane runs a command | `cc-ghostty setup` (or `/ghostty:doctor`, which offers it), then reload Ghostty's config (Ctrl+Shift+,) or restart Ghostty |
 | `pane config` (Linux) | ``holds a split's `command` `` | a split was killed midway, or one is under way: new terminals start the pane dispatcher's login shell, not your config's `command` | unless a split is under way, `cc-ghostty setup` empties it (a new session's start does it too) |
-| `Ghostty.app` (macOS) | `not found in /Applications` | Ghostty is not installed in `/Applications` or `~/Applications` | install Ghostty 1.3 or newer there |
+| `Ghostty.app` (macOS) | `not found in /Applications or ~/Applications` | Ghostty is not installed in `/Applications` or `~/Applications` | install Ghostty 1.3 or newer there |
 | `Ghostty.app` (macOS) | `(AppleScript needs 1.3+)` | Ghostty is older than 1.3 | update Ghostty |
 | `AppleScript` (macOS) | `Ghostty is not running: not checked` | `doctor` does not start Ghostty to ask it | start Ghostty, then run `doctor` again |
 | `AppleScript` (macOS) | `no answer: allow Automation for your terminal` | macOS was not allowed to let your terminal control Ghostty, or `macos-applescript` is off | System Settings > Privacy & Security > Automation; keep `macos-applescript` enabled |
@@ -72,7 +72,7 @@ What `cc-ghostty` (or Claude, running it) prints when it cannot do what it was a
 | Message | Cause | Fix |
 | --- | --- | --- |
 | `Ghostty cannot be driven here` | Linux: `ghostty` or `gdbus` not found; macOS: `osascript` or Ghostty.app not found. `open-tab`, `open-tabs` and `split` open nothing, `restore` prints the commands | install what the message names |
-| ``run `cc-ghostty setup` once, then restart Ghostty`` (Linux) | `split` needs cc-ghostty's pane config included in Ghostty's config | `cc-ghostty setup` (or `/ghostty:doctor`, which offers it), then reload Ghostty's config (Ctrl+Shift+,) or restart Ghostty |
+| ``run `cc-ghostty setup` once, then reload Ghostty's config or restart it`` (Linux) | `split` needs cc-ghostty's pane config included in Ghostty's config | `cc-ghostty setup` (or `/ghostty:doctor`, which offers it), then reload Ghostty's config (Ctrl+Shift+,) or restart Ghostty |
 | `cannot tell which Ghostty window is active: the accessibility bus does not answer` (Linux) | several Ghostty windows, and the accessibility bus does not answer | install `at-spi2-core` (there on every desktop); `doctor`'s `accessibility bus` line tells when it answers |
 | `no Ghostty window is active` (Linux) | no Ghostty window has the focus | click into a Ghostty window, then ask again |
 | `Ghostty did not answer … within … s` | Ghostty, or the bus to it, is frozen or busy; on macOS, the Automation prompt may be waiting for an answer | answer the prompt; else try again, and restart Ghostty if it stays frozen |

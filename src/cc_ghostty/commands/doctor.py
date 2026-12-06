@@ -137,7 +137,9 @@ def _macos() -> list[Check]:
     checks = []
     app = next((p for p in APP_PATHS if p.exists()), None)
     if app is None:
-        return [Check(FAIL, "Ghostty.app", "not found in /Applications")]
+        return [
+            Check(FAIL, "Ghostty.app", "not found in /Applications or ~/Applications")
+        ]
     version = _run(
         ["defaults", "read", str(app / "Contents/Info"), "CFBundleShortVersionString"]
     )
@@ -267,16 +269,11 @@ def _running_watcher() -> Check:
     )
 
 
-def _watcher(
-    in_ghostty: list[sessions.Session], options: dict[str, str], watching: bool
-) -> Check:
+def _watcher(in_ghostty: list[sessions.Session], watching: bool) -> Check:
     if watching:
         return _running_watcher()
     if not in_ghostty:
         return Check(OK, "watcher", "not running: no session in Ghostty")
-    # The mod starts it only for the band shown all the time or the automatic switches.
-    if options.get("band") == "switches" and not _auto_switch_on(options):
-        return Check(OK, "watcher", "not needed: `band` switches, `auto_switch` off")
     return Check(
         WARN,
         "watcher",
@@ -372,7 +369,7 @@ def checks() -> list[Check]:
         *_accounts(live),
         *_registry(records),
         _idle_time(options),
-        _watcher(in_ghostty, options, watching),
+        _watcher(in_ghostty, watching),
         _mod(in_ghostty, watching),
         _tabs(live),
         _versions(records),

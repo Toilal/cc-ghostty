@@ -152,7 +152,7 @@ def build_parser() -> argparse.ArgumentParser:
     waiting = _add_command(
         sub,
         "waiting",
-        "the sessions waiting for you: the band's round, the automatic switches",
+        "the sessions waiting for you: the band's walks, the automatic switches",
     )
     waiting.add_argument(
         "action",

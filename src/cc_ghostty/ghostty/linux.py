@@ -413,8 +413,9 @@ class LinuxBackend:
     ) -> None:
         if not pane_config_included():
             raise Unsupported(
-                "Ghostty on Linux opens panes running a command through a config file "
-                "it includes: run `cc-ghostty setup` once, then restart Ghostty"
+                "Ghostty on Linux opens panes running a command through a config "
+                "file it includes: run `cc-ghostty setup` once, then reload "
+                "Ghostty's config or restart it"
             )
         with _pane_lock():
             surface = beside.surface_id if beside else _caller_surface()
