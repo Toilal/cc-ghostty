@@ -160,11 +160,22 @@ in CI): python-semantic-release derives versions and the changelog from them.
   trusted publisher names with `ci.yml`) builds from the tag, uploads to PyPI and
   makes the GitHub release, each step safe to run twice: re-run it, or dispatch `ci`
   on `main` with `tag`. `merge-back` merges `main` into `develop` with `GITHUB_TOKEN`.
+  `site`, after `publish`, renders the tag's documents into the site's pages and
+  pushes them to `gh-pages` with `GITHUB_TOKEN`, for the latest release only;
+  nothing waits for it, and it runs again like `publish`.
   python-semantic-release is locked in `uv.lock` (group `release`), every action
   pinned to a commit. Never edit versions or `CHANGELOG.md` by hand.
 - `gh-pages` is an orphan branch holding the static site
   (https://toilal.github.io/cc-ghostty/, GitHub Pages from the branch, no build) and the
   demo video the README shows; edit it in a worktree (`.claude/worktrees/gh-pages`).
+  Its `docs/` (a page per document: `docs/band.md`, `cli.md`, `configuration.md`,
+  `troubleshooting.md`, `how-it-works.md` and `CHANGELOG.md`) is written by
+  `.github/scripts/site_docs.py` (markdown-it-py, group `site` of `uv.lock`) from
+  the markdown of the latest release: never edit it by hand. The pages' look is the
+  branch's `docs.template.html` and `docs.css`; their paths are public (`llms.txt`,
+  `sitemap.xml`). The script fails on a link between documents, an anchor or a
+  repository file that does not resolve (`tests/test_site_docs.py` renders the
+  checkout's documents).
 - `demo` is an orphan branch holding the Brewly demo, the tooling that records and
   edits the README video (and its `demo-video` skill) and the plugin's icon script,
   kept out of the plugin's branches, which hold only the plugin and what builds,
