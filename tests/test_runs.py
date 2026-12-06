@@ -448,3 +448,81 @@ def test_the_run_ids_cc_ghostty_gives_name_a_record(isolated_home: Path) -> None
 
     assert state.is_id(record.run_id)
     assert runs.get(record.run_id) == record
+
+
+ESC, BEL, CSI, ST = "\x1b", "\x07", "\x9b", "\x9c"
+DIRTY_NAMES = [
+    f"web{ESC}]2;other title{BEL}",
+    f"web{ESC}[2J{ESC}c",
+    "web\nserver",
+    f"web{CSI}2J{ST}",
+    "web\x00\x7f\x85",
+    f"\t web {BEL}",
+]
+
+
+def _controls(text: str) -> list[str]:
+    return [c for c in text if ord(c) < 0x20 or 0x7F <= ord(c) <= 0x9F]
+
+
+@pytest.mark.parametrize("name", DIRTY_NAMES)
+def test_a_record_stores_its_name_without_control_characters(
+    isolated_home: Path, name: str
+) -> None:
+    record = runs.create("command", isolated_home, "true", name)
+
+    stored = runs.get(record.run_id)
+    assert stored is not None
+    assert _controls(stored.name) == []
+    assert stored.name.startswith("web")
+    assert stored.name == stored.name.strip()
+
+
+def test_a_line_break_in_a_name_becomes_a_space(isolated_home: Path) -> None:
+    record = runs.create("command", isolated_home, "true", "fix the\r\n\tparser")
+
+    assert record.name == "fix the parser"
+
+
+def test_a_name_made_of_control_characters_gives_way_to_the_command_s(
+    isolated_home: Path,
+) -> None:
+    record = runs.create("command", isolated_home, "npm run dev", f"{ESC}{BEL}\n")
+
+    assert record.name == "npm run dev"
+
+
+def test_a_name_taken_from_the_command_holds_no_control_character(
+    isolated_home: Path,
+) -> None:
+    record = runs.create("command", isolated_home, f"echo 'a\nb{ESC}[2J' c")
+
+    assert record.name == "echo a b[2J c"
+
+
+@pytest.mark.parametrize("name", [*DIRTY_NAMES, "plain", "café ▶ 日本"])
+def test_the_title_sequence_holds_no_control_character_but_its_own(name: str) -> None:
+    written = exec_run.title_sequence(name).encode()
+
+    assert written.startswith(b"\x1b]2;")
+    assert written.endswith(b"\x07")
+    title = written[len(b"\x1b]2;") : -1].decode()
+    assert _controls(title) == []
+    assert title.startswith(runs.TITLE_PREFIX)
+
+
+@pytest.mark.spawns
+def test_the_launcher_titles_the_tab_of_an_older_record_without_its_control_characters(
+    isolated_home: Path,
+) -> None:
+    record = runs.create("command", isolated_home, "true", "web")
+    record.name = f"web{ESC}]2;other title{BEL}{CSI}2J\nserver"
+    record.save()
+
+    launcher = _launch(record, stdout=subprocess.PIPE)
+    written, _ = launcher.communicate(timeout=10)
+
+    # What follows the sequence is the login shell's, if it prints anything.
+    title, end, _ = written.partition(b"\x07")
+    assert end
+    assert title == f"\x1b]2;{runs.TITLE_PREFIX}web]2;other title2J server".encode()

@@ -23,6 +23,7 @@ by `settle_later` as the tab ends, and again by the hooks, `list` and `restore`.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import subprocess
 import time
@@ -38,6 +39,9 @@ TITLE_PREFIX = "▶ "
 EXITED = "exited"
 INTERRUPTED = "signal"
 Kind = Literal["command", "claude"]
+_LINE_BREAKS = re.compile(r"[\t\n\v\f\r\x85]+")
+# C0 and C1, DEL included.
+_CONTROLS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 
 
 def runs_dir() -> Path:
@@ -124,7 +128,7 @@ def create(
         kind=kind,
         cwd=str(cwd),
         command=command,
-        name=name or default_name(command),
+        name=clean_name(name or "") or default_name(command),
         session_id=session_id,
         config_dir=config_dir,
         handed_over_by=handed_over_by,
@@ -134,12 +138,19 @@ def create(
     return record
 
 
+def clean_name(name: str) -> str:
+    """`name` without its control characters, a line break or a tab turned into a
+    space: a name is written to the terminal inside the sequence that titles the
+    tab, which a control character ends, the rest then read as other sequences."""
+    return _CONTROLS.sub("", _LINE_BREAKS.sub(" ", name)).strip()
+
+
 def default_name(command: str) -> str:
     try:
         words = shlex.split(command)
     except ValueError:
         words = command.split()
-    return " ".join(words[:3])[:40] or "run"
+    return clean_name(" ".join(words[:3]))[:40].strip() or "run"
 
 
 def _from_data(data: Any, path: Path) -> RunRecord | None:

@@ -74,6 +74,11 @@ def shell_with_history(shell: str, command: str) -> tuple[list[str], dict[str, s
     return [shell], env
 
 
+def title_sequence(name: str) -> str:
+    """What titles the tab `▶ <name>`, with no control character but its own."""
+    return f"\033]2;{runs.TITLE_PREFIX}{runs.clean_name(str(name))}\a"
+
+
 def _claude_session(child_pid: int) -> claude.LiveSession | None:
     """The Claude session running under the tab's shell, if any."""
     with procs.snapshot():
@@ -142,7 +147,7 @@ def run(args: argparse.Namespace) -> int:
     record.ended_at = record.end_reason = None
     record.save()
 
-    sys.stdout.write(f"\033]2;{runs.TITLE_PREFIX}{record.name}\a")
+    sys.stdout.write(title_sequence(record.name))
     sys.stdout.flush()
     shell = os.environ.get("SHELL") or "/bin/bash"
     try:
