@@ -40,7 +40,9 @@ so panes of several projects tell apart: `--name api-server`, `--name web-tests`
 - "Ghostty cannot be driven here: …": nothing opened. Tell the user what is missing,
   and offer the command to run by hand (the same call with `--dry-run` prints it).
 
-- On Linux, "cannot open a pane … run `cc-ghostty setup`": offer to run
-  `cc-ghostty setup` (it adds one include line to Ghostty's config), then to restart
-  Ghostty, and to open the command in a new tab meanwhile (tab skill).
+- On Linux, an error ending "run `cc-ghostty setup` once, then reload Ghostty's config
+  or restart it":
+  offer to run `cc-ghostty setup` (it adds one include line to Ghostty's config), then
+  to reload Ghostty's config (Ctrl+Shift+, by default) or restart Ghostty, as `setup`
+  says, and to open the command in a new tab meanwhile (tab skill).
 - Panes are remembered like tabs: a crash does not lose them (restore skill).

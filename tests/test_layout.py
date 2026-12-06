@@ -8,9 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import layout, registry, restore, runs
+from cc_ghostty import layout, registry, restore, runs, selfcmd
 from cc_ghostty.cli import main
+from cc_ghostty.ghostty import macos
 from cc_ghostty.sessions import Session
+from cc_ghostty.waiting import roster
 from tests.conftest import real_snapshot_soon
 
 
@@ -50,6 +52,51 @@ def test_title_key_drops_claude_glyphs() -> None:
     assert layout.title_key("✳ api2") == "api2"
     assert layout.title_key("◐ api") == "api"
     assert layout.title_key("~/src") == "~/src"
+
+
+GLYPH_NAMES = ["[api]", "#42-fix", "-x", "🚀 api", "api ", "api"]
+
+
+@pytest.mark.parametrize("name", GLYPH_NAMES)
+def test_a_name_starting_with_a_glyph_matches_its_tab_title(name: str) -> None:
+    live = [_session("a", name), _session("b", "web")]
+
+    assert layout.match([[f"✳ {name}", "◐ web"]], live) == [["a", "b"]]
+
+
+@pytest.mark.parametrize("name", GLYPH_NAMES)
+def test_the_focused_session_is_found_whatever_its_name_starts_with(name: str) -> None:
+    live = [_session("a", name), _session("b", "web")]
+
+    assert roster.focused_session(f"✳ {name}", live) == "a"
+    assert roster.focused_session("◐ web", live) == "b"
+
+
+@pytest.mark.parametrize("name", GLYPH_NAMES)
+def test_macos_finds_the_terminal_whatever_the_name_starts_with(name: str) -> None:
+    terminals = [
+        macos.Terminal("11", f"✳ {name}", "/work/api"),
+        macos.Terminal("12", "◐ web", "/work/api"),
+    ]
+
+    found = macos.find_terminal(terminals, _session("a", name))
+
+    assert found is not None
+    assert found.id == "11"
+
+
+def test_a_title_of_glyphs_alone_is_no_session() -> None:
+    live = [_session("a", "🚀"), _session("b", None)]
+
+    assert roster.focused_session("✳ 🚀", live) is None
+    assert layout.match([["✳ 🚀", "🔔"]], live) == []
+
+
+def test_two_names_alike_but_for_their_glyphs_match_no_tab() -> None:
+    live = [_session("a", "api"), _session("b", "[api")]
+
+    assert roster.focused_session("✳ api", live) is None
+    assert layout.match([["✳ api"]], live) == []
 
 
 def test_match_by_name_and_drop_unknown_or_ambiguous() -> None:
@@ -255,5 +302,4 @@ def test_snapshot_soon_is_rate_limited(
 
     assert layout.snapshot_soon()
     assert not layout.snapshot_soon()
-    assert len(spawned) == 1
-    assert spawned[0][-1].endswith("main(['snapshot']))")
+    assert spawned == [selfcmd.argv("snapshot")]

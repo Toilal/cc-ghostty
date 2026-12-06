@@ -1,19 +1,22 @@
 from __future__ import annotations
 
-import importlib
 import json
 import os
 import shlex
 import subprocess
+import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 import pytest
 
-from cc_ghostty import accounts, claude, dbus, layout, procs, runs
+from cc_ghostty import accounts, claude, dbus, layout, locks, procs, runs
+from cc_ghostty.commands import open_tab, settle
 from cc_ghostty.ghostty import a11y, linux
+from cc_ghostty.waiting import files, moves, watcher
 
 # Integration tests drive a real Ghostty: opt in with CC_GHOSTTY_INTEGRATION=1.
 collect_ignore = [] if os.environ.get("CC_GHOSTTY_INTEGRATION") else ["integration"]
@@ -38,29 +41,67 @@ def _program(args: Any, kwargs: dict[str, Any]) -> str:
     return Path(words[0]).name if words else ""
 
 
+STUB = """#!/bin/sh
+echo "$(basename "$0") $*" >> "$(dirname "$0")/reached"
+echo "a test's process reached the desktop: $(basename "$0") $*" >&2
+exit 97
+"""
+
+
+def desktop_stubs(tmp_path: Path) -> Path:
+    """A directory of programs named as the desktop's, each noting that it ran."""
+    stubs = tmp_path / "desktop-stubs"
+    if not stubs.exists():
+        stubs.mkdir()
+        for program in DESKTOP_PROGRAMS:
+            (stubs / program).write_text(STUB)
+            (stubs / program).chmod(0o755)
+    return stubs
+
+
+def fail_if_desktop_reached(stubs: Path) -> None:
+    reached = stubs / "reached"
+    if reached.exists():
+        commands = reached.read_text().splitlines()
+        reached.unlink()
+        pytest.fail(f"a process the test started reached the desktop: {commands}")
+
+
 @pytest.fixture(autouse=True)
-def no_stray_process(request, monkeypatch):
-    """Fail a test that reaches the desktop, leaves a process behind, starts a
-    program without `@pytest.mark.spawns` or signals a process it did not start."""
+def no_stray_process(request, monkeypatch, tmp_path):
+    """Fail a test that reaches the desktop, itself or through a program it starts,
+    leaves a process behind, starts a program without `@pytest.mark.spawns` or
+    signals a process it did not start."""
     if INTEGRATION in request.node.path.parents:
         yield
         return
     spawns = request.node.get_closest_marker("spawns") is not None
     started: set[int] = set()
 
+    def check(program: str, command: Any) -> None:
+        if program in DESKTOP_PROGRAMS:
+            pytest.fail(f"a test reached the desktop: {command!r}")
+        if not spawns and program not in HARMLESS_PROGRAMS:
+            pytest.fail(f"a test started {command!r} without @pytest.mark.spawns")
+
     class GuardedPopen(subprocess.Popen):
         def __init__(self, args: Any, *rest: Any, **kwargs: Any) -> None:
-            program = _program(args, kwargs)
-            if program in DESKTOP_PROGRAMS:
-                pytest.fail(f"a test reached the desktop: {args!r}")
             if kwargs.get("start_new_session") or (
                 kwargs.get("process_group") is not None
             ):
                 pytest.fail(f"a test started a detached process: {args!r}")
-            if not spawns and program not in HARMLESS_PROGRAMS:
-                pytest.fail(f"a test started {args!r} without @pytest.mark.spawns")
+            check(_program(args, kwargs), args)
             super().__init__(args, *rest, **kwargs)
             started.add(self.pid)
+
+    def guarded_spawn(spawn: Callable[..., int]) -> Callable[..., int]:
+        def call(path: Any, argv: Any, *rest: Any, **kwargs: Any) -> int:
+            check(Path(os.fsdecode(path)).name, argv)
+            pid = spawn(path, argv, *rest, **kwargs)
+            started.add(pid)
+            return pid
+
+        return call
 
     real_kill, real_killpg = os.kill, os.killpg
 
@@ -83,9 +124,53 @@ def no_stray_process(request, monkeypatch):
     monkeypatch.setattr(subprocess, "Popen", GuardedPopen)
     monkeypatch.setattr(os, "kill", kill)
     monkeypatch.setattr(os, "killpg", killpg)
-    for name in ("system", "execv", "execve", "execvp", "execvpe"):
+    # `subprocess` itself starts some programs through `os.posix_spawn`.
+    for name in ("posix_spawn", "posix_spawnp"):
+        if hasattr(os, name):
+            monkeypatch.setattr(os, name, guarded_spawn(getattr(os, name)))
+    for name in ("system", "execv", "execve", "execvp", "execvpe", "fork", "forkpty"):
         monkeypatch.setattr(os, name, refused(name))
+    if not spawns:
+        yield
+        return
+    stubs = desktop_stubs(tmp_path)
+    monkeypatch.setenv("PATH", f"{stubs}{os.pathsep}{os.environ.get('PATH', '')}")
     yield
+    fail_if_desktop_reached(stubs)
+
+
+def loaded_modules() -> dict[str, ModuleType]:
+    return {
+        name: module
+        for name, module in sys.modules.items()
+        if name.split(".")[0] == "cc_ghostty"
+    }
+
+
+def swapped_modules(before: dict[str, ModuleType]) -> list[str]:
+    """The modules of `before` that `sys.modules` no longer holds: the tests that
+    imported them would patch objects the code no longer runs."""
+    return sorted(
+        name for name, module in before.items() if sys.modules.get(name) is not module
+    )
+
+
+_MODULES_BEFORE = pytest.StashKey[dict[str, ModuleType]]()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_setup(item: pytest.Item) -> Iterator[None]:
+    item.stash[_MODULES_BEFORE] = loaded_modules()
+    return (yield)
+
+
+# Around the teardown, not in a fixture: `monkeypatch` has put back what it removed.
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_teardown(item: pytest.Item) -> Iterator[None]:
+    result = yield
+    if swapped := swapped_modules(item.stash[_MODULES_BEFORE]):
+        pytest.fail(f"a test dropped or replaced loaded modules: {swapped}")
+    return result
 
 
 class FakeClock:
@@ -108,23 +193,14 @@ class FakeClock:
         return time.time_ns() + int(self.slept * 1e9)
 
 
-WAITING_MODULES = (
-    "cc_ghostty.waiting.files",
-    "cc_ghostty.waiting.moves",
-    "cc_ghostty.waiting.watcher",
-    "cc_ghostty.commands.open_tab",
-    "cc_ghostty.commands.settle",
-    "cc_ghostty.ghostty.linux",
-    "cc_ghostty.locks",
-)
+WAITING_MODULES = (files, moves, watcher, open_tab, settle, linux, locks)
 
 
 @pytest.fixture(autouse=True)
 def fake_clock(monkeypatch):
     clock = FakeClock()
-    # By name: a test that drops command modules from sys.modules gets them anew.
-    for name in WAITING_MODULES:
-        monkeypatch.setattr(importlib.import_module(name), "time", clock)
+    for module in WAITING_MODULES:
+        monkeypatch.setattr(module, "time", clock)
     return clock
 
 
@@ -135,6 +211,8 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    # Where GLib's tools look for the session bus once its address is gone.
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
     for var in (
         "CLAUDE_CONFIG_DIR",
         "CLAUDE_PID",
@@ -150,6 +228,8 @@ def isolated_home(tmp_path, monkeypatch):
     # The test process runs in a real terminal: never read its tab from /proc, and
     # never depend on which `claude` is installed.
     monkeypatch.setattr(procs, "environ_var", lambda pid, name: None)
+    # Nor date anything by when the machine running the tests booted.
+    monkeypatch.setattr(procs, "boot_time", lambda: None)
     monkeypatch.setattr(claude, "executable", lambda: "claude")
     # Asking the user's shell which account a new terminal picks runs their startup
     # files.

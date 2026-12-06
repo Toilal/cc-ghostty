@@ -22,8 +22,12 @@ def _status() -> None:
     until = files.paused_until()
     if until is not None:
         print(f"Paused until {datetime.fromtimestamp(until):%H:%M}.")
-    if files.by_hand():
-        print("Paused: you walk the round yourself (`waiting resume` to switch again).")
+    walked = files.by_hand_until()
+    if walked is not None:
+        print(
+            f"Paused until {datetime.fromtimestamp(walked):%H:%M}: you walked the "
+            "band yourself (`waiting resume` to switch again now)."
+        )
     print("Watching." if watcher.is_watching() else "Not watching (queue empty).")
     queued = roster.queue(sessions.live(), attention.all_recorded())
     if not queued:
@@ -88,6 +92,12 @@ def run(args: argparse.Namespace) -> int:
     elif args.action == "start":
         if args.order:
             roster.set_order(args.order)
+        if args.session:
+            attention.set_options(
+                sessions.canonical_id(args.session),
+                args.auto_switch,
+                args.delay,
+            )
         watcher.ensure_watching()
     elif args.action == "where":
         print(files.state_dir())

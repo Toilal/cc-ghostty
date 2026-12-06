@@ -26,6 +26,18 @@ repos:
         language: system
         types: [python]
         pass_filenames: false
+      - id: mypy-darwin
+        name: mypy (macOS)
+        entry: uv run mypy --platform darwin
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: python-floor
+        name: nothing newer than Python 3.9
+        entry: uv run vermin --target=3.9- --violations --no-tips src bin
+        language: system
+        types: [python]
+        pass_filenames: false
       - id: commitizen
         name: commitizen check
         entry: uv run cz check --commit-msg-file

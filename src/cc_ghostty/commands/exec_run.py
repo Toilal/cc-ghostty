@@ -16,6 +16,13 @@ FOLLOW_INTERVAL_SECONDS = 5.0
 
 HISTORY_ENV = "CC_GHOSTTY_HISTORY"
 ZDOTDIR_ENV = "CC_GHOSTTY_ZDOTDIR"
+COMMAND_ENV = "CC_GHOSTTY_COMMAND"
+
+# The login shells that parse a line quoted by `shlex` as sh does.
+SH_LIKE_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+# What any other login shell runs: no shell expands inside single quotes, so each
+# reads it the same, and sh takes the command line from the environment.
+RELAY = f"""exec /bin/sh -c 'line=${COMMAND_ENV}; unset {COMMAND_ENV}; eval "$line"'"""
 
 # Run as the shell's rc file: the user's own, then the command in the history once
 # it is loaded, before the first prompt.
@@ -74,17 +81,51 @@ def shell_with_history(shell: str, command: str) -> tuple[list[str], dict[str, s
     return [shell], env
 
 
+def command_argv(shell: str, command: str) -> tuple[list[str], dict[str, str]]:
+    """The login shell running `command`, with what it needs in its environment.
+
+    The login shell gives the tab its environment, but `command` is quoted for sh:
+    fish, for one, ends a quoted word elsewhere when a backslash stands before a
+    quote, and would run part of an argument as commands. A shell that is not
+    sh-like gets the line in its environment and hands it to sh.
+    """
+    if Path(shell).name in SH_LIKE_SHELLS:
+        return [shell, "-lc", command], {}
+    return [shell, "-lc", RELAY], {COMMAND_ENV: command}
+
+
+def title_sequence(name: str) -> str:
+    """What titles the tab `▶ <name>`, with no control character but its own."""
+    return f"\033]2;{runs.TITLE_PREFIX}{runs.clean_name(str(name))}\a"
+
+
+def _depth_below(pid: int, ancestor: int) -> int | None:
+    """How many processes down from `ancestor` `pid` runs, None when it does not
+    descend from it."""
+    depth = 0
+    current: int | None = pid
+    while current is not None and current > 1:
+        if current == ancestor:
+            return depth
+        found = procs.info(current)
+        current = found.parent if found else None
+        depth += 1
+    return None
+
+
 def _claude_session(child_pid: int) -> claude.LiveSession | None:
-    """The Claude session running under the tab's shell, if any."""
+    """The interactive Claude session running under the tab's shell, if any: the
+    nearest to it, the tab's own, when that one runs another `claude` (from Bash,
+    a script)."""
+    below: list[tuple[int, int, claude.LiveSession]] = []
     with procs.snapshot():
         for live in claude.live_sessions(sessions.known_config_dirs()):
-            pid: int | None = live.pid
-            while pid is not None and pid > 1:
-                if pid == child_pid:
-                    return live
-                found = procs.info(pid)
-                pid = found.parent if found else None
-    return None
+            if not live.interactive:
+                continue
+            depth = _depth_below(live.pid, child_pid)
+            if depth is not None:
+                below.append((depth, live.pid, live))
+    return min(below, key=lambda found: found[:2])[2] if below else None
 
 
 def _leave_to_the_command(signum: int, frame: FrameType | None) -> None:
@@ -93,36 +134,39 @@ def _leave_to_the_command(signum: int, frame: FrameType | None) -> None:
 
 def _follow_claude(record: runs.RunRecord, child: subprocess.Popen[bytes]) -> None:
     """Keep the record on the session running in the tab (its id changes on
-    `/clear`)."""
+    `/clear`), and without the tab's first prompt once that session has taken
+    it."""
+    awaits_prompt = record.prompt is not None
     while child.poll() is None:
         session = _claude_session(child.pid)
-        current = record.reload()
-        if current.end_reason is not None:
-            return
         if session is not None:
-            if (current.session_id, current.config_dir) != (
+            followed = runs.follow(
+                record.run_id,
                 session.session_id,
                 session.config_dir,
-            ):
-                current.session_id = session.session_id
-                current.config_dir = session.config_dir
-                current.save()
+                awaits_prompt
+                and claude.has_taken_a_prompt(session.config_dir, session.session_id),
+            )
+            if followed is None or followed.end_reason is not None:
+                return
+            awaits_prompt = followed.prompt is not None
         time.sleep(FOLLOW_INTERVAL_SECONDS)
 
 
+def _no_run(run_id: str) -> int:
+    print(f"cc-ghostty: no run {run_id}", file=sys.stderr)
+    return 1
+
+
 def run(args: argparse.Namespace) -> int:
-    record = runs.get(args.run_id)
-    if record is None:
-        print(f"cc-ghostty: no run {args.run_id}", file=sys.stderr)
-        return 1
+    run_id = args.run_id
+    if runs.get(run_id) is None:
+        return _no_run(run_id)
     started: list[subprocess.Popen[bytes]] = []
 
     def interrupted(signum: int, frame: FrameType | None) -> None:
         del frame
-        current = record.reload()
-        if current.end_reason is None:
-            current.ended_at, current.end_reason = time.time(), runs.INTERRUPTED
-            current.save()
+        if runs.end(run_id, runs.INTERRUPTED):
             runs.settle_later()
         for child in started:
             child.send_signal(signum)
@@ -134,24 +178,30 @@ def run(args: argparse.Namespace) -> int:
     # Ctrl-C is for the command, in the same process group. Caught rather than
     # ignored: an ignored signal stays ignored in the command, across exec.
     signal.signal(signal.SIGINT, _leave_to_the_command)
-    record.pid = os.getpid()
-    record.proc_start = procs.proc_start(record.pid)
-    record.ghostty_surface_id = os.environ.get("GHOSTTY_SURFACE_ID")
-    ghostty = procs.terminal_of(record.pid)
-    record.ghostty_pid, record.ghostty_start = ghostty or (None, None)
-    record.ended_at = record.end_reason = None
-    record.save()
+    pid = os.getpid()
+    proc_start, ghostty = procs.proc_start(pid), procs.terminal_of(pid)
 
-    sys.stdout.write(f"\033]2;{runs.TITLE_PREFIX}{record.name}\a")
+    def started_here(record: runs.RunRecord) -> bool:
+        record.pid, record.proc_start = pid, proc_start
+        record.ghostty_surface_id = os.environ.get("GHOSTTY_SURFACE_ID")
+        record.ghostty_pid, record.ghostty_start = ghostty or (None, None)
+        record.ended_at = record.end_reason = None
+        return True
+
+    record = runs.update(run_id, started_here)
+    if record is None:
+        return _no_run(run_id)
+
+    sys.stdout.write(title_sequence(record.name))
     sys.stdout.flush()
     shell = os.environ.get("SHELL") or "/bin/bash"
     try:
         os.chdir(record.cwd)
     except OSError as error:
         print(f"cc-ghostty: {error}", file=sys.stderr)
+    argv, relayed = command_argv(shell, record.command_line)
     child = subprocess.Popen(
-        [shell, "-lc", record.command],
-        env={**os.environ, **runs.command_env(record)},
+        argv, env={**os.environ, **runs.command_env(record), **relayed}
     )
     started.append(child)
 
@@ -160,10 +210,7 @@ def run(args: argparse.Namespace) -> int:
             target=_follow_claude, args=(record, child), daemon=True
         ).start()
     code = child.wait()
-    current = record.reload()
-    if current.end_reason is None:
-        current.ended_at, current.end_reason = time.time(), runs.EXITED
-        current.save()
+    runs.end(run_id, runs.EXITED)
     if record.kind == "claude" and code == 0:
         # Claude was quit (`/exit`): its tab goes with it.
         return 0

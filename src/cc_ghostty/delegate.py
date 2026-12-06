@@ -17,6 +17,8 @@ class Route:
     root: str | None
     sessions: list[sessions.Session]
     temporary: bool = False
+    # Where a new session on the repository starts (`repos.session_directory`).
+    directory: str | None = None
 
 
 def route(path: str) -> Route:
@@ -26,7 +28,13 @@ def route(path: str) -> Route:
         return Route(root=None, sessions=[])
     own_pid = procs.find_claude_pid()
     found = [s for s in sessions.live() if s.repo == str(root) and s.pid != own_pid]
-    return Route(root=str(root), sessions=found, temporary=repos.is_temporary(root))
+    directory = repos.session_directory(path) or root
+    return Route(
+        root=str(root),
+        sessions=found,
+        temporary=repos.is_temporary(directory),
+        directory=str(directory),
+    )
 
 
 def unique_session_name(base: str, taken: Iterable[str | None]) -> str:
@@ -38,14 +46,13 @@ def unique_session_name(base: str, taken: Iterable[str | None]) -> str:
 
 
 def session_name_for(directory: Path) -> str:
-    root = repos.repo_root(directory) or directory
-    return unique_session_name(root.name, (s.name for s in sessions.live()))
+    name = repos.name_for(directory)
+    return unique_session_name(name, (s.name for s in sessions.live()))
 
 
-def claude_command(
-    directory: Path, name: str | None = None, prompt: str | None = None
-) -> str:
-    """The shell command starting a new Claude session in `directory`.
+def claude_command(directory: Path, name: str | None = None) -> str:
+    """The shell command starting a new Claude session in `directory`, to which
+    the tab's record adds the session's first prompt (`RunRecord.command_line`).
 
     It starts on the account a new terminal there would pick (an account switcher's
     shell hook, direnv: see `accounts`), unless `keeps_account()` pins it to this
@@ -54,9 +61,6 @@ def claude_command(
     args = [claude.executable()]
     if name:
         args += ["--name", name]
-    if prompt:
-        # A prompt starting with a dash is no option to claude after `--`.
-        args += ["--", prompt]
     command = shlex.join(args)
     if keeps_account():
         account = claude.account_env(os.environ.get("CLAUDE_CONFIG_DIR"))

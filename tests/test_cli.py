@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+import argparse
 import io
 import json
+import re
+import subprocess
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from cc_ghostty import layout, registry, runs
-from cc_ghostty.cli import main
-from tests.conftest import write_transcript
+from cc_ghostty import layout, registry, runs, state
+from cc_ghostty.cli import build_parser, main
+from tests.conftest import real_snapshot_soon, write_transcript
+from tests.modes import open_to_others, umask
 
 DEAD_PID = 2**22 + 1
 
@@ -50,6 +55,36 @@ def test_hooks_then_restore_dry_run(
 
     assert main(["restore", "--dry-run"]) == 0
     assert "claude --resume s1" in capsys.readouterr().out
+
+
+def test_what_the_hooks_write_is_for_its_owner_only_whatever_the_umask(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    monkeypatch.setenv("CLAUDE_PID", str(DEAD_PID))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(isolated_home / "work"))
+    monkeypatch.setattr(layout, "snapshot_soon", real_snapshot_soon)
+    # Only the snapshot's process: off Linux, `procs` reads processes through `ps`.
+    started: list[list[str]] = []
+    snapshot = SimpleNamespace(
+        Popen=lambda argv, **kwargs: started.append(argv), DEVNULL=subprocess.DEVNULL
+    )
+    monkeypatch.setattr(layout, "subprocess", snapshot)
+    root = state.state_dir()
+
+    with umask(0o002):
+        _run_hook(monkeypatch, "session-start", {"session_id": "s1", "cwd": "/repo"})
+        _run_hook(monkeypatch, "stop", {"session_id": "s1", "cwd": "/repo"})
+        _run_hook(monkeypatch, "session-end", {"session_id": "s1", "reason": "other"})
+
+    assert len(started) == 1
+    assert open_to_others(root) == {}
+    written = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+    assert {
+        "sessions/s1.json",
+        "config-dirs.json",
+        "layout.stamp",
+        "settle.stamp",
+    } <= written
 
 
 def test_restore_skips_sessions_whose_directory_is_gone(
@@ -151,6 +186,53 @@ def test_list_json(
     assert [c["session_id"] for c in json.loads(capsys.readouterr().out)] == ["s1"]
 
 
+def test_list_json_carries_no_more_of_a_prompt_or_a_reply_than_the_summary_shows(
+    capsys: pytest.CaptureFixture[str], isolated_home: Path
+) -> None:
+    prompt = "fix the login test\n" + "and tell me why it failed " * 40
+    reply = "The fixture was stale.\n\n" + "It read last year's session. " * 40
+    transcript = write_transcript(isolated_home / ".claude", "s1", "/repo")
+    entries = [
+        {"type": "user", "cwd": "/repo", "message": {"content": prompt}},
+        {
+            "type": "assistant",
+            "message": {"content": [{"type": "text", "text": reply}]},
+        },
+    ]
+    transcript.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
+    registry.SessionRecord(
+        session_id="s1", cwd="/repo", ended_at=time.time(), end_reason="other"
+    ).save()
+
+    assert main(["list", "--summary"]) == 0
+    shown = dict(
+        line.strip().split(": ", 1)
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith("    ")
+    )
+    assert main(["list", "--summary", "--json"]) == 0
+    (listed,) = json.loads(capsys.readouterr().out)
+
+    assert listed["summary"]["last_prompt"] == shown["asked"]
+    assert listed["summary"]["last_reply"] == shown["replied"]
+    assert len(shown["asked"]) < len(" ".join(prompt.split()))
+    assert len(shown["replied"]) < len(" ".join(reply.split()))
+
+
+def test_list_json_of_a_tab_without_a_conversation_has_no_prompt(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    registry.SessionRecord(
+        session_id="s1", cwd="/repo", ended_at=time.time(), end_reason="other"
+    ).save()
+
+    assert main(["list", "--summary", "--json"]) == 0
+
+    (listed,) = json.loads(capsys.readouterr().out)
+    assert listed["summary"]["last_prompt"] is None
+    assert listed["summary"]["last_reply"] is None
+
+
 def test_open_tab_dry_run(
     capsys: pytest.CaptureFixture[str], isolated_home: Path
 ) -> None:
@@ -187,3 +269,98 @@ def test_open_tab_rejects_missing_directory(isolated_home: Path) -> None:
 def test_closed_and_scan_exclude_each_other(isolated_home: Path) -> None:
     with pytest.raises(SystemExit):
         main(["list", "--closed", "--scan"])
+
+
+USER_COMMANDS = [
+    "ps",
+    "focus",
+    "waiting",
+    "next",
+    "close",
+    "open-tab",
+    "open-tabs",
+    "split",
+    "list",
+    "restore",
+    "doctor",
+    "setup",
+]
+INTERNAL_COMMANDS = {
+    "route": ["/work/api"],
+    "hook": ["stop"],
+    "signal": ["working", "--session", "s1"],
+    "watch": [],
+    "auto-name": ["--directory", "/work/api"],
+    "exec-run": ["r1"],
+    "settle": [],
+    "snapshot": ["--show"],
+}
+INTERNAL_WAITING_ACTIONS = {
+    "cancel": ["the user typed"],
+    "id": ["s1"],
+    "where": [],
+    "start": ["--order", "tabs"],
+    "to": ["s1", "--from", "s2", "--answer"],
+}
+
+
+@pytest.fixture
+def plain_help(monkeypatch: pytest.MonkeyPatch) -> None:
+    """argparse colours its help from Python 3.14 on, where the environment asks."""
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.delenv("PYTHON_COLORS", raising=False)
+
+
+@pytest.mark.usefixtures("plain_help")
+def test_help_lists_the_commands_meant_for_users_only(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        main(["--help"])
+
+    listed = re.findall(r"^    ([a-z][a-z-]*)\b", capsys.readouterr().out, flags=re.M)
+    assert listed == USER_COMMANDS
+
+
+def test_every_command_is_either_listed_by_help_or_known_as_internal() -> None:
+    parser = build_parser()
+    sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+
+    assert sorted(sub.choices) == sorted([*USER_COMMANDS, *INTERNAL_COMMANDS])
+
+
+@pytest.mark.usefixtures("plain_help")
+@pytest.mark.parametrize("name", sorted(INTERNAL_COMMANDS))
+def test_an_internal_command_still_runs_and_has_its_own_help(
+    name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = build_parser().parse_args([name, *INTERNAL_COMMANDS[name]])
+    assert args.handler == f"cc_ghostty.commands.{name.replace('-', '_')}:run"
+
+    with pytest.raises(SystemExit) as shown:
+        main([name, "--help"])
+
+    assert shown.value.code == 0
+    assert f"usage: cc-ghostty {name} " in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("plain_help")
+def test_waiting_help_shows_the_actions_meant_for_users_only(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        main(["waiting", "--help"])
+
+    shown = capsys.readouterr().out
+    assert "{status,pause,resume,back,forward,log,reload}" in shown
+    assert re.findall(r"--(?:order|answer|from)\b|cancel|start:", shown) == []
+
+
+@pytest.mark.parametrize("action", sorted(INTERNAL_WAITING_ACTIONS))
+def test_an_internal_waiting_action_still_parses(action: str) -> None:
+    args = build_parser().parse_args(
+        ["waiting", action, *INTERNAL_WAITING_ACTIONS[action]]
+    )
+
+    assert args.action == action
+    assert args.handler == "cc_ghostty.commands.waiting:run"

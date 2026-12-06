@@ -27,11 +27,11 @@ import shutil
 import signal
 import subprocess
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from cc_ghostty import dbus, layout, locks, procs, registry, runs, sessions
+from cc_ghostty import dbus, layout, locks, procs, registry, runs, sessions, state
 from cc_ghostty.ghostty import (
     Beside,
     Error,
@@ -90,10 +90,7 @@ exec "${{SHELL:-/bin/sh}}" -l
 
 
 def _write_pane_dispatcher() -> None:
-    path = pane_dispatcher()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(dispatcher_script())
-    path.chmod(0o700)
+    state.write_text(pane_dispatcher(), dispatcher_script(), mode=state.SCRIPT_MODE)
 
 
 def pane_config_left_set() -> bool:
@@ -131,8 +128,7 @@ def include_pane_config() -> Path:
     existing = [p for p in ghostty_config_files() if p.exists()]
     path = existing[0] if existing else ghostty_config_files()[-1]
     path.parent.mkdir(parents=True, exist_ok=True)
-    pane_config().parent.mkdir(parents=True, exist_ok=True)
-    pane_config().write_text(PANE_CONFIG_IDLE)
+    state.write_text(pane_config(), PANE_CONFIG_IDLE)
     _write_pane_dispatcher()
     if not pane_config_included():
         text = path.read_text() if path.exists() else ""
@@ -278,7 +274,7 @@ def repair_pane_config() -> bool:
         with _pane_lock(timeout=0):
             if not pane_config_left_set():
                 return False
-            pane_config().write_text(PANE_CONFIG_IDLE)
+            state.write_text(pane_config(), PANE_CONFIG_IDLE)
             pending_pane().unlink(missing_ok=True)
     except Error:
         return False
@@ -312,13 +308,13 @@ def _known_tab_surface(title: str) -> str | None:
         found = {
             r.ghostty_surface_id
             for r in runs.live("command")
-            if r.name == key and r.ghostty_surface_id
+            if layout.title_key(r.name) == key and r.ghostty_surface_id
         }
     else:
         found = {
             s.ghostty_surface_id
             for s in sessions.live()
-            if s.name == key and s.ghostty_surface_id
+            if s.name and layout.title_key(s.name) == key and s.ghostty_surface_id
         }
     return found.pop() if len(found) == 1 else None
 
@@ -330,6 +326,16 @@ def _focused_known_surface() -> str | None:
     if len(active) != 1:
         return None
     return _known_tab_surface(str(active[0].get("title") or ""))
+
+
+def _take_back(pending: Path) -> bool:
+    """Whether the pending pane was still there, taken from under the dispatcher
+    (its `mv` now fails): no terminal ran it, and none will."""
+    try:
+        pending.unlink()
+    except FileNotFoundError:
+        return False
+    return True
 
 
 def _shell_argv(command: str) -> list[str]:
@@ -358,7 +364,7 @@ def bootstrap_script(commands: Sequence[str], done: Path | None = None) -> str:
         tab_argv = " ".join(shlex.quote(a) for a in _shell_argv(command))
         lines += [f"ghostty +new-tab -e {tab_argv}", f"sleep {TAB_START_DELAY}"]
     if done is not None:
-        lines.append(f": > {shlex.quote(str(done))}")
+        lines.append(f"(umask 077; : > {shlex.quote(str(done))})")
     lines += [present_surface_command(), f"exec {shlex.join(_shell_argv(first))}", ""]
     return "\n".join(lines)
 
@@ -386,12 +392,11 @@ class LinuxBackend:
                 self._new_tab(command)
                 time.sleep(TAB_START_DELAY)
             return
-        plans = registry.state_dir() / "plans"
-        plans.mkdir(parents=True, exist_ok=True)
-        stem = plans / f"restore-{time.time_ns()}"
+        stem = registry.state_dir() / "plans" / f"restore-{time.time_ns()}"
         script, done = stem.with_suffix(".sh"), stem.with_suffix(".done")
-        script.write_text(bootstrap_script(commands, done))
-        script.chmod(0o700)
+        state.write_text(
+            script, bootstrap_script(commands, done), mode=state.SCRIPT_MODE
+        )
         _run(
             ["ghostty", "+new-window", "-e", "bash", str(script)],
             GHOSTTY_TIMEOUT,
@@ -408,8 +413,9 @@ class LinuxBackend:
     ) -> None:
         if not pane_config_included():
             raise Unsupported(
-                "Ghostty on Linux opens panes running a command through a config file "
-                "it includes: run `cc-ghostty setup` once, then restart Ghostty"
+                "Ghostty on Linux opens panes running a command through a config "
+                "file it includes: run `cc-ghostty setup` once, then reload "
+                "Ghostty's config or restart it"
             )
         with _pane_lock():
             surface = beside.surface_id if beside else _caller_surface()
@@ -420,10 +426,13 @@ class LinuxBackend:
             window = active_window_path()
             _write_pane_dispatcher()
             pending = pending_pane()
-            until = int(time.time() + PANE_START_TIMEOUT)
-            pending.write_text(f'# until {until}\nrm -f -- "$0"\n{command}\n')
+            deadline = time.monotonic() + PANE_START_TIMEOUT
+            # A second past the wait, whatever the rounding: a terminal taking the
+            # script as the wait ends still runs it.
+            until = int(time.time() + PANE_START_TIMEOUT) + 1
+            state.write_text(pending, f'# until {until}\nrm -f -- "$0"\n{command}\n')
             dispatch = shlex.join(["/bin/sh", str(pane_dispatcher())])
-            pane_config().write_text(f"{PANE_CONFIG_IDLE}command = {dispatch}\n")
+            state.write_text(pane_config(), f"{PANE_CONFIG_IDLE}command = {dispatch}\n")
             try:
                 _gdbus_activate(DBUS_PATH, "reload-config")
                 # A split goes to the window's focused tab: bring this session's back,
@@ -431,14 +440,18 @@ class LinuxBackend:
                 if surface:
                     self.present_surface(surface)
                 _gdbus_activate(window, f"split-{direction}")
-                deadline = time.monotonic() + PANE_START_TIMEOUT
                 while pending.exists() and time.monotonic() < deadline:
                     time.sleep(0.1)
+                if _take_back(pending):
+                    raise Error(
+                        f"no pane ran the command within {PANE_START_TIMEOUT:g} s "
+                        "of the split: a pane Ghostty opened anyway does not run it"
+                    )
                 if previous and previous != surface:
                     self.present_surface(previous)
             finally:
                 pending.unlink(missing_ok=True)
-                pane_config().write_text(PANE_CONFIG_IDLE)
+                state.write_text(pane_config(), PANE_CONFIG_IDLE)
                 # The split's own error, if any, is the one to tell.
                 with suppress(Error):
                     _gdbus_activate(DBUS_PATH, "reload-config")
@@ -500,10 +513,11 @@ class LinuxBackend:
             return False
         return True
 
-    def close(self, session: Session) -> bool:
+    def close(self, session: Session, closing: Callable[[], None]) -> bool:
         tab = procs.tab_processes(session.pid)
         if not tab:
             return False
+        closing()
         # The tab's processes go first, so none of them runs on (e.g. into a new
         # shell) once Claude has exited.
         for pid in reversed(tab):
