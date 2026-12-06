@@ -99,17 +99,33 @@ def title_sequence(name: str) -> str:
     return f"\033]2;{runs.TITLE_PREFIX}{runs.clean_name(str(name))}\a"
 
 
+def _depth_below(pid: int, ancestor: int) -> int | None:
+    """How many processes down from `ancestor` `pid` runs, None when it does not
+    descend from it."""
+    depth = 0
+    current: int | None = pid
+    while current is not None and current > 1:
+        if current == ancestor:
+            return depth
+        found = procs.info(current)
+        current = found.parent if found else None
+        depth += 1
+    return None
+
+
 def _claude_session(child_pid: int) -> claude.LiveSession | None:
-    """The Claude session running under the tab's shell, if any."""
+    """The interactive Claude session running under the tab's shell, if any: the
+    nearest to it, the tab's own, when that one runs another `claude` (from Bash,
+    a script)."""
+    below: list[tuple[int, int, claude.LiveSession]] = []
     with procs.snapshot():
         for live in claude.live_sessions(sessions.known_config_dirs()):
-            pid: int | None = live.pid
-            while pid is not None and pid > 1:
-                if pid == child_pid:
-                    return live
-                found = procs.info(pid)
-                pid = found.parent if found else None
-    return None
+            if not live.interactive:
+                continue
+            depth = _depth_below(live.pid, child_pid)
+            if depth is not None:
+                below.append((depth, live.pid, live))
+    return min(below, key=lambda found: found[:2])[2] if below else None
 
 
 def _leave_to_the_command(signum: int, frame: FrameType | None) -> None:

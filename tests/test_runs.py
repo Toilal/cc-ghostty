@@ -271,6 +271,60 @@ def test_the_claude_session_of_a_tab_is_found_up_its_process_tree(
     assert found.session_id == "mine"
 
 
+def _tree(monkeypatch: pytest.MonkeyPatch, parents: dict[int, int]) -> None:
+    monkeypatch.setattr(
+        procs,
+        "info",
+        lambda pid: procs.ProcInfo(parents[pid], "x", "0") if pid in parents else None,
+    )
+
+
+@pytest.mark.parametrize("nested_first", [True, False])
+def test_a_tab_follows_its_interactive_session_not_a_non_interactive_one_below_it(
+    monkeypatch: pytest.MonkeyPatch, nested_first: bool
+) -> None:
+    _tree(monkeypatch, {400: 300, 300: 200, 200: 100})
+    entries = [
+        claude.LiveSession("scripted", 400, "/work/api", None, "sdk"),
+        claude.LiveSession("mine", 300, "/work/api", None, "interactive"),
+    ]
+    listed = entries if nested_first else entries[::-1]
+    monkeypatch.setattr(claude, "live_sessions", lambda dirs: listed)
+
+    found = exec_run._claude_session(100)
+
+    assert found is not None
+    assert found.session_id == "mine"
+
+
+@pytest.mark.parametrize("nested_first", [True, False])
+def test_of_two_interactive_sessions_a_tab_follows_the_nearest_to_its_process(
+    monkeypatch: pytest.MonkeyPatch, nested_first: bool
+) -> None:
+    _tree(monkeypatch, {500: 400, 400: 300, 300: 200, 200: 100})
+    entries = [
+        claude.LiveSession("nested", 500, "/work/api", None, None),
+        claude.LiveSession("mine", 300, "/work/api", None, "interactive"),
+    ]
+    listed = entries if nested_first else entries[::-1]
+    monkeypatch.setattr(claude, "live_sessions", lambda dirs: listed)
+
+    found = exec_run._claude_session(100)
+
+    assert found is not None
+    assert found.session_id == "mine"
+
+
+def test_a_tab_whose_only_session_is_a_background_job_follows_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _tree(monkeypatch, {300: 200, 200: 100})
+    job = claude.LiveSession("job", 300, "/work/api", None, "bg", job_id="j1")
+    monkeypatch.setattr(claude, "live_sessions", lambda dirs: [job])
+
+    assert exec_run._claude_session(100) is None
+
+
 def test_restore_restarts_a_command_tab(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:

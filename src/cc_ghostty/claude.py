@@ -89,6 +89,12 @@ class LiveSession:
     parked_job_id: str | None = None
     started_at: float | None = None
 
+    @property
+    def interactive(self) -> bool:
+        """Whether it is a session in a terminal: no background job (`bg`), nor
+        any other kind."""
+        return self.kind in (None, "interactive")
+
 
 def _seconds(milliseconds: object) -> float | None:
     return milliseconds / 1000 if isinstance(milliseconds, (int, float)) else None
