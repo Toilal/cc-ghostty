@@ -7,7 +7,7 @@
 from __future__ import annotations
 
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -74,8 +74,9 @@ class Backend(Protocol):
     def focus(self, session: Session) -> bool:
         """Bring a session's terminal to the front; False when it is not found."""
 
-    def close(self, session: Session) -> bool:
-        """Close a session's terminal (tab or pane); False when it is not found."""
+    def close(self, session: Session, closing: Callable[[], None]) -> bool:
+        """Close a session's terminal (tab or pane), calling `closing` once it is
+        found, before anything in it is ended; False when it is not found."""
 
     def layout(self) -> list[list[str]]:
         """Each window's tab titles, in order (the panes of a tab in a row); empty

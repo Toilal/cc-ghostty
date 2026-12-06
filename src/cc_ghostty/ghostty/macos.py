@@ -12,16 +12,24 @@ as nothing found.
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import textwrap
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from cc_ghostty import procs, sessions
-from cc_ghostty.ghostty import Beside, SplitDirection, Target, Unsupported
+from cc_ghostty.ghostty import (
+    Beside,
+    Error,
+    SplitDirection,
+    Target,
+    Unresponsive,
+    Unsupported,
+)
 from cc_ghostty.sessions import Session
 
 APP_PATHS = (
@@ -29,6 +37,10 @@ APP_PATHS = (
     Path.home() / "Applications/Ghostty.app",
 )
 TIMEOUT_SECONDS = 30
+# errAEEventNotPermitted, errAEEventWouldRequireUserConsent.
+AUTOMATION_REFUSED = ("(-1743)", "(-1744)")
+# The id passed for a terminal that was not found: none has it, so nothing is split.
+NO_TERMINAL = "none"
 # Asking whether an application runs does not launch it.
 NOT_RUNNING_GUARD = 'if application "Ghostty" is not running then return ""'
 
@@ -224,15 +236,39 @@ end tell
 
 
 def osascript(script: str, *args: str) -> str:
-    done = subprocess.run(
-        ["osascript", "-", *args],
-        input=script,
-        capture_output=True,
-        text=True,
-        timeout=TIMEOUT_SECONDS,
-        check=True,
-    )
+    """Run a script, its failure told in one line."""
+    try:
+        done = subprocess.run(
+            ["osascript", "-", *args],
+            input=script,
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT_SECONDS,
+            check=True,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise Unresponsive(
+            f"Ghostty did not answer AppleScript within {TIMEOUT_SECONDS} s (macOS "
+            "may be waiting for an answer to its Automation prompt)"
+        ) from error
+    except subprocess.CalledProcessError as error:
+        raise Error(_failure(error.stderr or "", error.returncode)) from error
+    except OSError as error:
+        raise Error(f"cannot run osascript: {error.strerror}") from error
     return done.stdout.strip()
+
+
+def _failure(stderr: str, status: int) -> str:
+    lines = stderr.strip().splitlines()
+    why = lines[-1] if lines else f"exit status {status}"
+    if any(code in why for code in AUTOMATION_REFUSED):
+        return (
+            "macOS does not allow controlling Ghostty from here: grant the "
+            "Automation permission in System Settings > Privacy & Security"
+        )
+    # `35:41: execution error: Ghostty got an error: … (-1728)`
+    why = re.sub(r"^.*?execution error: ", "", why)
+    return f"Ghostty's AppleScript failed: {why}"
 
 
 def parse_terminals(listing: str) -> list[Terminal]:
@@ -301,19 +337,16 @@ class MacOSBackend:
         found = [t for t in self.terminals() if t.title == title]
         return found[0] if len(found) == 1 else None
 
-    def _caller_terminal(self) -> Terminal | None:
+    def _caller(self) -> Session | None:
         claude_pid = procs.find_claude_pid()
-        caller = next((s for s in sessions.live() if s.pid == claude_pid), None)
+        return next((s for s in sessions.live() if s.pid == claude_pid), None)
+
+    def _caller_terminal(self) -> Terminal | None:
+        caller = self._caller()
         return find_terminal(self.terminals(), caller) if caller else None
 
     def terminals(self) -> list[Terminal]:
         return parse_terminals(osascript(LIST_TERMINALS))
-
-    def _on_terminal(self, action: str, session: Session) -> bool:
-        terminal = find_terminal(self.terminals(), session)
-        if terminal is None:
-            return False
-        return osascript(ON_TERMINAL, action, terminal.id) == "ok"
 
     def focus_caller(self) -> bool:
         caller = self._caller_terminal()
@@ -328,14 +361,17 @@ class MacOSBackend:
 
     def focus(self, session: Session) -> bool:
         try:
-            return self._on_terminal("focus", session)
-        except (OSError, subprocess.SubprocessError):
+            terminal = find_terminal(self.terminals(), session)
+            if terminal is None:
+                return False
+            return osascript(ON_TERMINAL, "focus", terminal.id) == "ok"
+        except Error:
             return False
 
     def layout(self) -> list[list[str]]:
         try:
             listing = osascript(LAYOUT)
-        except (OSError, subprocess.SubprocessError):
+        except Error:
             return []
         windows: dict[str, list[str]] = {}
         for line in listing.splitlines():
@@ -343,11 +379,15 @@ class MacOSBackend:
             windows.setdefault(window, []).append(name)
         return list(windows.values())
 
-    def close(self, session: Session) -> bool:
-        return self._on_terminal("close", session)
+    def close(self, session: Session, closing: Callable[[], None]) -> bool:
+        terminal = find_terminal(self.terminals(), session)
+        if terminal is None:
+            return False
+        closing()
+        return osascript(ON_TERMINAL, "close", terminal.id) == "ok"
 
     def focused_title(self) -> str | None:
         try:
             return osascript(FOCUSED_TITLE) or None
-        except (OSError, subprocess.SubprocessError):
+        except Error:
             return None

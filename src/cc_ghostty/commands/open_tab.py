@@ -5,7 +5,7 @@ import shlex
 import sys
 import time
 from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -200,7 +200,9 @@ def open_planned(
         )
         opened[pane.record.name] = previous = pane.record
     if len(plan.panes) > 1:
-        terminal.equalize_splits(ghostty.Beside(None, plan.tab.name))
+        # The panes are open: their sizes are not worth failing for.
+        with suppress(ghostty.Error):
+            terminal.equalize_splits(ghostty.Beside(None, plan.tab.name))
     return True
 
 

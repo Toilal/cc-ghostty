@@ -27,7 +27,7 @@ import shutil
 import signal
 import subprocess
 import time
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
@@ -517,10 +517,11 @@ class LinuxBackend:
             return False
         return True
 
-    def close(self, session: Session) -> bool:
+    def close(self, session: Session, closing: Callable[[], None]) -> bool:
         tab = procs.tab_processes(session.pid)
         if not tab:
             return False
+        closing()
         # The tab's processes go first, so none of them runs on (e.g. into a new
         # shell) once Claude has exited.
         for pid in reversed(tab):

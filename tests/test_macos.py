@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import inspect
 import subprocess
-from typing import Any
+from pathlib import Path
+from typing import Any, Callable
 
 import pytest
 
-from cc_ghostty.ghostty import Unsupported, macos
+from cc_ghostty import ghostty, registry, runs
+from cc_ghostty.cli import main
+from cc_ghostty.ghostty import Beside, Error, Unresponsive, Unsupported, macos
 from cc_ghostty.sessions import Session
 
 LISTING = "\n".join(
@@ -182,7 +185,7 @@ def test_nothing_is_found_when_ghostty_is_not_running(
     assert backend.layout() == []
     assert backend.terminals() == []
     assert backend.focus(session) is False
-    assert backend.close(session) is False
+    assert backend.close(session, lambda: pytest.fail("nothing to close")) is False
     assert backend.focused_title() is None
     assert backend.caller_window_tabs() is None
     assert backend.focus_caller() is False
@@ -209,3 +212,123 @@ def test_focus_and_layout_keep_their_word_when_osascript_fails(
 
     assert backend.focus(_session("api", "/src/api")) is False
     assert backend.layout() == []
+    assert backend.focused_title() is None
+
+
+REFUSED = (
+    "35:41: execution error: Not authorized to send Apple events to Ghostty. (-1743)"
+)
+FAILURES = [
+    (subprocess.CalledProcessError(1, ["osascript"], stderr=REFUSED), Error),
+    (subprocess.TimeoutExpired(["osascript"], macos.TIMEOUT_SECONDS), Unresponsive),
+    (FileNotFoundError(2, "No such file or directory"), Error),
+]
+CALLS: dict[str, Callable[[macos.MacOSBackend], object]] = {
+    "open_tabs": lambda b: b.open_tabs(["claude"], "new-window"),
+    "split": lambda b: b.split("claude", "right"),
+    "split beside": lambda b: b.split("claude", "right", Beside(None, "api")),
+    "equalize_splits": lambda b: b.equalize_splits(Beside(None, "api")),
+    "focus_caller": lambda b: b.focus_caller(),
+    "caller_window_tabs": lambda b: b.caller_window_tabs(),
+    "close": lambda b: b.close(
+        _session("api", "/src/api"), lambda: pytest.fail("nothing was closed")
+    ),
+    "terminals": lambda b: b.terminals(),
+}
+
+
+@pytest.fixture
+def failing_osascript(monkeypatch: pytest.MonkeyPatch) -> list[Exception]:
+    """`osascript` raising the error put in the list."""
+    raised: list[Exception] = []
+
+    def fail(argv: list[str], **kwargs: Any) -> None:
+        raise raised[0]
+
+    monkeypatch.setattr(macos.subprocess, "run", fail)
+    monkeypatch.setattr(macos.procs, "find_claude_pid", lambda: 1)
+    monkeypatch.setattr(macos.sessions, "live", lambda: [_session("api", "/src/api")])
+    return raised
+
+
+@pytest.mark.parametrize("call", sorted(CALLS))
+@pytest.mark.parametrize(("failure", "expected"), FAILURES)
+def test_a_failing_osascript_is_the_backends_error(
+    failing_osascript: list[Exception],
+    call: str,
+    failure: Exception,
+    expected: type[Error],
+) -> None:
+    failing_osascript.append(failure)
+
+    with pytest.raises(expected) as caught:
+        CALLS[call](macos.MacOSBackend())
+
+    assert "\n" not in str(caught.value)
+
+
+def test_a_refused_automation_permission_is_named(
+    failing_osascript: list[Exception],
+) -> None:
+    failing_osascript.append(FAILURES[0][0])
+
+    with pytest.raises(Error, match="grant the Automation permission"):
+        macos.MacOSBackend().terminals()
+
+
+def test_a_failing_script_is_told_by_the_last_line_of_its_error(
+    failing_osascript: list[Exception],
+) -> None:
+    stderr = (
+        "warning: a first line\n"
+        "62:80: execution error: Ghostty got an error: No window 1. (-1728)\n"
+    )
+    failing_osascript.append(
+        subprocess.CalledProcessError(1, ["osascript"], stderr=stderr)
+    )
+
+    with pytest.raises(Error) as caught:
+        macos.MacOSBackend().terminals()
+
+    assert str(caught.value) == (
+        "Ghostty's AppleScript failed: Ghostty got an error: No window 1. (-1728)"
+    )
+
+
+def test_a_script_that_times_out_tells_the_wait_and_the_prompt(
+    failing_osascript: list[Exception],
+) -> None:
+    failing_osascript.append(FAILURES[1][0])
+
+    with pytest.raises(Unresponsive, match=r"within 30 s .*Automation prompt"):
+        macos.MacOSBackend().terminals()
+
+
+@pytest.mark.parametrize("command", ["open-tab", "split"])
+@pytest.mark.parametrize(("failure", "expected"), FAILURES)
+def test_a_command_ends_in_one_line_and_closes_its_record_when_osascript_fails(
+    failing_osascript: list[Exception],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    command: str,
+    failure: Exception,
+    expected: type[Error],
+) -> None:
+    failing_osascript.append(failure)
+    monkeypatch.setattr(macos.procs, "find_claude_pid", lambda: None)
+    monkeypatch.setattr(macos.MacOSBackend, "missing", lambda self: None)
+    monkeypatch.setattr(ghostty, "backend", macos.MacOSBackend)
+    repo = tmp_path / "api"
+    (repo / ".git").mkdir(parents=True)
+    where = ["right", str(repo)] if command == "split" else [str(repo)]
+
+    assert main([command, *where]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.startswith("cc-ghostty: ")
+    assert captured.err.count("\n") == 1
+    assert "Traceback" not in captured.err
+    (record,) = runs.all_records()
+    assert record.end_reason == registry.CLOSED
