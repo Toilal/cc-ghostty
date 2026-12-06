@@ -11,7 +11,8 @@ Pre-commit runs ruff (lint and format), mypy (strict, for Linux and macOS), verm
 (Conventional Commits). `claude plugin validate .` checks the manifest, the hooks and the mod the way
 Claude Code reads them, and type-checks the mod and its tests; `claude plugin test .`
 runs the mod's tests (`tests/mod/`). The CI's `mod` job runs both on the latest Claude
-Code, and fails on any warning but the one about `bin/`. See [`.claude/CLAUDE.md`](../.claude/CLAUDE.md) for the code layout and its
+Code (on every push and every night, printing its version), and fails on any warning
+but the one about `bin/`; a release waits for it. See [`.claude/CLAUDE.md`](../.claude/CLAUDE.md) for the code layout and its
 constraints.
 
 ## Integration tests
@@ -78,8 +79,8 @@ gh pr merge --merge    # merge commit only: main and develop keep the same histo
 
 `main` is protected by a ruleset: pull request required (merge commit only), no force
 push or deletion, and these checks required: `main-guard` (the pull request comes from
-the owner, from this repository's `develop`), `lint`, `commitizen` and the tests. Its
-only bypass is the release deploy key.
+the owner, from this repository's `develop`), `lint`, `commitizen`, `mod` and the
+tests. Its only bypass is the release deploy key.
 
 The merge pushes `main`, which runs the CI, then four jobs, with
 [python-semantic-release](https://python-semantic-release.readthedocs.io) (locked in

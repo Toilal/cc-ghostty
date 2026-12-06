@@ -3,6 +3,10 @@ on:
   push:
     branches: ['**']
   pull_request: ~
+  # The `mod` job alone: a Claude Code release that breaks the mod is found the next
+  # night, not by the next push.
+  schedule:
+    - cron: '30 4 * * *'
   workflow_dispatch:
     inputs:
       tag:
@@ -13,9 +17,14 @@ on:
 permissions:
   contents: read
 
-# Runs on main are never cancelled: each gets a group of its own.
+# Runs on main are never cancelled: each gets a group of its own. The nightly run
+# has its own too: it runs on the default branch, whose pushes it must not cancel.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  group: >-
+    ${{ github.workflow }}-${{
+    github.ref == 'refs/heads/main' && github.run_id
+    || github.event_name == 'schedule' && 'nightly'
+    || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -112,17 +121,19 @@ jobs:
           ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' && '--cov-fail-under=85' || '' }}
 
   mod:
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
+    if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The latest release, whose version the log keeps: a failure can be dated.
       - name: Install Claude Code
         run: |
           curl -fsSL https://claude.ai/install.sh | bash
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/claude" --version
 
       - name: Validate the plugin
         # As --strict, but for the warning that claude.ai refuses a plugin with files in
@@ -230,7 +241,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' && github.event_name == 'push'
       && !startsWith(github.event.head_commit.message, 'chore(release):')
-    needs: [ lint, test, commitizen, build ]
+    needs: [ lint, test, mod, commitizen, build ]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Holds RELEASE_DEPLOY_KEY.
