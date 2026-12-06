@@ -35,7 +35,8 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
 - `plugin/` — the plugin, the one folder that ships (Claude Code copies only it into
   its cache, the plugin directory takes only it); every path a hook, the mod or a
   skill uses stays inside. Its entries, named from it:
-  - `.claude-plugin/plugin.json` (manifest, options) and `icon.png`;
+  - `.claude-plugin/plugin.json` (manifest, options, the directory listing's fields)
+    and `icon.png`, which it names;
   - `README.md` — the plugin's own: what it is, and the full list of what it runs,
     reads and stores, which the directory's review reads (the root `README.md`
     links to it).

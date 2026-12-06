@@ -1,4 +1,4 @@
-# <img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/plugin/.claude-plugin/icon.png" alt="" width="40" align="top"> [cc-ghostty](https://toilal.github.io/cc-ghostty/)
+# <img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/plugin/icon.png" alt="" width="40" align="top"> [cc-ghostty](https://toilal.github.io/cc-ghostty/)
 
 **Your Claude Code sessions, at home in [Ghostty](https://ghostty.org).**
 
@@ -264,6 +264,8 @@ Found a security problem? Report it privately, as the
   what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS
 - [Development](https://github.com/Toilal/cc-ghostty/blob/main/docs/development.md):
   setup, running your working copy as the plugin, releases
+- [Privacy](https://toilal.github.io/cc-ghostty/docs/privacy.html): no data collected,
+  what stays on your machine and for how long
 - [Changelog](https://github.com/Toilal/cc-ghostty/blob/main/CHANGELOG.md)
 
 > **Status:** early. Daily-driven on Linux; macOS support is new: issues and ideas are
