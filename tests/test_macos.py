@@ -22,8 +22,8 @@ LISTING = "\n".join(
 )
 
 
-def _session(name: str | None, cwd: str) -> Session:
-    return Session("s", 1, cwd, name, None, None, cwd, None)
+def _session(name: str | None, cwd: str, in_ghostty: bool = True) -> Session:
+    return Session("s", 1, cwd, name, None, None, cwd, None, in_ghostty=in_ghostty)
 
 
 def test_terminal_title_drops_claude_glyph() -> None:
@@ -153,6 +153,19 @@ def test_a_split_from_a_session_whose_terminal_cannot_be_told_opens_nothing(
         macos.MacOSBackend().split("npm run dev", "right")
 
     assert [c["script"] for c in osascript_calls] == [macos.LIST_TERMINALS]
+
+
+def test_a_split_from_a_session_outside_ghostty_splits_the_focused_terminal(
+    osascript_calls: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    elsewhere = _session(None, "/src/api", in_ghostty=False)
+    monkeypatch.setattr(macos.procs, "find_claude_pid", lambda: 1)
+    monkeypatch.setattr(macos.sessions, "live", lambda: [elsewhere])
+
+    macos.MacOSBackend().split("npm run dev", "right")
+
+    assert [c["script"] for c in osascript_calls] == [macos.LIST_TERMINALS, macos.SPLIT]
+    assert osascript_calls[-1]["argv"][-1] == ""
 
 
 def test_a_split_whose_terminal_went_since_it_was_listed_fails(

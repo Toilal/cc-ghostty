@@ -345,18 +345,20 @@ class MacOSBackend:
         self, command: str, direction: SplitDirection, beside: Beside | None = None
     ) -> None:
         """Splits `beside`, else the calling session's terminal, and gives the focus
-        back to the terminal that had it; the focused terminal only when no session
-        calls."""
+        back to the terminal that had it; the focused terminal when no session in
+        Ghostty calls."""
         target, missing = "", ""
         caller = None if beside else self._caller()
         if beside or caller:
             listed = self.terminals()
             found, missing = _to_split(listed, beside, caller)
-            if found is None and listed:
+            elsewhere = caller is not None and not caller.in_ghostty
+            if found is None and listed and not elsewhere:
                 raise Error(missing)
             # With no terminal listed, the script tells a Ghostty that is not running
             # from one that has not this terminal.
-            target = found.id if found else NO_TERMINAL
+            if found or not elsewhere:
+                target = found.id if found else NO_TERMINAL
         done = osascript(SPLIT, direction, _shell_command(command), target)
         if done == "gone":
             raise Error(missing)
