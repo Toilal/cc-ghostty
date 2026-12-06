@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty.cli import build_parser
+from cc_ghostty.cli import WAITING_ACTIONS, build_parser
 
 ROOT = Path(__file__).parent.parent
 CONFIGURATION = (ROOT / "docs" / "configuration.md").read_text()
@@ -19,10 +19,20 @@ USER_CONFIG = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())[
 ]
 
 
+def _subcommands() -> argparse._SubParsersAction[argparse.ArgumentParser]:
+    return next(
+        a for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction)
+    )
+
+
 def _commands() -> dict[str, argparse.ArgumentParser]:
-    parser = build_parser()
-    sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
-    return dict(sub.choices)
+    return dict(_subcommands().choices)
+
+
+def _internal_commands() -> set[str]:
+    """The commands `cc-ghostty --help` leaves out of its list."""
+    sub = _subcommands()
+    return set(sub.choices) - {listed.dest for listed in sub._choices_actions}
 
 
 def _logical_lines(text: str) -> list[str]:
@@ -30,12 +40,7 @@ def _logical_lines(text: str) -> list[str]:
     return re.sub(r"\\\n", " ", text).splitlines()
 
 
-def _internal() -> str:
-    return CLI.split("## Internal", 1)[1]
-
-
-def _internal_commands() -> set[str]:
-    return set(re.findall(r"`([a-z][a-z-]*)`", _internal()))
+USERS, INTERNAL = CLI.split("\n## Internal\n", 1)
 
 
 def _documents(command: str, word: str) -> bool:
@@ -78,13 +83,37 @@ def test_every_environment_variable_is_in_the_configuration_page() -> None:
     assert sorted(n for n in found if f"`{n}`" not in CONFIGURATION) == []
 
 
-def test_every_command_is_in_the_cli_reference() -> None:
+def test_every_command_is_with_the_user_s_or_in_the_internal_section() -> None:
+    internal = _internal_commands()
     missing = [
         name
         for name in _commands()
-        if f"cc-ghostty {name}" not in CLI and f"`{name}`" not in CLI
+        if (
+            f"\n- `{name}`" not in INTERNAL
+            if name in internal
+            else f"cc-ghostty {name}" not in USERS
+        )
     ]
 
+    assert internal
+    assert missing == []
+
+
+def test_every_waiting_action_is_with_the_user_s_or_in_the_internal_section() -> None:
+    action = _commands()["waiting"]._actions[1]
+    assert action.dest == "action"
+    assert action.choices is not None
+    missing = [
+        choice
+        for choice in action.choices
+        if (
+            f"cc-ghostty waiting {choice}" not in USERS
+            if choice in WAITING_ACTIONS
+            else f"`waiting {choice}" not in INTERNAL
+        )
+    ]
+
+    assert set(WAITING_ACTIONS) < set(action.choices)
     assert missing == []
 
 

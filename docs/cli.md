@@ -178,7 +178,9 @@ kept raw.
 
 ## Internal
 
-Not meant to be run by hand:
+The plugin's own commands, run by its hooks, its mod and the launcher of its tabs.
+`cc-ghostty --help` leaves them out (each keeps its own `--help`), and they may change
+in any release: do not build on them.
 
 - `hook`: the plugin's hooks (`hook session-start`, `hook stop`, `hook session-end`);
 - `route`: the mod finding a repository's sessions;
@@ -191,6 +193,6 @@ Not meant to be run by hand:
 - `settle`: recording the tabs closed in a running Ghostty, run as a tab ends;
 - `snapshot`: the hooks recording where each session's tab is (`snapshot --show`
   prints the last one);
-- the mod's band: `waiting cancel WHY`, `waiting id SESSION`,
-  `waiting to SESSION --from SESSION --answer`, `waiting start --order ORDER`,
-  `waiting where`.
+- the mod's band, actions `waiting --help` leaves out too: `waiting cancel WHY`,
+  `waiting id SESSION`, `waiting to SESSION --from SESSION --answer`,
+  `waiting start --order ORDER`, `waiting where`.

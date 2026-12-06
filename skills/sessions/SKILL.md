@@ -1,8 +1,8 @@
 ---
 name: sessions
 description: "List, go to or close the Claude sessions and command tabs in Ghostty, every account: 'what's running in my tabs', 'go to the api tab', 'which session waits for me', 'pause the automatic switches', 'close the dev server'. Prefer it to ListAgents."
-argument-hint: "[list | focus NAME | next | waiting pause|resume | close NAME]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty ps:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty focus:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty next:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty waiting:*)"]
+argument-hint: "[ps | focus NAME | next | waiting pause|resume | close NAME]"
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty ps:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty focus:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty next:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty waiting)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty waiting log)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty waiting pause:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty waiting resume)"]
 ---
 
 # Running sessions and tabs
@@ -55,6 +55,7 @@ cc-ghostty waiting back               # the session before, along the round ("go
 cc-ghostty waiting forward            # the next one
 cc-ghostty waiting pause [DURATION]   # 30m, 2h… (1h by default)
 cc-ghostty waiting resume
+cc-ghostty waiting log                # what the watcher decided lately, and why
 ```
 
 The switches are off by default: the plugin's `auto_switch` option turns them on

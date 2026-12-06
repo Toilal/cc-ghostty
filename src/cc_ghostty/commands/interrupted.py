@@ -3,10 +3,19 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from cc_ghostty import restore
 from cc_ghostty.commands import _selection
+
+
+def _as_shown(summary: restore.Summary) -> restore.Summary:
+    """With the prompt and the reply cut as the text form cuts them."""
+    return replace(
+        summary,
+        last_prompt=summary.last_prompt and _selection.excerpt(summary.last_prompt),
+        last_reply=summary.last_reply and _selection.excerpt(summary.last_reply),
+    )
 
 
 def run(args: argparse.Namespace) -> int:
@@ -22,7 +31,7 @@ def run(args: argparse.Namespace) -> int:
                 **vars(c),
                 "account": c.account,
                 **(
-                    {"summary": asdict(summaries[c.session_id])}
+                    {"summary": asdict(_as_shown(summaries[c.session_id]))}
                     if summaries is not None
                     else {}
                 ),

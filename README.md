@@ -261,6 +261,8 @@ nothing anywhere.
   transcripts of the sessions it lists or restores (titles, and the last prompt and
   reply for "where you stopped"), the account email in `.claude.json`, and the
   environment of Claude processes (their Ghostty tab, through `GHOSTTY_SURFACE_ID`).
+  When Claude lists interrupted sessions for you, it is shown a short excerpt of each
+  one's last prompt and reply, the sessions of your other Claude accounts included.
 - **What it stores:** session, tab, layout and session state records in its state
   directory: `~/.local/state/cc-ghostty/` on Linux, `~/Library/Application
   Support/cc-ghostty/` on macOS, `$XDG_STATE_HOME/cc-ghostty/` when that is set.
@@ -268,7 +270,12 @@ nothing anywhere.
   last 50 layout snapshots are kept.
 - **What it runs:** `ghostty` and `gdbus` on Linux, `osascript` and `ioreg` (idle time) on macOS, and `claude` to start or resume sessions in the tabs
   it opens.
-- **What it changes:** nothing in Claude Code's settings or permissions.
+- **What it changes:** nothing in Claude Code's settings or permission rules. While
+  one of its skills is active, Claude runs without asking a few cc-ghostty commands
+  that open or close no tab or pane (listing sessions, bringing a tab to the front,
+  pausing the automatic switches, `doctor`), [listed
+  here](https://github.com/Toilal/cc-ghostty/blob/main/docs/how-it-works.md#commands-to-watch-or-answer);
+  every other one meets Claude Code's permission prompt.
   `cc-ghostty setup` (offered by `/ghostty:doctor`, on Linux) adds one `config-file`
   include line to Ghostty's config, so panes can run a command.
 

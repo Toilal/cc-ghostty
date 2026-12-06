@@ -62,7 +62,11 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
 - `skills/` — the skills Claude picks from plain requests (`restore`, `tab`
   (and windows), `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
   `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty …`, unquoted so their `allowed-tools`
-  rule (`Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty:*)`) matches. When a CLI
+  rules match: `Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty ps:*)` for a command
+  with any arguments, the same without `:*` for one exact command line (`… list
+  --all`). Only command lines that open, close or start nothing in Ghostty are
+  pre-approved, each named in `tests/test_skills.py`, which also parses every command
+  line the skills show. When a CLI
   option changes, update the skills that mention it. Descriptions stay under 250
   characters, without `<` or `>` (`tests/test_skills.py`): Claude Code lists every
   plugin's skills within one budget, dropping descriptions once it is spent.
@@ -179,7 +183,10 @@ in CI): python-semantic-release derives versions and the changelog from them.
 ## Adding a command
 
 Declare the command and its options in `cli.build_parser()` with `_add_command`, and
-write `commands/<name>.py` with `run(args: argparse.Namespace) -> int`. `cli.py` imports
+write `commands/<name>.py` with `run(args: argparse.Namespace) -> int`. A command the
+plugin runs for itself takes `internal=True`, which leaves it out of `--help`'s list,
+and is named in the Internal section of `docs/cli.md`; any other is documented there
+with the user's. `cli.py` imports
 nothing of the package but `__version__`: a command's module is imported only when it
 runs (hooks run `hook` on every session start and end), so keep its imports to what
 it needs and never import `cc_ghostty.commands` from library modules.
