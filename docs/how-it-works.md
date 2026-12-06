@@ -30,7 +30,9 @@
   for those last alive before it; else when the last of them was last alive. Records
   are deleted 14 days after their end, never before they have one.
 - Sessions still running somewhere are skipped, using Claude Code's own registry of live
-  sessions (`<config dir>/sessions/*.json`).
+  sessions (`<config dir>/sessions/*.json`). So is a tab cc-ghostty opened whose
+  session went on elsewhere since (resumed by hand): that session is restored only if
+  it was interrupted again, at that date.
 - Each session reopens in its directory, under its Claude account (`CLAUDE_CONFIG_DIR`).
 - Each tab reopens once. A tab cc-ghostty opened (see below) restarts what it ran,
   and the session that ran inside it is not reopened beside it. A tab whose

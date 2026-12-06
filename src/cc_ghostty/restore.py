@@ -350,31 +350,59 @@ def _session_written_at(record: runs.RunRecord) -> float | None:
 
 def from_runs(since: float, closed: bool = False) -> list[Candidate]:
     """Tabs cc-ghostty opened that a signal ended, or that were closed with `closed`:
-    Claude sessions and commands."""
-    return [
-        Candidate(
-            session_id=record.key,
-            cwd=record.cwd,
-            config_dir=record.config_dir,
-            interrupted_at=record.interrupted_at(),
-            title=record.name,
-            run_id=record.run_id,
-            surface=record.ghostty_surface_id,
+    Claude sessions and commands. A Claude tab whose session went on elsewhere
+    since is left to that session's own record: one that runs, or that started
+    again after the tab ended. With no record of it (no hook of cc-ghostty's ran),
+    an interrupted tab is dated by what its session wrote after it ended: one
+    end is seen from both sides moments apart at most."""
+    records = [r for r in runs.all_records() if not r.running and _run_pick(r, closed)]
+    sessions_recorded = {r.session_id: r for r in registry.all_records()}
+    live = claude.live_session_ids(_known_config_dirs(sessions_recorded.values()))
+    candidates = []
+    for record in records:
+        interrupted_at = record.interrupted_at()
+        gone_at = record.gone_at
+        if record.kind == "claude" and record.session_id:
+            if record.session_id in live:
+                continue
+            session = sessions_recorded.get(record.session_id)
+            if gone_at is not None:
+                if session is not None and session.started_at > gone_at:
+                    continue
+                written_at = None if closed else _session_written_at(record)
+                if written_at and written_at - gone_at > BATCH_WINDOW_SECONDS:
+                    interrupted_at = written_at
+        if interrupted_at < since:
+            continue
+        candidates.append(
+            Candidate(
+                session_id=record.key,
+                cwd=record.cwd,
+                config_dir=record.config_dir,
+                interrupted_at=interrupted_at,
+                title=record.name,
+                run_id=record.run_id,
+                surface=record.ghostty_surface_id,
+            )
         )
-        for record in runs.all_records()
-        if not record.running
-        and _run_pick(record, closed)
-        and record.interrupted_at() >= since
-    ]
+    return candidates
 
 
 def merge(*groups: Iterable[Candidate]) -> list[Candidate]:
     """One candidate per session, and per tab: the tab cc-ghostty opened first, which
-    restarts what it ran (a command may resume a Claude session itself)."""
+    restarts what it ran (a command may resume a Claude session itself); of two
+    tabs that ran one session, the last interrupted."""
     merged: dict[str, Candidate] = {}
     for group in groups:
         for candidate in group:
-            if candidate.run_id or candidate.session_id not in merged:
+            kept = merged.get(candidate.session_id)
+            if (
+                kept is None
+                or (candidate.run_id and not kept.run_id)
+                or (
+                    candidate.run_id and candidate.interrupted_at >= kept.interrupted_at
+                )
+            ):
                 merged[candidate.session_id] = candidate
     opened = {c.surface for c in merged.values() if c.run_id and c.surface}
     return [c for c in merged.values() if c.run_id or c.surface not in opened]

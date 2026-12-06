@@ -616,6 +616,7 @@ def _killed_in_tab(session_id, surface, **kwargs):
     return _dead_record(
         session_id,
         "/repo",
+        started_at=time.time() - 60,
         ended_at=time.time(),
         end_reason="other",
         ghostty_surface_id=surface,
@@ -664,6 +665,108 @@ def test_a_tab_cc_ghostty_opened_is_restored_once(isolated_home):
     assert sorted(c.run_id or c.session_id for c in found) == sorted(
         [record.run_id, "daemon-job"]
     )
+
+
+def _interrupted_claude_tab(session_id, ended_at):
+    record = runs.create("claude", "/repo", "claude", "api", session_id=session_id)
+    record.pid, record.ended_at, record.end_reason = 1, ended_at, runs.INTERRUPTED
+    record.save()
+    return record
+
+
+def _candidates():
+    return restore.merge(restore.from_runs(0), restore.from_registry(0))
+
+
+def test_a_tab_whose_session_was_resumed_by_hand_and_still_runs_is_not_restored(
+    isolated_home,
+):
+    morning = time.time() - 5 * 3600
+    _interrupted_claude_tab("s-1", morning)
+    sessions = isolated_home / ".claude" / "sessions"
+    sessions.mkdir(parents=True)
+    entry = {
+        "pid": os.getpid(),
+        "sessionId": "s-1",
+        "procStart": procs.proc_start(os.getpid()),
+    }
+    (sessions / f"{os.getpid()}.json").write_text(json.dumps(entry))
+    registry.SessionRecord(
+        session_id="s-1",
+        cwd="/repo",
+        claude_pid=os.getpid(),
+        proc_start=entry["procStart"],
+        started_at=morning + 600,
+    ).save()
+
+    assert _candidates() == []
+
+
+def test_a_tab_whose_session_was_resumed_by_hand_then_quit_is_not_restored(
+    isolated_home,
+):
+    morning = time.time() - 5 * 3600
+    _interrupted_claude_tab("s-1", morning)
+    _dead_record(
+        "s-1",
+        "/repo",
+        started_at=morning + 600,
+        ended_at=morning + 3600,
+        end_reason="prompt_input_exit",
+    )
+
+    assert _candidates() == []
+
+
+def test_a_tab_whose_session_was_interrupted_again_elsewhere_is_restored_at_that_date(
+    isolated_home,
+):
+    morning = time.time() - 5 * 3600
+    afternoon = time.time() - 60
+    _interrupted_claude_tab("s-1", morning)
+    _dead_record(
+        "s-1",
+        "/repo",
+        started_at=morning + 600,
+        ended_at=afternoon,
+        end_reason="other",
+    )
+    _dead_record("s-2", "/repo", ended_at=afternoon + 1, end_reason="other")
+
+    batch = restore.last_batch(_candidates())
+
+    assert sorted((c.session_id, c.interrupted_at) for c in batch) == [
+        ("s-1", afternoon),
+        ("s-2", afternoon + 1),
+    ]
+
+
+def test_a_tab_whose_session_went_on_with_no_hook_is_dated_by_what_it_wrote_last(
+    isolated_home,
+):
+    morning = time.time() - 5 * 3600
+    afternoon = time.time() - 60
+    went_on = _interrupted_claude_tab("s-1", morning)
+    write_transcript(isolated_home / ".claude", "s-1", "/repo", mtime=afternoon)
+    stopped = _interrupted_claude_tab("s-2", morning)
+    write_transcript(isolated_home / ".claude", "s-2", "/repo", mtime=morning + 2)
+
+    found = {c.run_id: c.interrupted_at for c in _candidates()}
+
+    assert found == {went_on.run_id: afternoon, stopped.run_id: morning}
+
+
+def test_of_two_tabs_that_ran_one_session_the_last_interrupted_is_restored(
+    isolated_home,
+):
+    now = time.time()
+    _interrupted_claude_tab("s-1", now - 3600)
+    last = _interrupted_claude_tab("s-1", now - 60)
+    _interrupted_claude_tab("s-1", now - 1800)
+
+    (candidate,) = _candidates()
+
+    assert candidate.run_id == last.run_id
 
 
 def test_restore_reopens_the_moved_conversation_in_the_tab_cc_ghostty_opened(
