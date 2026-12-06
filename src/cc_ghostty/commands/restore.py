@@ -17,20 +17,26 @@ LOCK_TIMEOUT = 45.0
 def _record_for(candidate: restore.Candidate) -> runs.RunRecord:
     """The tab's record: the one cc-ghostty opened it with, else a new one, so the
     restored tab is remembered and under control too."""
-    record = runs.get(candidate.run_id) if candidate.run_id else None
-    if record is None:
-        record = runs.create(
-            "claude",
-            candidate.cwd,
-            "",
-            name=candidate.title or candidate.session_id[:8],
-            session_id=candidate.resumes,
-            config_dir=candidate.config_dir,
-        )
-    if record.kind == "claude":
-        record.command = restore.resume_claude_command(candidate)
-        record.session_id, record.config_dir = candidate.resumes, candidate.config_dir
-    record.reopen()
+
+    def reopen(record: runs.RunRecord) -> bool:
+        if record.kind == "claude":
+            record.command = restore.resume_claude_command(candidate)
+            record.session_id = candidate.resumes
+            record.config_dir = candidate.config_dir
+        record.reopen()
+        return True
+
+    known = runs.update(candidate.run_id, reopen) if candidate.run_id else None
+    if known is not None:
+        return known
+    record = runs.create(
+        "claude",
+        candidate.cwd,
+        "",
+        name=candidate.title or candidate.session_id[:8],
+        save=False,
+    )
+    reopen(record)
     record.save()
     return record
 

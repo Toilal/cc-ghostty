@@ -121,33 +121,39 @@ def _follow_claude(record: runs.RunRecord, child: subprocess.Popen[bytes]) -> No
     `/clear`)."""
     while child.poll() is None:
         session = _claude_session(child.pid)
-        current = record.reload()
-        if current.end_reason is not None:
-            return
         if session is not None:
-            if (current.session_id, current.config_dir) != (
-                session.session_id,
-                session.config_dir,
-            ):
-                current.session_id = session.session_id
-                current.config_dir = session.config_dir
-                current.save()
+            followed = runs.follow(
+                record.run_id, session.session_id, session.config_dir
+            )
+            if followed is None or followed.end_reason is not None:
+                return
         time.sleep(FOLLOW_INTERVAL_SECONDS)
 
 
+def _started_here(record: runs.RunRecord) -> bool:
+    record.pid = os.getpid()
+    record.proc_start = procs.proc_start(record.pid)
+    record.ghostty_surface_id = os.environ.get("GHOSTTY_SURFACE_ID")
+    ghostty = procs.terminal_of(record.pid)
+    record.ghostty_pid, record.ghostty_start = ghostty or (None, None)
+    record.ended_at = record.end_reason = None
+    return True
+
+
+def _no_run(run_id: str) -> int:
+    print(f"cc-ghostty: no run {run_id}", file=sys.stderr)
+    return 1
+
+
 def run(args: argparse.Namespace) -> int:
-    record = runs.get(args.run_id)
-    if record is None:
-        print(f"cc-ghostty: no run {args.run_id}", file=sys.stderr)
-        return 1
+    run_id = args.run_id
+    if runs.get(run_id) is None:
+        return _no_run(run_id)
     started: list[subprocess.Popen[bytes]] = []
 
     def interrupted(signum: int, frame: FrameType | None) -> None:
         del frame
-        current = record.reload()
-        if current.end_reason is None:
-            current.ended_at, current.end_reason = time.time(), runs.INTERRUPTED
-            current.save()
+        if runs.end(run_id, runs.INTERRUPTED):
             runs.settle_later()
         for child in started:
             child.send_signal(signum)
@@ -159,13 +165,9 @@ def run(args: argparse.Namespace) -> int:
     # Ctrl-C is for the command, in the same process group. Caught rather than
     # ignored: an ignored signal stays ignored in the command, across exec.
     signal.signal(signal.SIGINT, _leave_to_the_command)
-    record.pid = os.getpid()
-    record.proc_start = procs.proc_start(record.pid)
-    record.ghostty_surface_id = os.environ.get("GHOSTTY_SURFACE_ID")
-    ghostty = procs.terminal_of(record.pid)
-    record.ghostty_pid, record.ghostty_start = ghostty or (None, None)
-    record.ended_at = record.end_reason = None
-    record.save()
+    record = runs.update(run_id, _started_here)
+    if record is None:
+        return _no_run(run_id)
 
     sys.stdout.write(title_sequence(record.name))
     sys.stdout.flush()
@@ -185,10 +187,7 @@ def run(args: argparse.Namespace) -> int:
             target=_follow_claude, args=(record, child), daemon=True
         ).start()
     code = child.wait()
-    current = record.reload()
-    if current.end_reason is None:
-        current.ended_at, current.end_reason = time.time(), runs.EXITED
-        current.save()
+    runs.end(run_id, runs.EXITED)
     if record.kind == "claude" and code == 0:
         # Claude was quit (`/exit`): its tab goes with it.
         return 0

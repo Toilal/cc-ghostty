@@ -6,7 +6,6 @@ so the plugin keeps an independent record that survives the process.
 
 from __future__ import annotations
 
-import contextlib
 import functools
 import os
 import time
@@ -173,24 +172,44 @@ def _config_dirs_path() -> Path:
     return state_dir() / "config-dirs.json"
 
 
-def _write_config_dirs(dirs: list[str]) -> None:
-    state.write_json(_config_dirs_path(), dirs)
-
-
 def _config_dirs_of(records: list[SessionRecord]) -> list[str]:
     return list(dict.fromkeys(r.config_dir for r in records if r.config_dir))
+
+
+def _indexed(dirs: Any) -> list[str] | None:
+    """The index's content, None when it is missing or not a list of directories."""
+    if isinstance(dirs, list) and all(isinstance(d, str) for d in dirs):
+        return dirs
+    return None
+
+
+def _index_config_dirs(*added: str) -> list[str]:
+    """The index with `added` in it, rebuilt from the records when it cannot be
+    read; changed under its lock: of two sessions starting at once, neither loses
+    the other's directory."""
+
+    def index(found: Any) -> list[str] | None:
+        dirs = _indexed(found)
+        if dirs is None:
+            dirs = _config_dirs_of(all_records())
+        elif all(d in dirs for d in added):
+            return None
+        return list(dict.fromkeys([*dirs, *added]))
+
+    dirs: list[str] = state.update(_config_dirs_path(), index)
+    return dirs
 
 
 def config_dirs() -> list[str]:
     """The `CLAUDE_CONFIG_DIR`s of the records, from an index kept beside them:
     asked at each state change of each session, it reads no record."""
-    dirs = state.read_json(_config_dirs_path())
-    if isinstance(dirs, list) and all(isinstance(d, str) for d in dirs):
+    dirs = _indexed(state.read_json(_config_dirs_path()))
+    if dirs is not None:
         return dirs
-    dirs = _config_dirs_of(all_records())
-    with contextlib.suppress(OSError):
-        _write_config_dirs(dirs)
-    return dirs
+    try:
+        return _index_config_dirs()
+    except OSError:
+        return _config_dirs_of(all_records())
 
 
 def is_interactive_session() -> bool:
@@ -235,9 +254,8 @@ def record_start(hook_input: dict[str, Any]) -> SessionRecord | None:
         plugin_version=__version__,
     )
     record.save()
-    known = config_dirs()
-    if record.config_dir and record.config_dir not in known:
-        _write_config_dirs([*known, record.config_dir])
+    if record.config_dir:
+        _index_config_dirs(record.config_dir)
     return record
 
 
@@ -369,7 +387,6 @@ def mark_closed(
 def prune(max_age_seconds: float) -> int:
     cutoff = time.time() - max_age_seconds
     state.drop_unreadable(sessions_dir(), SessionRecord.load, cutoff)
-    kept = []
     removed = 0
     for record in all_records():
         # One with no end yet runs, or waits to be found gone and dated.
@@ -377,8 +394,7 @@ def prune(max_age_seconds: float) -> int:
         if gone_at is not None and gone_at < cutoff and not record.running:
             _path(record.session_id).unlink(missing_ok=True)
             removed += 1
-        else:
-            kept.append(record)
-    # Also repairs a directory lost to two sessions starting at once.
-    _write_config_dirs(_config_dirs_of(kept))
+    # The records are read under the index's lock: a session starting meanwhile
+    # saves its record, then adds its directory under that lock.
+    state.update(_config_dirs_path(), lambda _: _config_dirs_of(all_records()))
     return removed

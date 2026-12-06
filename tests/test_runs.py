@@ -7,13 +7,25 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from cc_ghostty import claude, procs, restore, runs, selfcmd, sessions, state
+from cc_ghostty import (
+    claude,
+    locks,
+    procs,
+    registry,
+    restore,
+    runs,
+    selfcmd,
+    sessions,
+    state,
+)
 from cc_ghostty.cli import main
 from cc_ghostty.commands import exec_run
 from tests.conftest import FakeClock
@@ -193,6 +205,46 @@ def test_a_claude_tab_stops_following_once_its_run_ended(
 
     assert child.polls == 9
     assert runs.get(record.run_id).session_id is None  # type: ignore[union-attr]
+
+
+def test_a_session_followed_while_another_process_ends_the_tab_keeps_both(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    monkeypatch.setattr(locks, "time", time)
+    monkeypatch.setattr(exec_run, "time", FakeClock())
+    monkeypatch.setattr(exec_run, "_claude_session", lambda pid: _live("s1"))
+    record = runs.create("claude", isolated_home, "claude", "api")
+    read_by_the_follower = runs._from_data
+    closing: list[threading.Thread] = []
+
+    def from_data(data: Any, path: Path) -> runs.RunRecord | None:
+        if not closing:
+            closing.append(threading.Thread(target=runs.mark_closed, args=(record,)))
+            closing[0].start()
+            closing[0].join(0.2)
+        return read_by_the_follower(data, path)
+
+    monkeypatch.setattr(runs, "_from_data", from_data)
+
+    exec_run._follow_claude(record, _Child(polls=1))  # type: ignore[arg-type]
+    closing[0].join()
+
+    after = runs.get(record.run_id)
+    assert after is not None
+    assert (after.session_id, after.end_reason) == ("s1", registry.CLOSED)
+
+
+def test_the_end_of_the_command_leaves_the_end_a_close_recorded(
+    isolated_home: Path,
+) -> None:
+    record = runs.create("command", isolated_home, "make", "build")
+    runs.mark_closed(record)
+
+    assert not runs.end(record.run_id, runs.EXITED)
+
+    after = runs.get(record.run_id)
+    assert after is not None
+    assert after.end_reason == registry.CLOSED
 
 
 def test_the_claude_session_of_a_tab_is_found_up_its_process_tree(

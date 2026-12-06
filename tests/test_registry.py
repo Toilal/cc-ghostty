@@ -224,6 +224,31 @@ def test_a_session_start_indexes_its_config_dir_once(monkeypatch):
     assert registry.config_dirs() == ["/cfg/work", "/cfg/perso"]
 
 
+def test_two_sessions_starting_at_once_both_index_their_config_dir(monkeypatch):
+    from cc_ghostty import locks
+
+    monkeypatch.setattr(locks, "time", time)
+    registry._index_config_dirs("/cfg/first")
+    read = state.read_json
+    other: list[threading.Thread] = []
+
+    def read_json(path):
+        if not other:
+            other.append(
+                threading.Thread(target=registry._index_config_dirs, args=("/cfg/b",))
+            )
+            other[0].start()
+            other[0].join(0.2)
+        return read(path)
+
+    monkeypatch.setattr(state, "read_json", read_json)
+
+    registry._index_config_dirs("/cfg/a")
+    other[0].join()
+
+    assert registry.config_dirs() == ["/cfg/first", "/cfg/a", "/cfg/b"]
+
+
 def test_prune_drops_a_config_dir_with_its_last_record():
     registry.SessionRecord(
         session_id="old", cwd="/repo", config_dir="/cfg/old", started_at=0, ended_at=1

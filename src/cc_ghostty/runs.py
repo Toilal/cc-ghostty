@@ -216,18 +216,54 @@ def get(run_id: str) -> RunRecord | None:
     return _from_data(state.read_json(path), path)
 
 
-def _update(run_id: str, change: Callable[[RunRecord], bool]) -> None:
+def update(run_id: str, change: Callable[[RunRecord], bool]) -> RunRecord | None:
     """Apply `change` to the record as it is on disk, under its lock; saved when
-    `change` says it changed it."""
+    `change` says it changed it. The record afterwards, None when there is none."""
     path = _path(run_id)
+    after: list[RunRecord | None] = [None]
 
     def apply(data: Any) -> Any:
-        record = _from_data(data, path)
+        record = after[0] = _from_data(data, path)
         if record is None or not change(record):
             return None
         return state.as_data(record)
 
     state.update(path, apply, indent=2)
+    return after[0]
+
+
+def follow(run_id: str, session_id: str, config_dir: str | None) -> RunRecord | None:
+    """Keep a Claude tab's record on the session running in it, until the tab has
+    an end. The record afterwards."""
+
+    def keep_up(record: RunRecord) -> bool:
+        now = (session_id, config_dir)
+        if record.end_reason is not None or now == (
+            record.session_id,
+            record.config_dir,
+        ):
+            return False
+        record.session_id, record.config_dir = now
+        return True
+
+    return update(run_id, keep_up)
+
+
+def end(run_id: str, reason: str) -> bool:
+    """Record that the tab ended now, unless its end is recorded already (`cc-ghostty
+    close` records it before it signals the tab). Whether it recorded it."""
+    recorded = False
+
+    def note(record: RunRecord) -> bool:
+        nonlocal recorded
+        if record.end_reason is not None:
+            return False
+        record.ended_at, record.end_reason = time.time(), reason
+        recorded = True
+        return True
+
+    update(run_id, note)
+    return recorded
 
 
 def note_lost(run_id: str, lost_at: float | None) -> None:
@@ -240,7 +276,7 @@ def note_lost(run_id: str, lost_at: float | None) -> None:
         record.lost_at = lost_at
         return True
 
-    _update(run_id, lose)
+    update(run_id, lose)
 
 
 def forget_reopening(run_id: str) -> None:
@@ -252,7 +288,7 @@ def forget_reopening(run_id: str) -> None:
         record.restored_at = None
         return True
 
-    _update(run_id, forget)
+    update(run_id, forget)
 
 
 def all_records() -> list[RunRecord]:
@@ -285,7 +321,7 @@ def mark_closed(record: RunRecord) -> None:
         found.ended_at, found.end_reason = record.ended_at, record.end_reason
         return True
 
-    _update(record.run_id, close)
+    update(record.run_id, close)
 
 
 def settle_later() -> None:
@@ -317,7 +353,7 @@ def settle_closed_tabs(min_age: float = registry.SETTLE_DELAY_SECONDS) -> None:
         if record.end_reason == INTERRUPTED and registry.outlived_by_ghostty(
             record.ended_at, record.ghostty_pid, record.ghostty_start, min_age
         ):
-            _update(record.run_id, settle)
+            update(record.run_id, settle)
 
 
 # Set for the command a tab cc-ghostty opened runs: its Claude session is named by
