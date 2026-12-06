@@ -1,6 +1,6 @@
 /* A Bash command line split into words and operators as the shell reads it, from its
  * text alone: quotes removed, heredoc bodies and comments dropped, substitutions
- * kept apart. */
+ * kept apart, those inside double quotes too. */
 
 /** A word as the shell would pass it, its quotes removed; `dynamic` when it holds an
  * expansion (`$x`, a backtick, `$(…)`), whose value the text does not give. `subs`:
@@ -14,11 +14,14 @@ export type Token =
 
 const SPECIAL_PARAMETER = /[A-Za-z_0-9?@*#$!-]/
 
+/** Substitutions nested deeper are not read: the lexer never runs out of stack. */
+const MAX_NESTING = 32
+
 export type Lexed = { tokens: Token[]; end: number }
 
 /** Splits `src` from `start` into words and operators, up to its end or, `inside` a
- * substitution, the `)` that closes it. */
-export function lex(src: string, start: number, inside: boolean): Lexed {
+ * substitution, the `)` that closes it; `nesting` counts the substitutions around. */
+export function lex(src: string, start: number, inside: boolean, nesting = 0): Lexed {
   const tokens: Token[] = []
   let i = start
   let text = ''
@@ -46,13 +49,6 @@ export function lex(src: string, start: number, inside: boolean): Lexed {
     tokens.push({ kind: 'op', op: value })
     i += length
   }
-  /** A `$(…)`, `<(…)` or `>(…)` from `i`, `skip` characters long before its list. */
-  const substitution = (skip: number) => {
-    const inner = lex(src, i + skip, true)
-    subs.push(inner.tokens)
-    inWord = dynamic = true
-    i = inner.end + 1
-  }
   /** Past the parenthesis or brace closing the one at `i`. */
   const skipBalanced = (open: string, close: string) => {
     let level = 0
@@ -61,6 +57,49 @@ export function lex(src: string, start: number, inside: boolean): Lexed {
       else if (src[i] === close && --level === 0) break
     }
     i++
+  }
+  /** A `$(…)`, `<(…)` or `>(…)` from `i`. */
+  const substitution = () => {
+    inWord = dynamic = true
+    i++
+    if (nesting >= MAX_NESTING) return skipBalanced('(', ')')
+    const inner = lex(src, i + 1, true, nesting + 1)
+    subs.push(inner.tokens)
+    i = inner.end + 1
+  }
+  /** A backtick substitution from `i`, its text read once its escapes are removed;
+   * `inQuotes`, a `\"` is an escape too. */
+  const backticks = (inQuotes: boolean) => {
+    let body = ''
+    for (i++; i < src.length && src[i] !== '`'; i++) {
+      const escaped = src[i] === '\\' ? (src[i + 1] ?? '') : ''
+      if (escaped !== '' && (escaped === '\\' || escaped === '`' || escaped === '$' || (inQuotes && escaped === '"'))) {
+        body += escaped
+        i++
+      } else body += src[i]
+    }
+    i++
+    inWord = dynamic = true
+    if (nesting < MAX_NESTING) subs.push(lex(body, 0, false, nesting + 1).tokens)
+  }
+  /** A `$` at `i`: an expansion, or the character itself. */
+  const dollar = () => {
+    const next = src[i + 1] ?? ''
+    inWord = true
+    if (next === '(' && src[i + 2] === '(') {
+      dynamic = true
+      i++
+      skipBalanced('(', ')')
+    } else if (next === '(') substitution()
+    else if (next === '{') {
+      dynamic = true
+      i++
+      skipBalanced('{', '}')
+    } else {
+      if (SPECIAL_PARAMETER.test(next)) dynamic = true
+      text += '$'
+      i++
+    }
   }
   const skipHeredocs = () => {
     for (const { delimiter, stripTabs } of heredocs.splice(0)) {
@@ -98,37 +137,23 @@ export function lex(src: string, start: number, inside: boolean): Lexed {
         if (d === '\\' && '"\\$`\n'.includes(src[i + 1] ?? 'x')) {
           text += src[i + 1]
           i += 2
-          continue
+        } else if (d === '`') backticks(true)
+        else if (d === '$') dollar()
+        else {
+          text += d
+          i++
         }
-        if (d === '$' || d === '`') dynamic = true
-        text += d
-        i++
       }
       i++
     } else if (c === '`') {
-      const close = src.indexOf('`', i + 1)
-      inWord = dynamic = true
-      i = close < 0 ? src.length : close + 1
+      backticks(false)
     } else if (c === '$') {
-      inWord = true
-      if (next === '(' && src[i + 2] === '(') {
-        dynamic = true
+      if (next === "'") {
+        inWord = true
         i++
-        skipBalanced('(', ')')
-      } else if (next === '(') substitution(2)
-      else if (next === '{') {
-        dynamic = true
-        i++
-        skipBalanced('{', '}')
-      } else if (next === "'") {
-        i++
-      } else {
-        if (SPECIAL_PARAMETER.test(next)) dynamic = true
-        text += c
-        i++
-      }
+      } else dollar()
     } else if ((c === '<' || c === '>') && next === '(') {
-      substitution(2)
+      substitution()
     } else if (c === '#' && !inWord) {
       while (i < src.length && src[i] !== '\n') i++
     } else if (c === ' ' || c === '\t' || c === '\r') {

@@ -67,6 +67,11 @@ const COMMANDS: [string, string | null][] = [
   ['cd ../api && grep -r "rm -rf" .', null],
   ['echo x > notes.txt', null],
   ['cd src && rm x.py', null],
+  ['sudo -u deploy rm -rf /work/api/build', `${API}/build`],
+  ['env -C ../api git commit -am x', API],
+  ['git --git-dir=/work/api/.git --work-tree=/work/api commit -am x', API],
+  ['echo "$(cd ../api && git commit -am x)"', API],
+  ['echo "$(cd ../api && git log)"', null],
 ]
 
 /** Whether a command run from /work/web is asked about, /work/api being another
@@ -85,6 +90,21 @@ const ASKED: [string, boolean][] = [
   ['git commit -m "fix; cd /work/api is broken"', false],
   ['cd /work/api && git status && cd - && git commit -m x', false],
   ['cd /work/api && npm test -- --fix-nothing', false],
+  ['cd /work/api && timeout 120 npm install', true],
+  ['timeout 60 git -C /work/api push', true],
+  ['sudo -u deploy rm -rf /work/api/build', true],
+  ['nice -n 10 git -C /work/api push', true],
+  ['env -C /work/api git commit -am x', true],
+  ['cd /work/api && uv run ruff format', true],
+  ['echo "$(cd /work/api && git commit -am x)"', true],
+  ['git --git-dir=/work/api/.git --work-tree=/work/api commit -am x', true],
+  ['cd -- /work/api && git commit', true],
+  ['git status', false],
+  ['grep -rn "--watch" src', false],
+  ['echo "$(date)"', false],
+  ['cd /work/api && timeout 120 npm test', false],
+  ['cd /work/api && uv run pytest', false],
+  ['echo "$(cd /work/api && git status)"', false],
 ]
 
 for (const [command, asks] of ASKED) {

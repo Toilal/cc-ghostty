@@ -5,33 +5,13 @@
 import { basename } from './paths'
 import { lex } from './shell'
 import type { Token, Word } from './shell'
+import { unwrap } from './wrappers'
 
 /** The `run_commands_also` and `run_commands_never` options: each entry the first
  * words of a command (`make dev`, `ssh`). */
 export type WatchRules = { also: readonly string[]; never: readonly string[] }
 
 type Rule = (args: readonly string[]) => boolean
-
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
-const KEYWORDS = new Set(['!', '{', 'then', 'do', 'else', 'elif', 'if', 'while', 'until', 'command', 'builtin'])
-
-/** Programs that run the command after them, with their options taking a value. */
-const WRAPPERS = new Map<string, readonly string[]>([
-  ['env', ['-u', '--unset', '-C', '--chdir', '-S', '--split-string']],
-  ['sudo', ['-u', '--user', '-g', '--group', '-C', '--close-from', '-D', '--chdir', '-h', '--host', '-p', '--prompt', '-r', '--role', '-t', '--type', '-T', '--command-timeout', '-U', '--other-user']],
-  ['time', ['-f', '--format', '-o', '--output']],
-  ['exec', ['-a']],
-  ['nohup', []],
-  ['npx', ['-p', '--package', '-c', '--call']],
-  ['bunx', ['-p', '--package']],
-])
-
-/** Programs that run the command after one of their subcommands, likewise. */
-const RUNNERS = new Map<string, Map<string, readonly string[]>>([
-  ['uv', new Map([['run', ['--with', '--with-editable', '--with-requirements', '-p', '--python', '--directory', '--project', '--package', '--env-file', '--extra', '--group', '--only-group', '--no-group', '--index', '--default-index', '--index-url', '--extra-index-url', '-f', '--find-links', '-C', '--config-setting', '--config-file', '--cache-dir']]])],
-  ['poetry', new Map([['run', ['-C', '--directory', '-P', '--project']]])],
-  ['pnpm', new Map([['exec', ['-C', '--dir', '-F', '--filter']], ['dlx', ['--package']]])],
-])
 
 /** Each pipeline of the command line, as the words of its commands; a substitution's
  * commands make pipelines of their own. */
@@ -67,35 +47,13 @@ function pipelines(tokens: readonly Token[], out: Word[][][]): Word[][][] {
   return out
 }
 
-/** Past the options from `k`, `valued` naming those that take the next word. */
-function pastOptions(words: readonly Word[], k: number, valued: readonly string[]): number {
-  for (; k < words.length; k++) {
-    const text = words[k]?.text ?? ''
-    if (text === '--') return k + 1
-    if (!text.startsWith('-') || text === '-') return k
-    if (valued.includes(text)) k++
-  }
-  return k
-}
-
 /** The command a simple command runs, its program by its basename, past assignments,
  * keywords and wrappers (`env`, `sudo`, `uv run`, `npx`…); undefined when its
- * program is an expansion or there is none. */
+ * program is an expansion, there is none, or a wrapper ends it (`timeout`). */
 function commandOf(words: readonly Word[]): string[] | undefined {
-  let k = 0
-  for (;;) {
-    const word = words[k]
-    if (word === undefined || word.dynamic) return undefined
-    if (ASSIGNMENT.test(word.text) || KEYWORDS.has(word.text)) {
-      k++
-      continue
-    }
-    const name = basename(word.text)
-    const runner = RUNNERS.get(name)?.get(words[k + 1]?.text ?? '')
-    const valued = runner ?? WRAPPERS.get(name)
-    if (valued === undefined) return [name, ...words.slice(k + 1).map(w => w.text)]
-    k = pastOptions(words, k + (runner ? 2 : 1), valued)
-  }
+  const command = unwrap(words)
+  if (command === undefined || command.bounded) return undefined
+  return words.slice(command.head).map((w, k) => (k === 0 ? basename(w.text) : w.text))
 }
 
 /** The words of `args` that are no options, `valued` naming those that take the

@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { bashTargets, toolTargets } from '../../hooks/bash-targets'
+import { lex } from '../../hooks/shell'
 
 /** A command line, and the places it writes as written (`.` where it starts). */
 const ROWS: [string, string[]][] = [
@@ -30,7 +31,7 @@ const ROWS: [string, string[]][] = [
   ['git worktree list', []],
   ['git worktree add ../wt', ['.']],
   ['(cd /w/other && npm install) && git add .', ['/w/other', '.']],
-  ['echo "$(cd /w/other && git commit -m x)"', []],
+  ['echo "$(cd /w/other && git commit -m x)"', ['/w/other']],
   ['x=$(cd /w/other && git rev-parse HEAD) && git tag "$x"', ['.']],
   ['echo $(cd /w/other && touch f)', ['/w/other/f']],
   ['pushd /w/other && git pull && popd && git push', ['/w/other', '.']],
@@ -65,6 +66,82 @@ const ROWS: [string, string[]][] = [
   ['cd /w/other # && git commit\ngit status', []],
   ['grep -r "rm -rf" .', []],
   ['git log --oneline | head', []],
+  ['git status', []],
+  ['grep -rn "--watch" src', []],
+
+  ['cd /work/api && timeout 120 npm install', ['/work/api']],
+  ['timeout 60 git -C /work/api push', ['/work/api']],
+  ['sudo -u deploy rm -rf /work/api/build', ['/work/api/build']],
+  ['nice -n 10 git -C /work/api push', ['/work/api']],
+  ['env -C /work/api git commit -am x', ['/work/api']],
+  ['cd /work/api && uv run ruff format', ['/work/api']],
+  ['echo "$(cd /work/api && git commit -am x)"', ['/work/api']],
+  ['git --git-dir=/work/api/.git --work-tree=/work/api commit -am x', ['/work/api']],
+  ['cd -- /work/api && git commit', ['/work/api']],
+
+  ['timeout 60 rm /w/other/x', ['/w/other/x']],
+  ['timeout -k 5 -s KILL 60 rm /w/other/x', ['/w/other/x']],
+  ['timeout --signal=INT 60 rm /w/other/x', ['/w/other/x']],
+  ['timeout 60 npm test', []],
+  ['timeout "$T" rm /w/other/x', ['/w/other/x']],
+  ['sudo rm /w/other/x', ['/w/other/x']],
+  ['sudo -u deploy -- rm /w/other/x', ['/w/other/x']],
+  ['sudo -D /w/other npm install', ['/w/other']],
+  ['nice git -C /w/other push', ['/w/other']],
+  ['nice -n 10 make', []],
+  ['stdbuf -oL git -C /w/other pull', ['/w/other']],
+  ['stdbuf -o L -e L git -C /w/other pull', ['/w/other']],
+  ['env -u BAR FOO=1 rm /w/other/x', ['/w/other/x']],
+  ['env --chdir=/w/other npm install', ['/w/other']],
+  ['env -C /w/other git commit -m x && git commit -m y', ['/w/other', '.']],
+  ['cd /w && env -C other git commit -m x', ['/w/other']],
+  ['env -C "$DIR" git commit -m x', []],
+  ['FOO=$BAR rm /w/other/x', ['/w/other/x']],
+  ['find . -name "*.orig" | xargs -n 1 rm -f /w/other/x', ['/w/other/x']],
+  ['nohup time -p rm /w/other/x', ['/w/other/x']],
+  ['command rm /w/other/x', ['/w/other/x']],
+  ['command -v rm /w/other/x', []],
+  ['builtin cd /w/other && git add .', ['/w/other']],
+  ['$WRAPPER rm /w/other/x', []],
+
+  ['uv run pytest', []],
+  ['uv run --with rich ruff format src', ['src']],
+  ['uv run --directory /w/other ruff format', ['/w/other']],
+  ['uv --directory /w/other run ruff check --fix', ['/w/other']],
+  ['uvx ruff format /w/other/src', ['/w/other/src']],
+  ['cd /w/other && poetry run black .', ['/w/other']],
+  ['poetry -C /w/other run ruff format', ['/w/other']],
+  ['pnpm -C /w/other exec prettier --write src', ['/w/other/src']],
+  ['npx prettier --write /w/other/src', ['/w/other/src']],
+  ['npx --yes -p prettier prettier --check /w/other/src', []],
+  ['sudo -u deploy timeout 60 uv run --directory /w/other ruff format', ['/w/other']],
+
+  ['echo "$(date)"', []],
+  ['echo "$(cd /w/other)" && git commit -m x', ['.']],
+  ['echo "$(echo "$(cd /w/other && git add .)")"', ['/w/other']],
+  ['echo "`cd /w/other && git add .`"', ['/w/other']],
+  ['x=`cd /w/other && touch f`', ['/w/other/f']],
+  ['echo "a `echo \\"b\\" > /w/other/f` c"', ['/w/other/f']],
+  ['echo "\\$(rm /w/other/x)" "\\`rm /w/other/y\\`"', []],
+  ["echo '$(rm /w/other/x)'", []],
+  ['echo "$(rm /w/other/x)" > "$(dirname /w/other/y)/z"', ['/w/other/x']],
+  ['echo "$(echo "a b" > /w/other/f)" && rm /w/other/g', ['/w/other/f', '/w/other/g']],
+  ['echo "costs 5$" > /w/other/f', ['/w/other/f']],
+  ['git commit -m "$(cat <<\'EOF\'\nfix: say "npm run dev" && rm -rf /w/other\nEOF\n)"', ['.']],
+  ['echo "$(cat <<EOF\nrm /w/other/a "\nEOF\n)" > /w/other/b', ['/w/other/b']],
+  ['x=$(cat <<EOF\n)\nEOF\n) && rm /w/other/a', ['/w/other/a']],
+
+  ['git --git-dir /w/other/.git commit -m x', ['.', '/w/other']],
+  ['git --work-tree=/w/other checkout .', ['/w/other', '.']],
+  ['git -C /w/other --git-dir=.git --work-tree=. add .', ['/w/other']],
+  ['git --git-dir=/srv/other.git push', ['.', '/srv/other.git']],
+  ['git --git-dir=/w/other/.git log', []],
+  ['git --git-dir="$REPO/.git" commit -m x', []],
+  ['git -c user.name=x -C /w/other commit -m x', ['/w/other']],
+
+  ['cd -P -- /w/other && git add .', ['/w/other']],
+  ['cd -- && git add .', ['~']],
+  ['cd /w/other && cd -- - && git add .', ['.']],
 ]
 
 for (const [command, targets] of ROWS) {
@@ -78,10 +155,31 @@ test('an unbalanced quote gives what was read', () => {
   expect(bashTargets("cd /w/other && git add . && echo 'oops")).toEqual(['/w/other'])
 })
 
+const BROKEN = [
+  '(', ')', '$(', '`', '"', "'", '\\', '>', '<<', 'cd', 'git -C', '(((cd x', 'a ) b ) c', '${', '$((',
+  '"$(', '"`', '"${', '"$((', '"$', '`\\', '"`\\', '"$(cat <<EOF', '"$(cat <<EOF\n', '$(`"$(', '<(', '"$(")',
+  'cd --', 'git --git-dir', 'git --git-dir=', 'git --work-tree', 'timeout', 'timeout 5', 'nice -n', 'env -C', 'sudo -u',
+  'uv run', 'uv run --directory', 'command -v', 'constructor x', 'toString',
+  '('.repeat(20_000), '$('.repeat(20_000), '"$('.repeat(20_000), '$(`'.repeat(20_000), 'echo ' + '`'.repeat(20_001),
+]
+
 test('never throws', () => {
-  for (const command of ['(', ')', '$(', '`', '"', "'", '\\', '>', '<<', 'cd', 'git -C', '(((cd x', 'a ) b ) c', '${', '$((']) {
+  for (const command of BROKEN) {
     expect(() => bashTargets(command)).not.toThrow()
   }
+})
+
+test('the lexer never throws, however deep the substitutions', () => {
+  for (const command of BROKEN) {
+    expect(() => lex(command, 0, false)).not.toThrow()
+  }
+})
+
+test('substitutions nested past the limit are left unread, what stands around them is read', () => {
+  const nested = (depth: number) => `${'echo "$('.repeat(depth)}rm /w/other/x${')"'.repeat(depth)} && rm /w/other/y`
+
+  expect(bashTargets(nested(30))).toEqual(['/w/other/x', '/w/other/y'])
+  expect(bashTargets(nested(40))).toEqual(['/w/other/y'])
 })
 
 test('toolTargets: a file tool writes its path, Bash what its command writes', () => {
