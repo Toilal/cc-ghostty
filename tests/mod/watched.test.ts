@@ -99,6 +99,7 @@ const ROWS: [string, boolean][] = [
   ['cat hosts | xargs -n 1 ssh', false],
   ['ls *.log | xargs tail -f', true],
   ['uv run --with rich uvicorn app:app', true],
+  ['uv run -w rich uvicorn app:app', true],
   ['uv --directory api run uvicorn app:app', true],
   ['uvx --from uvicorn uvicorn app:app', true],
   ['uv run pytest', false],

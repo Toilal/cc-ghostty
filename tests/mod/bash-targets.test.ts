@@ -106,6 +106,7 @@ const ROWS: [string, string[]][] = [
 
   ['uv run pytest', []],
   ['uv run --with rich ruff format src', ['src']],
+  ['uv run -w rich ruff format src', ['src']],
   ['uv run --directory /w/other ruff format', ['/w/other']],
   ['uv --directory /w/other run ruff check --fix', ['/w/other']],
   ['uvx ruff format /w/other/src', ['/w/other/src']],

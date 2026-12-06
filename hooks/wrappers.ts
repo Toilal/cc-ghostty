@@ -21,7 +21,7 @@ type Wrapper = {
   bounded?: true
 }
 
-const UV_VALUED = ['--with', '--with-editable', '--with-requirements', '-p', '--python', '--index', '--default-index', '--index-url', '--extra-index-url', '-f', '--find-links', '-C', '--config-setting', '--config-file', '--cache-dir']
+const UV_VALUED = ['-w', '--with', '--with-editable', '--with-requirements', '-p', '--python', '--index', '--default-index', '-i', '--index-url', '--extra-index-url', '-f', '--find-links', '-C', '--config-setting', '--config-file', '--cache-dir']
 
 const WRAPPERS = new Map<string, Wrapper>([
   ['env', { valued: ['-u', '--unset', '-C', '--chdir', '-S', '--split-string'], chdir: ['-C', '--chdir'] }],
@@ -38,7 +38,7 @@ const WRAPPERS = new Map<string, Wrapper>([
   ['npx', { valued: ['-p', '--package', '-c', '--call'] }],
   ['bunx', { valued: ['-p', '--package'] }],
   ['uvx', { valued: ['--from', ...UV_VALUED] }],
-  ['uv', { subcommands: ['run'], valued: ['--directory', '--project', '--package', '--env-file', '--extra', '--group', '--only-group', '--no-group', ...UV_VALUED], chdir: ['--directory'] }],
+  ['uv', { subcommands: ['run'], valued: ['--directory', '--project', '--package', '--env-file', '--extra', '--no-extra', '--group', '--only-group', '--no-group', ...UV_VALUED], chdir: ['--directory'] }],
   ['poetry', { subcommands: ['run'], valued: ['-C', '--directory', '-P', '--project'], chdir: ['-C', '--directory'] }],
   ['pnpm', { subcommands: ['exec', 'dlx'], valued: ['-C', '--dir', '-F', '--filter', '--package'], chdir: ['-C', '--dir'] }],
 ])
