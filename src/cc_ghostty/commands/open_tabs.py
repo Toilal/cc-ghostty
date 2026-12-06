@@ -82,8 +82,7 @@ def build_plans(tabs: list[Any], save: bool) -> list[TabPlan]:
             raise PlanError(f"{where}: `prompt` and `run` exclude each other")
         name = _text(tab, "name", where)
         if command is None and name is None:
-            root = repos.repo_root(directory) or directory
-            name = delegate.unique_session_name(root.name, taken)
+            name = delegate.unique_session_name(repos.name_for(directory), taken)
         taken.append(name)
         panes = tab.get("panes") or []
         if not isinstance(panes, list):

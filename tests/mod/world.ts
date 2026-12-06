@@ -30,6 +30,8 @@ export type Setup = {
   sessions?: TabSession[]
   /** Repositories in a temporary directory. */
   temporary?: boolean
+  /** Where a new session on the other repository starts, when not at its root. */
+  directory?: string
   /** cc-ghostty commands exiting 1. */
   failing?: string[]
   /** cc-ghostty commands exiting 1 the first time only. */
@@ -92,6 +94,7 @@ export function world(on: On, setup: Setup = {}): World {
       root,
       sessions: root === API ? (setup.sessions ?? []) : [],
       temporary: setup.temporary ?? false,
+      ...(root === API && setup.directory ? { directory: setup.directory } : {}),
     }
     return {
       value: {

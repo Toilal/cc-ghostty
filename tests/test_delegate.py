@@ -56,6 +56,103 @@ def test_repo_root_of_worktree_is_main_repo(isolated_home: Path) -> None:
     assert repos.repo_root(worktree) == repo.resolve()
 
 
+def _make_bare(path: Path) -> Path:
+    path.mkdir(parents=True)
+    (path / "HEAD").write_text("ref: refs/heads/main\n")
+    return path
+
+
+def _make_bare_worktree(bare: Path, path: Path, name: str) -> Path:
+    gitdir = bare / "worktrees" / name
+    gitdir.mkdir(parents=True)
+    (gitdir / "commondir").write_text("../..\n")
+    path.mkdir(parents=True)
+    (path / ".git").write_text(f"gitdir: {gitdir}\n")
+    return path
+
+
+def test_the_worktrees_of_a_bare_repository_have_one_root(isolated_home: Path) -> None:
+    bare = _make_bare(isolated_home / "api.git")
+    main = _make_bare_worktree(bare, isolated_home / "api-main", "api-main")
+    feature = _make_bare_worktree(bare, isolated_home / "api-feature", "api-feature")
+    (feature / "src").mkdir()
+
+    assert repos.repo_root(main) == bare.resolve()
+    assert repos.repo_root(feature / "src" / "new_file.py") == bare.resolve()
+
+
+def test_the_worktrees_beside_a_hidden_bare_repository_have_one_root(
+    isolated_home: Path,
+) -> None:
+    bare = _make_bare(isolated_home / "api" / ".bare")
+    main = _make_bare_worktree(bare, isolated_home / "api" / "main", "main")
+    feature = _make_bare_worktree(bare, isolated_home / "api" / "feature", "feature")
+
+    assert repos.repo_root(main) == repos.repo_root(feature) == bare.resolve()
+
+
+def test_a_submodule_is_its_own_repository(isolated_home: Path) -> None:
+    repo = _make_repo(isolated_home / "repo")
+    gitdir = repo / ".git" / "modules" / "lib"
+    gitdir.mkdir(parents=True)
+    submodule = repo / "lib"
+    submodule.mkdir()
+    (submodule / ".git").write_text("gitdir: ../.git/modules/lib\n")
+
+    assert repos.repo_root(submodule) == submodule.resolve()
+    assert repos.session_directory(submodule) == submodule.resolve()
+
+
+def test_a_session_on_a_repository_starts_at_its_root_or_in_a_bare_one_s_worktree(
+    isolated_home: Path,
+) -> None:
+    repo = _make_repo(isolated_home / "repo")
+    linked = _make_worktree(repo, isolated_home / "repo-wt", "wt")
+    bare = _make_bare(isolated_home / "api.git")
+    feature = _make_bare_worktree(bare, isolated_home / "api-feature", "api-feature")
+    (feature / "src").mkdir()
+
+    assert repos.session_directory(repo / "src") == repo.resolve()
+    assert repos.session_directory(linked) == repo.resolve()
+    assert repos.session_directory(feature / "src" / "a.py") == feature.resolve()
+    assert repos.session_directory(isolated_home) is None
+
+
+def test_a_repository_is_called_by_its_directory_a_bare_one_without_its_suffix(
+    isolated_home: Path,
+) -> None:
+    repo = _make_repo(isolated_home / "repo")
+    hidden_repo = _make_repo(isolated_home / ".dotfiles")
+    suffixed = _make_bare(isolated_home / "api.git")
+    feature = _make_bare_worktree(suffixed, isolated_home / "api-feature", "feature")
+    hidden = _make_bare(isolated_home / "web" / ".bare")
+    main = _make_bare_worktree(hidden, isolated_home / "web" / "main", "main")
+    plain = isolated_home / ".config"
+    plain.mkdir()
+
+    assert repos.name_for(repo / "src") == "repo"
+    assert repos.name_for(hidden_repo) == ".dotfiles"
+    assert repos.name_for(feature) == "api"
+    assert repos.name_for(main) == "web"
+    assert repos.name_for(plain) == ".config"
+    assert delegate.session_name_for(main) == "web"
+
+
+def test_route_lists_the_sessions_on_the_other_worktrees_of_a_bare_repository(
+    isolated_home: Path,
+) -> None:
+    bare = _make_bare(isolated_home / "api.git")
+    main = _make_bare_worktree(bare, isolated_home / "api-main", "api-main")
+    feature = _make_bare_worktree(bare, isolated_home / "api-feature", "api-feature")
+    _write_live_session(isolated_home / ".claude", "on-main", main, name="api")
+
+    found = delegate.route(str(feature / "src" / "a.py"))
+
+    assert found.root == str(bare.resolve())
+    assert found.directory == str(feature.resolve())
+    assert [s.session_id for s in found.sessions] == ["on-main"]
+
+
 def test_repo_root_outside_repo(isolated_home: Path) -> None:
     assert repos.repo_root(isolated_home) is None
 
@@ -81,7 +178,7 @@ def test_route_lists_sessions_of_the_repo(isolated_home: Path) -> None:
 
     found = delegate.route(str(repo / "src"))
 
-    assert found.root == str(repo.resolve())
+    assert found.root == found.directory == str(repo.resolve())
     assert {s.session_id for s in found.sessions} == {"in-repo", "in-worktree"}
     assert delegate.session_name_for(repo) == "repo3"
 

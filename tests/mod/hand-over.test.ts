@@ -31,6 +31,14 @@ test('to a new tab, open-tab runs once with the task as one argument', async ($,
   expect(command?.[3]).toBe('--handed-over-by=web-id')
 })
 
+test('to a new tab on a bare repository, open-tab runs in the worktree the route names', async ($, on) => {
+  const w = world(on, { answers: ['Open a new tab'], directory: '/work/api-feature' })
+
+  await $.tool.call(handOver())
+
+  expect(opened(w)[0]?.slice(0, 2)).toEqual(['open-tab', '/work/api-feature'])
+})
+
 test('a task starting with a dash stays one --prompt= argument', async ($, on) => {
   const w = world(on, { answers: ['Open a new tab'] })
 
