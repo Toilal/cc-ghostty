@@ -31,14 +31,18 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
   with a conversation (resumed) or in a tab cc-ghostty opened (`CC_GHOSTTY_RUN_ID`),
   or `auto_name` is off; the `hand_over`
   tool, plus a `tool.call` guard asking before
-  Edit/Write/NotebookEdit/Bash touch another repository ("Keep working here" is kept
+  Edit/Write/NotebookEdit/Bash touch another repository or `run_in_terminal` runs in
+  one ("Keep working here" is kept
   per repository in `$.state`, whose contract is `types/ghostty.d.ts`, until an hour
   without touching it), both left out as the `hand_over` option says (`here`, or
   `ghostty` outside Ghostty), and the `report_back` tool a session that got a task calls to
   keep the one that handed it over posted (progress, decision needed, done), delivering
-  only to a session remembered as having handed it one (`session.receive`,
-  `CC_GHOSTTY_HANDED_OVER_BY`); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
-  keep running or need a human; it records (`signal`) the session's `session.state`
+  only to a session remembered as having handed it one (a task the plugin's own send
+  delivered, `session.receive`, for a day; `CC_GHOSTTY_HANDED_OVER_BY`); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
+  keep running or need a human, the tool's command meeting first what Bash's would:
+  Claude Code's verdict on it (`$.tool.check`, at the tool's `tool.check`), then the
+  hooks set on Bash, through a `Bash` call of the mod's own that runs nothing
+  (`$.tool.call`, at `tool.run`); it records (`signal`) the session's `session.state`
   (working, waiting, done), which rings the tab and feeds the queue of sessions waiting, and
   draws the band of the sessions (`AbovePrompt`, or `SessionMode` with `band` `hint`) from `waiting/sessions.json`, `trail.json` and `pending.json`. What Claude must know to use the tools lives in their
   descriptions: an organization's plugin may keep a person's plugins out of the system
@@ -210,7 +214,8 @@ it needs and never import `cc_ghostty.commands` from library modules.
   `procs.LINUX`; tests must pass on both (CI runs macOS too) and never call
   `osascript`, `gdbus` or `ghostty` (patch `ghostty.backend` or `subprocess.run`).
 - The mod must never block work by failing: the guard's `.catch` lets the tool call
-  through. `claude plugin validate` requires helpers that take `$` to be top-level
+  through. What the user answered is another matter: a new tab they chose that fails
+  to open, or an answer typed in their own words, refuses the call. `claude plugin validate` requires helpers that take `$` to be top-level
   function declarations (in an imported file too), `$` never stored, and a state
   value the state library reads or writes (`read`, `update`) named by an `atom` in
   the file that uses it: `register.ts` and `watcher.ts` each name the band's two.
@@ -296,7 +301,15 @@ Claude Code:
   typed in the prompt box, `$.prompt.read()` gives the draft.
 - A mod's `$.session.send({ to: { sessionId } })` delivers a message to another local
   session, as SendMessage does (per the API docs; not yet verified across
-  `CLAUDE_CONFIG_DIR`s).
+  `CLAUDE_CONFIG_DIR`s). Per the same docs, the receiver's `session.receive` reads it
+  with the origin `{ kind: 'peer', plugin }`, the plugin's name being the sender's claim.
+- A mod's `$.tool.check` is a query: rules, mode and settings, no `PreToolUse` hook, no
+  classifier. Its `$.tool.call` raises `classic.PreToolUse` and the plugin's other
+  hooks (`next.origin.plugin` names the caller), and opens no dialog: per the API docs
+  every ask on it becomes an allow and deny rules do not cover it, while `claude
+  plugin test` refuses an ask nobody answers (verified there, not in a live session).
+- `$.ui.ask` resolves to the label picked or to the text typed under "Other", and
+  rejects when dismissed.
 
 Multi-account (claude-switch): its `claude` wrapper (`~/.claude-switch/bin/claude`)
 picks `CLAUDE_CONFIG_DIR` from the cwd when the variable is unset, unless

@@ -291,7 +291,9 @@ A mod (Claude Code function hooks, `hooks/register.ts` and the modules it import
   descriptions rather than in the system prompt, which an organization's plugin may
   keep a person's plugins out of (`prompt.compose`);
 - a guard on `Edit`, `Write`, `NotebookEdit` and `Bash`: when one is about to change
-  another repository, it asks first. Paths are taken with their `.` and `..` resolved.
+  another repository, it asks first, once for each repository a command line changes;
+  so does `run_in_terminal` given a `directory` in another repository. Paths are taken
+  with their `.` and `..` resolved.
   Reading a repository is no work to hand over: a `Bash` command line is read for the
   places it writes, following its `cd`, `pushd` and `popd` (a subshell's own going
   away with it): where a writing git command works (`commit`, `checkout`, `add`…,
@@ -321,17 +323,27 @@ Ask for the work in another tab afterwards ("do it in a new tab", "send it to th
 tab") and that wins: Claude passes `where` to `hand_over`, which puts that answer first
 in the question (still asked: a new tab starts a session on Claude's text, and `where`
 is Claude's word) and forgets "Keep working here" for that repository, so the next
-change to it from this session asks again. The question quotes the task's first line.
+change to it from this session asks again.
+
+The question shows the task that would be sent: all of it up to 600 characters and
+twelve lines, else its beginning, with how many characters of how many that is. The
+task itself, in a new tab's prompt as in the message to an open tab, starts with a line
+saying which session it comes from and that the user did not type it there.
 
 The question (Claude Code's own dialog, each option saying what it leads to) offers,
 depending on what runs:
 
-- **Keep working here**, first: what Claude Code does without the plugin.
+- **Keep working here**, first: what Claude Code does without the plugin. A question
+  dismissed counts as this answer.
 - **Send to an open tab**: the Claude sessions already open on that repository (any
   account) are listed; the prompt is delivered to the one you pick, as a message from a
   peer session, and its Ghostty tab comes to the front.
 - **Open a new tab**: a session named after the repository (`claude --name api`, or
   `api2`, `api3`… when the name is taken) starts with the prompt.
+
+An answer typed in your own words instead of a choice, to this question as to the
+others the mod asks, refuses the tool call that raised it and gives Claude your words:
+nothing is handed over, started or remembered, and Claude acts on what you wrote.
 
 Either way, the task ends with how to keep the session that handed it over posted: the
 `report_back` tool, with that session's id, a status and a short report, at each
@@ -342,13 +354,20 @@ goes on with what depended on it. A session without the plugin is told to use
 SendMessage instead.
 
 `report_back` delivers only to a session that handed this one a task, whatever id the
-model gives: one named by a task message from another session (its `session.receive`;
-a relay's event does not count), or the one a new tab was opened for
-(`open-tab --handed-over-by`, which the launcher exports as `CC_GHOSTTY_HANDED_OVER_BY`).
-They are kept with the conversation (`$.state`), so a resumed session keeps them.
+model gives: one named by a task message the plugin itself sent from another session
+(its `session.receive`: the message starts with the hand-over's heading and comes from
+the plugin's own send; a message a model wrote, a report or a relay's event does not
+count), or the one a new tab was opened for (`open-tab --handed-over-by`, which the
+launcher exports as `CC_GHOSTTY_HANDED_OVER_BY`). The first are kept with the
+conversation (`$.state`), so a resumed session keeps them, for a day after the task
+came or the last report was delivered. The plugin's name on a message is the sending
+session's claim: this keeps one user's sessions from reporting to the wrong one, and
+is no protection against another program of the same user.
 
-Worktrees count as their main repository. If anything fails, the mod lets the tool call
-through: it never blocks your work.
+Worktrees count as their main repository. If anything fails before you answered, the
+mod lets the tool call through: it never blocks your work. Once you chose a new tab,
+a tab that fails to open (or does not open in time) refuses the call instead, and
+Claude is told to ask you: the tab may still open, and the work would be done twice.
 
 The `hand_over` plugin option turns the question off: `here` never asks (no `hand_over`
 tool, no guard: the work stays in the session, as without the plugin), `ghostty` asks
@@ -389,11 +408,26 @@ the option and skips the question.
 `where` and `run_commands` pick the place, never whether the command runs: that stays
 Claude Code's decision for the same command run with Bash. The mod answers
 `run_in_terminal`'s permission check (`tool.check`) with Claude Code's verdict on
-`Bash(command)` (`$.tool.check`) and serves the tool only once the call is allowed
-(`tool.run`): a command your rules allow runs unasked, one Claude Code would ask about
-brings its permission dialog first (refused where nobody can be asked), one a deny rule
-covers never starts. Under the sandbox, an allow that no rule of yours gives is asked
-about too: a pane runs outside the sandbox. The `Bash` guard acts once Bash's own check
+`Bash(command)` (`$.tool.check`), or on `Bash(cd 'directory' && command)` when the tool
+is given a `directory` that is not the session's own, so that leaving the working
+directories is judged as it is for Bash. It serves the tool only once the call is
+allowed (`tool.run`): a command your rules allow runs unasked, one Claude Code would
+ask about brings its permission dialog first (refused where nobody can be asked), one
+a deny rule covers never starts. Under the sandbox, an allow that no rule of yours
+gives is asked about too: a pane runs outside the sandbox. What is decided for the tool
+itself counts first: a refusal stands, and so does a question a rule, a `PreToolUse`
+hook, a setting or another plugin raises on `mcp__ghostty__run_in_terminal`, unless
+Bash's verdict on the command is a refusal.
+
+That verdict is a query, which runs no `PreToolUse` hook. So before a pane or a tab
+starts the command, the mod hands the same line to a `Bash` call of its own
+(`$.tool.call`) that it answers itself, nothing run: the `PreToolUse` hooks set on
+`Bash`, and other plugins' hooks, see the command as they see one Bash runs. One that
+refuses it stops it, one that rewrites it has the pane run the line as rewritten, and
+a question one raises is put to you by the mod (Claude Code opens no dialog for a
+plugin's own call). A `PreToolUse` hook that allows a command does not spare the
+permission dialog here, and auto mode's classifier is not asked: a question is yours
+to answer. The `Bash` guard acts once Bash's own check
 has let the command run (`tool.run`), and stays out under the sandbox. The skills allow
 unprompted only the cc-ghostty commands that start nothing (`ps`, `focus`, `next`,
 `waiting`, `list`, `doctor`); `open-tab`, `open-tabs`, `split`, `restore`, `close` and

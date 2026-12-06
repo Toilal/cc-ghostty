@@ -22,7 +22,16 @@ import { WALK_DIGITS, walkStep } from './keys'
 import { nameAfterRepository } from './naming'
 import { BANDS, DEFAULT_AUTO_SWITCH_DELAY, HAND_OVER_MODES, KEYBOARDS, ORDERS, RUN_TARGETS, SETTINGS } from './options'
 import type { Options } from './options'
-import { bashInTerminal, commandVerdict, registerRunTool, RUN_TOOL, serveRunInTerminal } from './run'
+import {
+  bashInTerminal,
+  checkedForTerminal,
+  checkedVerdict,
+  isTerminalCheck,
+  registerRunTool,
+  RUN_TOOL,
+  runVerdict,
+  serveRunInTerminal,
+} from './run'
 import type { RunInput } from './run'
 import { newSession } from './session'
 import { attentionOf, signal } from './signal'
@@ -32,6 +41,12 @@ import { bandTakes, cancelAnnounced, noteKeystroke, pick, resumeAutoSwitch, star
 // in that file.
 const ANNOUNCED = atom({ plugin: 'ghostty', key: 'announced' } as const, null as Announced | null)
 const TRAIL = atom({ plugin: 'ghostty', key: 'trail' } as const, null as Walked | null)
+
+/** Whether a Bash permission check is for the call run_in_terminal makes of its
+ * command: a call, not a query of what Claude Code would decide. */
+const isCheckCall = (name: string, e: { tool_use_id?: string; input: unknown }, origin: { plugin: string }) =>
+  e.tool_use_id !== undefined &&
+  isTerminalCheck(name, origin, (e.input as { description?: unknown } | undefined)?.description)
 
 const entries = (value: unknown): string[] =>
   (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string' && v.trim() !== '')
@@ -159,9 +174,7 @@ export const register: Register = (on, options) => {
     ($, e, next) => next(e),
   )
 
-  on('tool.call', { tool: TOOL }, async ($, e) => ({
-    result: await serveHandOver($, s, e as unknown as HandOverInput),
-  })).catch(($, e, next) =>
+  on('tool.call', { tool: TOOL }, ($, e) => serveHandOver($, s, e as unknown as HandOverInput)).catch(($, e, next) =>
     next.called ? next(e) : { deny: 'cc-ghostty: the hand-over failed; ask the user how to proceed.' },
   )
 
@@ -171,38 +184,45 @@ export const register: Register = (on, options) => {
     next.called ? next(e) : { result: 'cc-ghostty: the report could not be sent; tell the user.' },
   )
 
-  on('tool.check', { tool: RUN_TOOL }, async ($, e, next) => {
-    const own = await next(e)
-    if (own.decision === 'deny' || (own.rule && own.decision === 'ask')) return own
-    const command = (e.input as { command?: unknown } | undefined)?.command
-    if (typeof command !== 'string') return { decision: 'deny' as const, reason: 'cc-ghostty: no command given.' }
-    return commandVerdict($, command)
-  }).catch(() => ({
+  on('tool.check', { tool: RUN_TOOL }, async ($, e, next) => runVerdict($, await next(e), e.input)).catch(() => ({
     decision: 'ask' as const,
     reason: 'cc-ghostty could not ask Claude Code about this command: run it in a Ghostty pane or tab?',
   }))
 
   // Served once allowed: the command meets Claude Code's permissions first.
-  on('tool.run', { tool: RUN_TOOL }, async ($, e) => ({
-    result: await serveRunInTerminal($, s, o, e as unknown as RunInput),
-  })).catch(($, e, next) =>
-    next.called
-      ? next(e)
-      : {
-          deny:
-            `cc-ghostty: could not open a pane or tab (${next.error.message ?? next.error.kind}); ` +
-            'ask the user how to proceed.',
-        },
+  on('tool.run', { tool: RUN_TOOL }, ($, e) => serveRunInTerminal($, s, o, e as unknown as RunInput)).catch(
+    ($, e, next) =>
+      next.called
+        ? next(e)
+        : {
+            deny:
+              `cc-ghostty: could not open a pane or tab (${next.error.message ?? next.error.kind}); ` +
+              'ask the user how to proceed.',
+          },
+  )
+
+  // The Bash call run_in_terminal makes of its command: a question raised on it is
+  // settled here, since the engine opens no dialog for a plugin's own call.
+  on('tool.check', { tool: 'Bash' }, async ($, e, next) => {
+    const beneath = await next(e)
+    return isCheckCall($.plugin.name, e, next.origin) ? checkedVerdict($, s, e.input, beneath) : beneath
+  }).catch(($, e, next) =>
+    isCheckCall($.plugin.name, e, next.origin)
+      ? { decision: 'deny' as const, reason: 'cc-ghostty could not settle a question raised on this command.' }
+      : next(e),
   )
 
   // Once Bash's own permission check let the command run: a pane runs it as allowed.
+  // The call run_in_terminal makes ends here, nothing run.
   on('tool.run', { tool: 'Bash' }, async ($, e, next) => {
+    const call = e as unknown as { command?: unknown; description?: unknown }
+    if (isTerminalCheck($.plugin.name, next.origin, call.description)) return { result: checkedForTerminal(call.command) }
     if (e.agentId !== undefined) return next(e)
-    const deny = await bashInTerminal($, s, o, (e as unknown as { command?: unknown }).command)
+    const deny = await bashInTerminal($, s, o, call.command)
     return deny === undefined ? next(e) : { deny }
   }).catch(($, e, next) => next(e))
 
-  on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit', 'Bash'] }, async ($, e, next) => {
+  on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit', 'Bash', RUN_TOOL] }, async ($, e, next) => {
     const deny = await handedOverDenial($, s, o, e as unknown as GuardedCall)
     return deny === undefined ? next(e) : { deny }
   }).catch(($, e, next) => next(e))
