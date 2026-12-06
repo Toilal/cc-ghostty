@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { API, WEB, opened, routes, world } from './world'
 
+const DOCS = '/work/docs'
 const EDIT = { tool: 'Edit', file_path: `${API}/a.py`, old_string: 'a', new_string: 'b' } as const
 const bash = (command: string) => ({ tool: 'Bash', command }) as const
 const IN_GHOSTTY = { GHOSTTY_SURFACE_ID: '0x2a' }
@@ -107,6 +108,52 @@ test('a path through .. into another repository asks, whatever the tool', async 
 
   expect(w.asked).toHaveLength(1)
   expect(new Set(routes(w))).toEqual(new Set([API, `${API}/f.ts`]))
+})
+
+test('with two other repositories, the first kept here, the second is asked about too', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here', 'Keep working here'] })
+
+  expect((await $.tool.call(bash(`touch ${API}/a.txt ${DOCS}/b.txt`))).result).toBe('Bash ran')
+
+  expect(w.asked.map(q => q.question.split(',')[0])).toEqual(['This is work on api', 'This is work on docs'])
+})
+
+test('with two other repositories, the second handed over, the call is denied and names it', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here', 'Open a new tab'] })
+
+  const r = await $.tool.call(bash(`touch ${API}/a.txt ${DOCS}/b.txt`))
+
+  expect(r.deny).toStartWith(`cc-ghostty: the user handed the work on ${DOCS} over to a new Ghostty tab on ${DOCS}`)
+  expect(opened(w).map(c => c.slice(0, 2))).toEqual([['open-tab', DOCS]])
+  expect(w.passed).toEqual([])
+})
+
+test('a repository kept here by an earlier call does not hide another one', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here', 'Open a new tab'] })
+
+  await $.tool.call(bash(`touch ${API}/a.txt`))
+  const r = await $.tool.call(bash(`touch ${API}/a.txt ${DOCS}/b.txt`))
+
+  expect(r.deny).toContain(`the work on ${DOCS} over`)
+  expect(w.asked).toHaveLength(2)
+})
+
+test('each repository is asked about once per call, whatever its paths', async ($, on) => {
+  const w = world(on, { answers: ['Keep working here', 'Keep working here'] })
+
+  await $.tool.call(bash(`touch ${API}/a.txt ${DOCS}/b.txt ${API}/src/c.txt ${DOCS}/d.txt`))
+
+  expect(w.asked).toHaveLength(2)
+  expect(w.passed).toEqual(['Bash'])
+})
+
+test('once a repository is handed over, the call is denied without asking about the next', async ($, on) => {
+  const w = world(on, { answers: ['Open a new tab'] })
+
+  const r = await $.tool.call(bash(`touch ${API}/a.txt ${DOCS}/b.txt`))
+
+  expect(r.deny).toContain(`the work on ${API} over`)
+  expect(w.asked).toHaveLength(1)
 })
 
 test('a write in a temporary directory does not hide one in another repository', async ($, on) => {

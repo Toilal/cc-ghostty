@@ -340,7 +340,8 @@ export type GuardedCall = { tool: string; agentId?: string } & Record<string, un
 
 /** The cross-repository guard on a tool call that writes in another repository: why
  * it is denied once the user handed that work over or answered in their own words;
- * undefined to let it through. */
+ * undefined to let it through. Each repository is asked about once, the first
+ * handed over ending the call. */
 export async function handedOverDenial(
   $: EngineInterface,
   s: Session,
@@ -351,27 +352,30 @@ export async function handedOverDenial(
   const targets = toolTargets(e)
   if (!targets.length) return undefined
   const here = await currentRoot($, s)
+  const asked = new Set<string>()
   for (const raw of targets) {
     const path = await resolvePath($, raw)
     if (here && (path === here || path.startsWith(`${here}/`))) continue
     const dir = e.tool === 'Bash' ? path : dirname(path)
     const found = await routeOf($, s, dir)
     // A clone in a scratchpad is read or tried out, not a project to hand over.
-    if (!found.root || found.root === here || found.temporary) continue
+    if (!found.root || found.root === here || found.temporary || asked.has(found.root)) continue
 
     const root = found.root
+    asked.add(root)
     const prompt = s.lastPrompt ?? `Continue this in ${root}.`
     const { went, unreachable, refused } = await handOverOnce($, s, root, prompt, async () => ({
       ...(found.fresh ?? (await route($, dir))),
       root,
     }))
     if (refused !== undefined) return refused
-    if (!went) return undefined
-    return (
-      `cc-ghostty: the user handed the work on ${root} over to ${went}, with their last prompt.${unreachableNote(unreachable)} ` +
-      `Do not change ${root} from this session; finish only what belongs here and tell the user where the rest went. ` +
-      'That session reports back here as it goes.'
-    )
+    if (went) {
+      return (
+        `cc-ghostty: the user handed the work on ${root} over to ${went}, with their last prompt.${unreachableNote(unreachable)} ` +
+        `Do not change ${root} from this session; finish only what belongs here and tell the user where the rest went. ` +
+        'That session reports back here as it goes.'
+      )
+    }
   }
   return undefined
 }
