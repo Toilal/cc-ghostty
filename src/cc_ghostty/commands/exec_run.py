@@ -16,6 +16,13 @@ FOLLOW_INTERVAL_SECONDS = 5.0
 
 HISTORY_ENV = "CC_GHOSTTY_HISTORY"
 ZDOTDIR_ENV = "CC_GHOSTTY_ZDOTDIR"
+COMMAND_ENV = "CC_GHOSTTY_COMMAND"
+
+# The login shells that parse a line quoted by `shlex` as sh does.
+SH_LIKE_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+# What any other login shell runs: no shell expands inside single quotes, so each
+# reads it the same, and sh takes the command line from the environment.
+RELAY = f"""exec /bin/sh -c 'line=${COMMAND_ENV}; unset {COMMAND_ENV}; eval "$line"'"""
 
 # Run as the shell's rc file: the user's own, then the command in the history once
 # it is loaded, before the first prompt.
@@ -72,6 +79,19 @@ def shell_with_history(shell: str, command: str) -> tuple[list[str], dict[str, s
         env[HISTORY_ENV] = command
         return [shell], env
     return [shell], env
+
+
+def command_argv(shell: str, command: str) -> tuple[list[str], dict[str, str]]:
+    """The login shell running `command`, with what it needs in its environment.
+
+    The login shell gives the tab its environment, but `command` is quoted for sh:
+    fish, for one, ends a quoted word elsewhere when a backslash stands before a
+    quote, and would run part of an argument as commands. A shell that is not
+    sh-like gets the line in its environment and hands it to sh.
+    """
+    if Path(shell).name in SH_LIKE_SHELLS:
+        return [shell, "-lc", command], {}
+    return [shell, "-lc", RELAY], {COMMAND_ENV: command}
 
 
 def title_sequence(name: str) -> str:
@@ -154,9 +174,9 @@ def run(args: argparse.Namespace) -> int:
         os.chdir(record.cwd)
     except OSError as error:
         print(f"cc-ghostty: {error}", file=sys.stderr)
+    argv, relayed = command_argv(shell, record.command)
     child = subprocess.Popen(
-        [shell, "-lc", record.command],
-        env={**os.environ, **runs.command_env(record)},
+        argv, env={**os.environ, **runs.command_env(record), **relayed}
     )
     started.append(child)
 

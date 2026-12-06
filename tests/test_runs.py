@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -33,10 +34,11 @@ def _launch(
     record: runs.RunRecord,
     stdin: int = subprocess.DEVNULL,
     stdout: int = subprocess.DEVNULL,
+    shell: str = "/bin/sh",
 ) -> subprocess.Popen[bytes]:
     return subprocess.Popen(
         _exec_run(record.run_id),
-        env={**os.environ, "SHELL": "/bin/sh"},
+        env={**os.environ, "SHELL": shell},
         stdout=stdout,
         stdin=stdin,
     )
@@ -526,3 +528,77 @@ def test_the_launcher_titles_the_tab_of_an_older_record_without_its_control_char
     title, end, _ = written.partition(b"\x07")
     assert end
     assert title == f"\x1b]2;{runs.TITLE_PREFIX}web]2;other title2J server".encode()
+
+
+TRICKY_PROMPT = """it's a \\' test: $(touch pwned) `touch pwned` "$HOME" \\
+two lines; touch pwned & 'quoted' \\"""
+
+
+@pytest.mark.parametrize(
+    "shell", ["/bin/bash", "/usr/bin/zsh", "/bin/sh", "dash", "ksh"]
+)
+def test_an_sh_like_login_shell_parses_the_command_line_itself(shell: str) -> None:
+    line = shlex.join(["claude", "--", TRICKY_PROMPT])
+
+    assert exec_run.command_argv(shell, line) == ([shell, "-lc", line], {})
+
+
+@pytest.mark.parametrize("shell", ["/usr/bin/fish", "/opt/homebrew/bin/nu", "tcsh"])
+def test_another_login_shell_gets_the_command_line_in_its_environment(
+    shell: str,
+) -> None:
+    line = shlex.join(["claude", "--", TRICKY_PROMPT])
+
+    argv, env = exec_run.command_argv(shell, line)
+
+    assert argv == [shell, "-lc", exec_run.RELAY]
+    assert env == {exec_run.COMMAND_ENV: line}
+    # One single-quoted word without a backslash: every shell reads it alike.
+    before, script, after = exec_run.RELAY.split("'")
+    assert (before, after) == ("exec /bin/sh -c ", "")
+    assert "\\" not in script
+
+
+def _recorder(directory: Path) -> Path:
+    """A stand-in for `claude` that writes down its arguments and what is left of
+    the launcher's variable."""
+    path = directory / "claude-stub"
+    path.write_text(
+        f"#!{sys.executable}\n"
+        "import json, os, sys\n"
+        "seen = {'args': sys.argv[1:], "
+        f"'left': os.environ.get({exec_run.COMMAND_ENV!r})}}\n"
+        "json.dump(seen, open('seen.json', 'w'))\n"
+    )
+    path.chmod(0o700)
+    return path
+
+
+def _login_shell(kind: str, directory: Path) -> str:
+    """`/bin/sh`, or a shell that is not sh-like by its name: what such a shell is
+    given to parse is plain enough for sh to stand in for it."""
+    if kind == "sh":
+        return "/bin/sh"
+    shell = directory / kind
+    shell.symlink_to("/bin/sh")
+    return str(shell)
+
+
+@pytest.mark.spawns
+@pytest.mark.parametrize("kind", ["sh", "fish"])
+def test_a_prompt_reaches_claude_as_one_argument_whatever_the_login_shell(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path, kind: str
+) -> None:
+    from cc_ghostty import delegate
+
+    monkeypatch.setattr(claude, "executable", lambda: str(_recorder(isolated_home)))
+    line = delegate.claude_command(isolated_home, "it's \\' api", TRICKY_PROMPT)
+    shell = _login_shell(kind, isolated_home)
+    record = runs.create("claude", isolated_home, line, "api")
+
+    assert _launch(record, shell=shell).wait(10) == 0
+
+    seen = json.loads((isolated_home / "seen.json").read_text())
+    assert seen["args"] == ["--name", "it's \\' api", "--", TRICKY_PROMPT]
+    assert seen["left"] is None
+    assert not (isolated_home / "pwned").exists()
