@@ -1,6 +1,6 @@
 # Command line reference
 
-The plugin runs `bin/cc-ghostty` from its own folder. To use the CLI from a shell,
+The plugin runs `scripts/cc-ghostty` from its own folder. To use the CLI from a shell,
 install it with `uv tool install cc-ghostty` (or `pipx install cc-ghostty`). Each
 command has `--help`; `cc-ghostty --version` prints the version. Without the CLI on
 your `PATH`, ask Claude: the plugin's skills run these commands for you

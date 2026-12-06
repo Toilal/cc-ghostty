@@ -1,12 +1,12 @@
 ---
 name: doctor
 description: "Check or set up cc-ghostty when tabs or panes fail: 'cc-ghostty doesn't work', 'tabs don't open', 'split doesn't work', 'enable panes', 'check my setup'."
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty doctor:*)"]
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty doctor:*)"]
 ---
 
 # Check the setup
 
-The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty` (written `cc-ghostty` below).
+The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty` (written `cc-ghostty` below).
 
 ```
 cc-ghostty doctor

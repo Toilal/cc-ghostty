@@ -31,7 +31,7 @@ def test_every_version_stamp_agrees() -> None:
 @pytest.mark.spawns
 @pytest.mark.parametrize(
     "command",
-    [["bin/cc-ghostty"], ["-m", "cc_ghostty"]],
+    [["scripts/cc-ghostty"], ["-m", "cc_ghostty"]],
     ids=["plugin", "module"],
 )
 def test_the_entry_points_print_the_version(command: list[str]) -> None:

@@ -245,7 +245,7 @@ Everything stays on your machine: cc-ghostty makes no network request and sends
 nothing anywhere.
 
 - **Hooks.** `SessionStart`, `Stop` and `SessionEnd` run
-  `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty hook …`, which records the session (id,
+  `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty hook …`, which records the session (id,
   directory, `CLAUDE_CONFIG_DIR`, Claude's pid, Ghostty tab) and how it ended. When
   the watcher does not run, the first two also start a background snapshot of
   Ghostty's windows and tab titles: at most every 3 seconds as a session starts,
@@ -271,7 +271,7 @@ nothing anywhere.
   - keeps your last prompt in memory, to hand it over to the Claude session you pick
     (`$.session.send`, local); a task handed to a new tab is that tab's first
     prompt, written to its record (see below);
-  - runs `bin/cc-ghostty` for the machine work (finding sessions, opening tabs, panes).
+  - runs `scripts/cc-ghostty` for the machine work (finding sessions, opening tabs, panes).
 - **The watcher** (`cc-ghostty watch`, one per machine) runs in the background while
   sessions are open in Ghostty: it starts as one starts or changes state there, and
   stops once none is left.

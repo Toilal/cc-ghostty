@@ -129,7 +129,10 @@ def test_the_commands_of_the_plugin_s_hooks_are_among_the_forms() -> None:
     assert len(commands) == 3
     for command in commands:
         python, script, *args = shlex.split(command)
-        assert (python, script) == ("python3", "${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty")
+        assert (python, script) == (
+            "python3",
+            "${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty",
+        )
         assert any(_follows(form, args) for form in FORMS["forms"]), command
 
 

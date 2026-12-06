@@ -32,7 +32,7 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
 
 - `.claude-plugin/` — plugin manifest and a single-plugin marketplace (the plugin from `main` over HTTPS: a `github` source clones over SSH).
 - `hooks/hooks.json` — `SessionStart` / `Stop` / `SessionEnd` call
-  `bin/cc-ghostty hook …` (the first two also snapshot the layout, detached, when the
+  `scripts/cc-ghostty hook …` (the first two also snapshot the layout, detached, when the
   watcher does not run), and
   `modules` loads the mod `hooks/register.ts`.
 - `hooks/register.ts` — the mod (Claude Code function hooks, TypeScript), whose
@@ -59,7 +59,7 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   (working, waiting, done), which rings the tab and feeds the queue of sessions waiting, and
   draws the band of the sessions (`AbovePrompt`, or `SessionMode` with `band` `hint`) from `waiting/sessions.json`, `trail.json` and `pending.json`. What Claude must know to use the tools lives in their
   descriptions: an organization's plugin may keep a person's plugins out of the system
-  prompt (`prompt.compose`). It delegates all machine work to `bin/cc-ghostty`
+  prompt (`prompt.compose`). It delegates all machine work to `scripts/cc-ghostty`
   (`route`, `open-tab`, `split`, `focus`, `signal`) through `$.process.run`.
 - The mod's modules, imported from `register.ts` (`hooks.json` names the entry
   only). Pure ones, importing only types and each other: `shell.ts` (the Bash
@@ -78,8 +78,8 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   or in the hint line).
 - `skills/` — the skills Claude picks from plain requests (`restore`, `tab`
   (and windows), `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
-  `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty …`, unquoted so their `allowed-tools`
-  rules match: `Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty ps:*)` for a command
+  `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty …`, unquoted so their `allowed-tools`
+  rules match: `Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty ps:*)` for a command
   with any arguments, the same without `:*` for one exact command line (`… list
   --all`). Only command lines that open, close or start nothing in Ghostty are
   pre-approved, each named in `tests/test_skills.py`, which also parses every command
@@ -87,7 +87,7 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   option changes, update the skills that mention it. Descriptions stay under 250
   characters, without `<` or `>` (`tests/test_skills.py`): Claude Code lists every
   plugin's skills within one budget, dropping descriptions once it is spent.
-- `bin/cc-ghostty` — entry point used by the plugin; puts `src/` on `sys.path`, so the
+- `scripts/cc-ghostty` — entry point used by the plugin; puts `src/` on `sys.path`, so the
   plugin runs without installing the package.
 - `src/cc_ghostty/`
   - `state.py` — the state directory (`~/.local/state/cc-ghostty/`) and its files:
@@ -175,15 +175,15 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
 uv sync                              # dev env (all groups)
 uv run pytest                        # tests
 uv run pre-commit run --all-files    # ruff check, ruff format, mypy, vermin
-claude plugin validate .             # manifest, hooks and the mod as the engine reads them
+claude plugin validate --strict .    # manifest, hooks and the mod as the engine reads them
 claude plugin test .                 # the mod's tests (tests/mod/*.test.ts) against the engine
 ```
 
 The mod's API types are written by Claude Code into `.claude-plugin/types/` (ignored)
 when it loads the plugin from a watched folder; `claude plugin validate .`
 type-checks the mod and its tests against them (there is no `tsconfig.json`). It
-reports a type error as a warning: the one warning about `bin/` is expected, any
-other is a failure.
+reports a type error as a warning, and any warning is a failure: the CI runs it with
+`--strict`.
 Dev install: symlink the repo to `<claude config dir>/skills/cc-ghostty`; Claude Code
 loads it as `ghostty@skills-dir` (the name comes from `plugin.json`, not from the link's name) and reloads it on save.
 `cc-ghostty waiting reload` has every session with the band run `/reload-plugins`;
@@ -246,7 +246,7 @@ it needs and never import `cc_ghostty.commands` from library modules.
 ## Constraints
 
 - **Standard library only** at runtime (`dependencies = []`): the plugin's hooks run
-  `bin/cc-ghostty` with the system `python3`, with no install step. Python ≥ 3.9, the
+  `scripts/cc-ghostty` with the system `python3`, with no install step. Python ≥ 3.9, the
   `python3` macOS ships: every module starts with `from __future__ import annotations`
   (ruff adds it), and no 3.10+ API (`zip(strict=)`, `match`…); the CI runs the tests
   on 3.9.
@@ -269,7 +269,7 @@ it needs and never import `cc_ghostty.commands` from library modules.
   accessibility bus can take the desktop's socket path (see the accessibility bus
   below) and remove the file as it stops.
 - mypy is strict on `src/`, for Linux and `--platform darwin`; vermin holds `src/`
-  and `bin/` to Python 3.9, older than mypy checks for. ruff (line length 88)
+  and `scripts/` to Python 3.9, older than mypy checks for. ruff (line length 88)
   formats and lints everything.
 - **Linux and macOS are both supported**: platform code goes in `ghostty/` or behind
   `procs.LINUX`; tests must pass on both (CI runs macOS too) and never call

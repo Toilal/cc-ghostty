@@ -2,12 +2,12 @@
 name: restore
 description: "Reopen Claude sessions and Ghostty tabs after a crash, a reboot or a night: 'my computer crashed', 'restore my sessions', 'bring back my tabs', 'where was I', 'reopen the tab I just closed'."
 argument-hint: "[SESSION...] [--repo PATH] [--all] [--since HOURS] [--summary | --no-summary] [--account TEXT] [--scan | --closed] [--target new-window|current-window]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list --all)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list --since 72 --all)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list --scan)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list --closed)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list --closed --all)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty list --since 168)"]
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty list)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty list --all)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty list --since 72 --all)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty list --scan)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty list --closed)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty list --closed --all)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty list --since 168)"]
 ---
 
 # Restore interrupted sessions
 
-The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty` (written `cc-ghostty` below).
+The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty` (written `cc-ghostty` below).
 
 1. List what would come back (`--target` is `restore`'s alone: leave it out here):
 

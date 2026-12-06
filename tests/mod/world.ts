@@ -109,7 +109,7 @@ export type Setup = {
 }
 
 export type World = {
-  /** The cc-ghostty commands run, without `python3 <root>/bin/cc-ghostty`. */
+  /** The cc-ghostty commands run, without `python3 <root>/scripts/cc-ghostty`. */
   ran: string[][]
   /** The timeout each of them got, in turn. */
   timeouts: (number | undefined)[]

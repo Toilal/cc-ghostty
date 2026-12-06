@@ -190,7 +190,7 @@ CODE_SPAN = re.compile(r"(`+)(.+?)\1")
 def _source_text() -> str:
     """Every Python source of the CLI, adjacent string literals joined, so that a
     message split over two lines reads whole."""
-    paths = [*(ROOT / "src").rglob("*.py"), ROOT / "bin" / "cc-ghostty"]
+    paths = [*(ROOT / "src").rglob("*.py"), ROOT / "scripts" / "cc-ghostty"]
     text = "\n".join(path.read_text() for path in paths)
     return re.sub(r"\"\s*\n\s*f?\"", "", text)
 

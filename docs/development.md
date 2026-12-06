@@ -12,7 +12,7 @@ Pre-commit runs ruff (lint and format), mypy (strict, for Linux and macOS), verm
 Claude Code reads them, and type-checks the mod and its tests; `claude plugin test .`
 runs the mod's tests (`tests/mod/`). The CI's `mod` job runs both on the latest Claude
 Code (on every push and every night, printing its version), and fails on any warning
-but the one about `bin/`; a release waits for it. See [`.claude/CLAUDE.md`](../.claude/CLAUDE.md) for the code layout and its
+(`--strict`); a release waits for it. See [`.claude/CLAUDE.md`](../.claude/CLAUDE.md) for the code layout and its
 constraints.
 
 ## Integration tests
@@ -67,7 +67,7 @@ claude plugin list    # shows ghostty@skills-dir, Status: ✔ loaded
 Claude Code loads a plugin found there straight from the folder, with no copy into its
 plugin cache, as `ghostty@skills-dir`, hooks and mod included:
 
-- Python changes apply at the next call: hooks and the mod run `bin/cc-ghostty` from
+- Python changes apply at the next call: hooks and the mod run `scripts/cc-ghostty` from
   the clone;
 - the mod (`hooks/register.ts` and the modules it imports) reloads when you save it;
 - `hooks/hooks.json`, `skills/` and `plugin.json` changes apply to new sessions (or

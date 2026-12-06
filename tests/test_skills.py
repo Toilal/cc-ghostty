@@ -68,7 +68,7 @@ def test_each_skill_in_the_cli_reference_exists() -> None:
     assert sorted(listed) == [p.parent.name for p in SKILLS]
 
 
-CLI = "python3 ${CLAUDE_PLUGIN_ROOT}/bin/cc-ghostty"
+CLI = "python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty"
 # Per skill, its `allowed-tools` rules without the `Bash(python3 …/cc-ghostty ` around
 # them. Claude Code's permission rules: one ending in `:*` matches its command line
 # alone or followed by a space and anything; one without `*` matches that exact

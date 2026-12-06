@@ -34,7 +34,7 @@ repos:
         pass_filenames: false
       - id: python-floor
         name: nothing newer than Python 3.9
-        entry: uv run vermin --target=3.9- --violations --no-tips src bin
+        entry: uv run vermin --target=3.9- --violations --no-tips src scripts
         language: system
         types: [python]
         pass_filenames: false
