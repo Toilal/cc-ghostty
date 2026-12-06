@@ -124,7 +124,7 @@ again (bash and zsh).
 Ask Claude for work in another repository and cc-ghostty steps in before anything is
 touched:
 
-> This is work on **api**, outside **web**. Where should it run?
+> This is work on **api**, outside **web**, with this task: … Where should it be done?
 > **Keep working here** · **Send to an open tab** · **Open a new tab**
 
 Send the task to the Claude tab already open on that repository and it comes to the
@@ -247,7 +247,10 @@ nothing anywhere.
   - asks you before Edit, Write, NotebookEdit or Bash changes another repository
     (reading one is not asked about), and
     before Bash runs a command that keeps running or needs you (a dev server, a
-    login); it never blocks a tool call when it fails;
+    login); a failure of its own lets the tool call through, but a new tab you chose
+    that then fails to open refuses it;
+  - has a command bound for a pane or a tab meet what the same command run with Bash
+    meets: your permission rules and mode, and the `PreToolUse` hooks set on `Bash`;
   - records whether the session works, waits for an answer or finished its turn, as
     Claude Code tells it, ringing the tab's bell (the BEL character written to its
     terminal) when it starts waiting;
