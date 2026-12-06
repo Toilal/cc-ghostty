@@ -272,10 +272,29 @@ def test_linux_close_kills_the_tab_then_claude(monkeypatch: pytest.MonkeyPatch) 
 
     assert done == [
         "closing",
-        (100, signal.SIGKILL),
-        (101, signal.SIGKILL),
+        (100, signal.SIGHUP),
+        (101, signal.SIGHUP),
         (42, signal.SIGTERM),
     ]
+
+
+def test_linux_close_goes_on_past_a_process_already_gone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    done: list[tuple[int, int]] = []
+
+    def kill(pid: int, sig: int) -> None:
+        if pid == 101:
+            raise ProcessLookupError(pid)
+        done.append((pid, sig))
+
+    monkeypatch.setattr(os, "kill", kill)
+    monkeypatch.setattr(procs, "tab_processes", lambda pid: [101, 100])
+    session = sessions.Session("s1", 42, "/repo", "api", None, None, "/repo", "0x1")
+
+    assert linux.LinuxBackend().close(session, lambda: None)
+
+    assert done == [(100, signal.SIGHUP), (42, signal.SIGTERM)]
 
 
 def test_linux_close_says_nothing_of_a_session_outside_ghostty(

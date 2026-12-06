@@ -528,8 +528,13 @@ class LinuxBackend:
             return False
         closing()
         # The tab's processes go first, so none of them runs on (e.g. into a new
-        # shell) once Claude has exited.
-        for pid in reversed(tab):
-            os.kill(pid, signal.SIGKILL)
-        os.kill(session.pid, signal.SIGTERM)
+        # shell) once Claude has exited. SIGHUP, as closing the tab would send: an
+        # editor Claude runs inside saves what it can, where SIGKILL would lose it.
+        # A shell passes SIGHUP on to its jobs: the next one may be gone already.
+        for pid, signum in [
+            *((pid, signal.SIGHUP) for pid in reversed(tab)),
+            (session.pid, signal.SIGTERM),
+        ]:
+            with suppress(ProcessLookupError):
+                os.kill(pid, signum)
         return True
