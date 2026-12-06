@@ -24,7 +24,7 @@ def _exec_run(run_id: str) -> list[str]:
         "from cc_ghostty import runs; runs.settle_later = lambda: None; "
         f"from cc_ghostty.cli import main; sys.exit(main(['exec-run', {run_id!r}]))"
     )
-    return [sys.executable, "-c", code]
+    return [sys.executable, "-I", "-c", code]
 
 
 def _launch(
