@@ -107,6 +107,21 @@ def test_marking_served_the_state_seen_leaves_a_newer_one() -> None:
     assert attention.recorded("s1").served  # type: ignore[union-attr]
 
 
+def test_marking_served_keeps_a_key_a_later_version_stored() -> None:
+    attention.record("s1", attention.WAITING)
+    path = attention._path("s1")
+    stored = json.loads(path.read_text())
+    path.write_text(json.dumps({**stored, "waiting_for": "a permission"}))
+
+    attention.mark_served("s1")
+
+    assert json.loads(path.read_text()) == {
+        **stored,
+        "served": True,
+        "waiting_for": "a permission",
+    }
+
+
 def test_marking_served_racing_a_new_state_keeps_the_new_state(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -300,6 +300,25 @@ def test_prune_removes_a_tab_ended_long_ago_and_one_never_started(
     assert [r.name for r in runs.all_records()] == ["recent"]
 
 
+def test_a_tab_record_keeps_a_key_a_later_version_stored_through_a_change(
+    isolated_home: Path,
+) -> None:
+    record = runs.create("command", isolated_home, "make", "build")
+    path = runs._path(record.run_id)
+    stored = json.loads(path.read_text())
+    path.write_text(json.dumps({**stored, "added_later": ["by a later version"]}))
+
+    runs.mark_closed(runs.get(record.run_id))
+
+    after = json.loads(path.read_text())
+    assert after["added_later"] == ["by a later version"]
+    assert after["end_reason"] == "closed"
+    assert "other" not in after
+
+    runs.get(record.run_id).save()
+    assert json.loads(path.read_text()) == after
+
+
 def test_a_tab_record_with_invalid_utf8_reads_as_absent_and_is_pruned_once_old(
     isolated_home: Path,
 ) -> None:

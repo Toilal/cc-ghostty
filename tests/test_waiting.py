@@ -238,6 +238,36 @@ def test_a_lone_input_during_the_countdown_stays(desktop: Desktop) -> None:
     assert desktop.focused_sessions == []
 
 
+def test_a_waiting_file_holding_a_key_of_a_later_version_is_read() -> None:
+    directory = files.state_dir()
+    state.make_dir(directory)
+    trail = {"sessions": ["a", "b"], "names": ["api", "web"], "index": 1}
+    trail.update({"moved_at": T0, "auto": True, "added": "later"})
+    (directory / "trail.json").write_text(json.dumps(trail))
+    pending = {"from_session": "a", "to_session": "b", "to_name": "web"}
+    pending.update({"kind": "done", "announced_at": T0, "deadline": T0 + 3})
+    (directory / "pending.json").write_text(json.dumps({**pending, "added": 1}))
+    answering = {"target": "b", "origin": "a", "at": T0, "added": ["later"]}
+    (directory / "answering.json").write_text(json.dumps(answering))
+
+    assert files.read_trail() == files.Trail(["a", "b"], ["api", "web"], 1, T0, True)
+    assert files.read_pending() == files.Pending("a", "b", "web", "done", T0, T0 + 3)
+    assert files.read_answering() == files.Answering("b", "a", T0)
+    assert not state.rejected_log().exists()
+
+
+def test_a_waiting_file_that_holds_no_object_reads_as_absent() -> None:
+    directory = files.state_dir()
+    state.make_dir(directory)
+    for name in ("trail.json", "pending.json", "answering.json"):
+        (directory / name).write_text('["a", "list"]')
+
+    assert files.read_trail() is None
+    assert files.read_pending() is None
+    assert files.read_answering() is None
+    assert len(state.rejected_log().read_text().splitlines()) == 3
+
+
 def test_stay_calls_the_switch_off_for_this_idle_period(desktop: Desktop) -> None:
     _record("api", attention.DONE, at=0)
     _record("web", attention.DONE, at=1)

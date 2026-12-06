@@ -10,6 +10,9 @@ Writes, and the read-modify-writes of `update`, hold the lock of their directory
 unlocked, since a hook must not hang and the launcher's signal handler may interrupt
 its own write. Content that cannot be read is noted in `rejected.log`, once per file
 and version, and read as absent.
+Every installed version of cc-ghostty shares the directory: a record keeps the keys
+its version has no field for (`OTHER`) and writes them back, so that an earlier
+version changing a record leaves what a later one stored in it.
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ import sys
 import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager, suppress
+from dataclasses import asdict, fields
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -40,6 +44,8 @@ DIR_MODE = 0o700
 FILE_MODE = 0o600
 SCRIPT_MODE = 0o700
 _ID = re.compile(r"[A-Za-z0-9_-]+")
+# The field of a record holding the keys of its file that it has no field for.
+OTHER = "other"
 
 
 class InvalidId(ValueError):
@@ -159,6 +165,28 @@ def read_json(path: Path) -> Any:
     except ValueError as error:
         rejected(path, f"not JSON: {error}")
         return None
+
+
+def other_keys(kind: type[Any], data: dict[str, Any]) -> dict[str, Any]:
+    """What `data`, a record's content, holds that the dataclass `kind` has no field
+    for."""
+    known = {f.name for f in fields(kind)} - {OTHER}
+    return {key: value for key, value in data.items() if key not in known}
+
+
+def record_arguments(kind: type[Any], data: dict[str, Any]) -> dict[str, Any]:
+    """`data`, a record's content, as the arguments of the dataclass `kind`: its
+    fields, and under `OTHER` the keys it has no field for."""
+    other = other_keys(kind, data)
+    return {**{k: v for k, v in data.items() if k not in other}, OTHER: other}
+
+
+def as_data(record: Any) -> dict[str, Any]:
+    """A record's content as its file holds it: its fields, and beside them the
+    keys it kept under `OTHER`."""
+    data = asdict(record)
+    other = data.pop(OTHER)
+    return {**data, **other}
 
 
 def drop_unreadable(

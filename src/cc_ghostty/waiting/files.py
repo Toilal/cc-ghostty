@@ -13,7 +13,7 @@ import traceback
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from cc_ghostty import registry, state
 
@@ -75,6 +75,13 @@ def _trail_path() -> Path:
     return state_dir() / "trail.json"
 
 
+def _known(kind: type[Any], data: object) -> dict[str, Any]:
+    """The fields of `kind` in a file's content: a later version may write others."""
+    if not isinstance(data, dict):
+        raise TypeError("not an object")
+    return {k: v for k, v in data.items() if k in kind.__dataclass_fields__}
+
+
 def write_trail(trail: Trail | None) -> None:
     path = _trail_path()
     if trail is None:
@@ -89,7 +96,7 @@ def read_trail() -> Trail | None:
     if data is None:
         return None
     try:
-        trail = Trail(**data)
+        trail = Trail(**_known(Trail, data))
     except TypeError as error:
         state.rejected(path, str(error))
         return None
@@ -133,7 +140,7 @@ def read_answering() -> Answering | None:
     if data is None:
         return None
     try:
-        return Answering(**data)
+        return Answering(**_known(Answering, data))
     except TypeError as error:
         state.rejected(path, str(error))
         return None
@@ -198,7 +205,7 @@ def read_pending() -> Pending | None:
     if data is None:
         return None
     try:
-        return Pending(**data)
+        return Pending(**_known(Pending, data))
     except TypeError as error:
         state.rejected(path, str(error))
         return None

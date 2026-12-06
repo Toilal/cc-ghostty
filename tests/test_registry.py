@@ -69,6 +69,24 @@ def test_a_record_with_invalid_utf8_is_pruned_once_old():
     assert [r.session_id for r in registry.all_records()] == ["s1"]
 
 
+def test_a_record_keeps_a_key_a_later_version_stored_through_a_change():
+    registry.SessionRecord(session_id="s1", cwd="/repo").save()
+    path = registry.sessions_dir() / "s1.json"
+    stored = json.loads(path.read_text())
+    path.write_text(json.dumps({**stored, "added_later": {"by": "a later version"}}))
+
+    registry.record_end({"session_id": "s1", "reason": "prompt_input_exit"})
+
+    after = json.loads(path.read_text())
+    assert after["added_later"] == {"by": "a later version"}
+    assert after["end_reason"] == "prompt_input_exit"
+    assert "other" not in after
+
+    record = registry.get("s1")
+    record.save()
+    assert json.loads(path.read_text()) == after
+
+
 def test_record_start_captures_session_context(monkeypatch, tmp_path):
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "work"))

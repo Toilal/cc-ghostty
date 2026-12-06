@@ -11,7 +11,7 @@ import functools
 import os
 import time
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +67,7 @@ class SessionRecord:
     parked_into: str | None = None
     # When its process went, for one found gone with no end recorded.
     lost_at: float | None = None
+    other: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @property
     def running(self) -> bool:
@@ -86,7 +87,7 @@ class SessionRecord:
         return self.ended_at or self.lost_at
 
     def save(self) -> None:
-        state.write_json(_path(self.session_id), asdict(self), indent=2)
+        state.write_json(_path(self.session_id), state.as_data(self), indent=2)
 
     @classmethod
     def load(cls, path: Path) -> SessionRecord | None:
@@ -99,9 +100,8 @@ class SessionRecord:
         if not isinstance(data, dict):
             state.rejected(path, "not an object")
             return None
-        known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
         try:
-            record = cls(**known)
+            record = cls(**state.record_arguments(cls, data))
         except TypeError as error:
             state.rejected(path, str(error))
             return None
@@ -130,7 +130,7 @@ def _update(
         record = SessionRecord.from_data(data, path)
         changed = change(record)
         after[0] = changed or record
-        return None if changed is None else asdict(changed)
+        return None if changed is None else state.as_data(changed)
 
     state.update(path, apply, indent=2)
     return after[0]

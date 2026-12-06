@@ -31,7 +31,7 @@ import subprocess
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -79,6 +79,7 @@ class RunRecord:
     lost_at: float | None = None
     # When `restore` last reopened its tab.
     restored_at: float | None = None
+    other: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @property
     def key(self) -> str:
@@ -148,7 +149,7 @@ class RunRecord:
         self.restored_at = time.time()
 
     def save(self) -> None:
-        state.write_json(_path(self.run_id), asdict(self), indent=2)
+        state.write_json(_path(self.run_id), state.as_data(self), indent=2)
 
     def reload(self) -> RunRecord:
         return get(self.run_id) or self
@@ -198,8 +199,7 @@ def _from_data(data: Any, path: Path) -> RunRecord | None:
     if data is None:
         return None
     try:
-        known = {k: v for k, v in data.items() if k in RunRecord.__dataclass_fields__}
-        record = RunRecord(**known)
+        record = RunRecord(**state.record_arguments(RunRecord, data))
     except (AttributeError, TypeError) as error:
         state.rejected(path, repr(error))
         return None
@@ -223,7 +223,9 @@ def _update(run_id: str, change: Callable[[RunRecord], bool]) -> None:
 
     def apply(data: Any) -> Any:
         record = _from_data(data, path)
-        return asdict(record) if record is not None and change(record) else None
+        if record is None or not change(record):
+            return None
+        return state.as_data(record)
 
     state.update(path, apply, indent=2)
 

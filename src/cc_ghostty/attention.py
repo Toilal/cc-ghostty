@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import os
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +40,7 @@ class Attention:
     auto_switch: str = SETTING_ALL
     delay: float = DEFAULT_DELAY_SECONDS
     served: bool = False
+    other: dict[str, Any] = field(default_factory=dict, repr=False)
 
 
 def _dir() -> Path:
@@ -51,7 +52,7 @@ def _path(session_id: str) -> Path:
 
 
 def _save(session_id: str, attention: Attention) -> None:
-    state.write_json(_path(session_id), asdict(attention))
+    state.write_json(_path(session_id), state.as_data(attention))
 
 
 def _parse(path: Path, data: Any) -> Attention | None:
@@ -64,6 +65,7 @@ def _parse(path: Path, data: Any) -> Attention | None:
             auto_switch=setting(str(data.get("auto_switch", ""))),
             delay=float(data.get("delay", DEFAULT_DELAY_SECONDS)),
             served=bool(data.get("served", False)),
+            other=state.other_keys(Attention, data),
         )
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         state.rejected(path, f"not a state: {error!r}")
@@ -97,7 +99,7 @@ def mark_served(
         if seen is not None and (found.state, found.at) != (seen.state, seen.at):
             return None
         found.served = served
-        return asdict(found)
+        return state.as_data(found)
 
     state.update(path, serve)
 
