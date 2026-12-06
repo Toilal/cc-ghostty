@@ -2,7 +2,7 @@
  * tab: the run_in_terminal tool, and the Bash guard offering the same. */
 
 import type { EngineInterface } from 'claude-code'
-import { choose } from './ask'
+import { choose, inOwnWords } from './ask'
 import { cli, insideGhostty, resolvePath } from './cli'
 import type { Options, RunTarget } from './options'
 import { RUN_TARGETS } from './options'
@@ -25,10 +25,16 @@ const RUN_DESCRIPTION = [
 
 const PANE_SIDES = { right: 'on the right', down: 'below', left: 'on the left', up: 'above' }
 
-/** Where the command runs: the option's choice, else the user's. */
-async function pickRunTarget($: EngineInterface, s: Session, o: Options, command: string): Promise<RunTarget> {
-  if (o.runTarget !== 'ask') return o.runTarget
-  const choice = await choose($, s, `Where should \`${command}\` run?`, 'Command', [
+/** Where the command runs: the option's choice, else the user's, `here` when nobody
+ * answered; `words` when the user answered in their own words. */
+async function pickRunTarget(
+  $: EngineInterface,
+  s: Session,
+  o: Options,
+  command: string,
+): Promise<{ target: RunTarget; words?: string }> {
+  if (o.runTarget !== 'ask') return { target: o.runTarget }
+  const { label, words } = await choose($, s, `Where should \`${command}\` run?`, 'Command', [
     {
       label: RUN_HERE,
       description: 'Claude runs it in this session, as usual: it reads the output, and keeps a long-running command in the background.',
@@ -46,10 +52,10 @@ async function pickRunTarget($: EngineInterface, s: Session, o: Options, command
       description: 'A Ghostty tab of its own, named after the command, runs it. Like the panes, it comes back after a crash.',
     },
   ])
-  if (choice === PANE_RIGHT) return 'pane-right'
-  if (choice === PANE_BELOW) return 'pane-down'
-  if (choice === RUN_NEW_TAB) return 'tab'
-  return 'here'
+  if (label === PANE_RIGHT) return { target: 'pane-right' }
+  if (label === PANE_BELOW) return { target: 'pane-down' }
+  if (label === RUN_NEW_TAB) return { target: 'tab' }
+  return { target: 'here', words }
 }
 
 type Verdict = Awaited<ReturnType<EngineInterface['tool']['check']>>
@@ -78,20 +84,14 @@ export async function commandVerdict($: EngineInterface, command: string): Promi
   }
 }
 
-/** Runs the command where the option or the user says; resolves where it went, or
- * undefined to run it here. */
-async function runInTerminal(
+/** Starts `command` in `dir`, in a pane or a tab; resolves where it went. */
+async function place(
   $: EngineInterface,
-  s: Session,
-  o: Options,
+  target: Exclude<RunTarget, 'ask' | 'here'>,
+  dir: string,
   command: string,
   name?: string,
-  directory?: string,
-  where?: RunTarget,
-): Promise<string | undefined> {
-  const target = where && where !== 'ask' ? where : await pickRunTarget($, s, o, command)
-  if (target === 'here' || target === 'ask') return undefined
-  const dir = directory ? await resolvePath($, directory) : await $.session.cwd()
+): Promise<string> {
   const named = name ? ['--name', name] : []
   if (target === 'tab') {
     await cli($, ['open-tab', dir, '--run', command, ...named])
@@ -130,21 +130,30 @@ export async function registerRunTool($: EngineInterface): Promise<void> {
 export type RunInput = { command: string; name?: string; directory?: string; where?: unknown }
 
 /** The run_in_terminal tool, served once Claude Code allowed the command: what
- * Claude is told of where it went. */
-export async function serveRunInTerminal($: EngineInterface, s: Session, o: Options, input: RunInput): Promise<string> {
-  const where = RUN_TARGETS.find(t => t === input.where)
-  if (!(await insideGhostty($))) return 'This session does not run in Ghostty: run the command with Bash.'
-  const went = await runInTerminal($, s, o, input.command, input.name, input.directory, where)
-  if (!went) {
+ * Claude is told of where it went, or why nothing started. */
+export async function serveRunInTerminal(
+  $: EngineInterface,
+  s: Session,
+  o: Options,
+  input: RunInput,
+): Promise<{ result: string } | { deny: string }> {
+  if (!(await insideGhostty($))) return { result: 'This session does not run in Ghostty: run the command with Bash.' }
+  const said = RUN_TARGETS.find(t => t === input.where)
+  const { target, words }: { target: RunTarget; words?: string } =
+    said && said !== 'ask' ? { target: said } : await pickRunTarget($, s, o, input.command)
+  if (words !== undefined) return { deny: inOwnWords(`where \`${input.command}\` should run`, words) }
+  if (target === 'here' || target === 'ask') {
     s.runHere.add(input.command)
-    return 'The user wants it run here, in this session: run it with Bash.'
+    return { result: 'The user wants it run here, in this session: run it with Bash.' }
   }
-  return `Started in ${went}; the user watches it there. Do not run it again here, and do not wait for it.`
+  const dir = input.directory ? await resolvePath($, input.directory) : await $.session.cwd()
+  const went = await place($, target, dir, input.command, input.name)
+  return { result: `Started in ${went}; the user watches it there. Do not run it again here, and do not wait for it.` }
 }
 
 /** The Bash guard, once Bash's own permission check let the command run: why the
- * Bash call is denied once a pane or a tab runs its command, undefined to run it
- * here. */
+ * Bash call is denied once a pane or a tab runs its command, or once the user
+ * answered in their own words; undefined to run it here. */
 export async function bashInTerminal(
   $: EngineInterface,
   s: Session,
@@ -155,10 +164,12 @@ export async function bashInTerminal(
     return undefined
   }
   if (!(await insideGhostty($)) || (await sandboxed($))) return undefined
-  const went = await runInTerminal($, s, o, command)
-  if (!went) {
+  const { target, words } = await pickRunTarget($, s, o, command)
+  if (words !== undefined) return inOwnWords(`where \`${command}\` should run`, words)
+  if (target === 'here' || target === 'ask') {
     s.runHere.add(command)
     return undefined
   }
+  const went = await place($, target, await $.session.cwd(), command)
   return `cc-ghostty: the user started this command in ${went} and watches it there. Do not run it here, and do not wait for it.`
 }

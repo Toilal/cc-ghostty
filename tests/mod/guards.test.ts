@@ -149,6 +149,30 @@ test('"Run it here" lets the command through', async ($, on) => {
   expect(opened(w)).toEqual([])
 })
 
+test('an answer in the user\'s own words to where a command runs starts nothing, here or elsewhere', async ($, on) => {
+  const w = world(on, { env: IN_GHOSTTY, answers: ['wait, the port is taken', 'Run it here'] })
+
+  const r = await $.tool.call(bash('npm run dev'))
+
+  expect(r.isError).toBe(true)
+  expect(r.text).toContain('answered in their own words: "wait, the port is taken"')
+  expect(opened(w)).toEqual([])
+  expect(w.passed).toEqual([])
+
+  expect((await $.tool.call(bash('npm run dev'))).result).toBe('Bash ran')
+  expect(w.asked).toHaveLength(2)
+})
+
+test('a dismissed question of where a command runs lets it run here, and is not asked again', async ($, on) => {
+  const w = world(on, { env: IN_GHOSTTY, answers: [undefined] })
+
+  expect((await $.tool.call(bash('npm run dev'))).result).toBe('Bash ran')
+  expect((await $.tool.call(bash('npm run dev'))).result).toBe('Bash ran')
+
+  expect(w.asked).toHaveLength(1)
+  expect(opened(w)).toEqual([])
+})
+
 test('run_commands here asks nothing', { options: { run_commands: 'here' } }, async ($, on) => {
   const w = world(on, { env: IN_GHOSTTY })
 

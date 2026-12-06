@@ -4,6 +4,8 @@ import { API, opened, tab, world } from './world'
 const HAND_OVER = 'mcp__ghostty__hand_over'
 const TASK = 'fix the login test'
 const GONE = { isDelivered: false, reason: 'gone' } as const
+const EDIT = { tool: 'Edit', file_path: `${API}/a.py`, old_string: 'a', new_string: 'b' } as const
+const IN_WORDS = 'No, do not touch that repository'
 
 const handOver = (where?: 'new-tab' | 'open-tab', prompt = TASK) => ({
   tool: HAND_OVER,
@@ -59,6 +61,47 @@ test('a failing open-tab denies the call with the failure', async ($, on) => {
   const r = await $.tool.call(handOver())
 
   expect(r).toEqual({ deny: 'cc-ghostty: the hand-over failed; ask the user how to proceed.' })
+})
+
+test('an answer in the user\'s own words denies the hand-over with them, and keeps nothing here', async ($, on) => {
+  const w = world(on, { answers: [IN_WORDS, 'Keep working here'] })
+
+  const r = await $.tool.call(handOver())
+
+  expect(r.deny).toContain(`answered in their own words: "${IN_WORDS}"`)
+  expect(opened(w)).toEqual([])
+
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+  expect(w.asked).toHaveLength(2)
+})
+
+test('through the guard, an answer in the user\'s own words denies the edit, and the next one asks again', async ($, on) => {
+  const w = world(on, { answers: [IN_WORDS, IN_WORDS] })
+
+  expect((await $.tool.call(EDIT)).deny).toContain(`"${IN_WORDS}"`)
+  expect((await $.tool.call(EDIT)).deny).toContain(`"${IN_WORDS}"`)
+
+  expect(w.asked).toHaveLength(2)
+  expect(w.passed).toEqual([])
+  expect(opened(w)).toEqual([])
+})
+
+test('an answer in the user\'s own words to which tab gets the task sends nothing', async ($, on) => {
+  const w = world(on, { sessions: [tab('api'), tab('api2')], answers: ['Send to an open tab', 'the one I use for reviews'] })
+
+  const r = await $.tool.call(handOver())
+
+  expect(r.deny).toContain('"the one I use for reviews"')
+  expect(w.sent).toEqual([])
+})
+
+test('a dismissed question keeps the work here for the hour, as "Keep working here" does', async ($, on) => {
+  const w = world(on, { answers: [undefined] })
+
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+  expect((await $.tool.call(EDIT)).result).toBe('Edit ran')
+
+  expect(w.asked).toHaveLength(1)
 })
 
 test('undelivered: no focus, and the user is asked again, told which tab and why', async ($, on) => {

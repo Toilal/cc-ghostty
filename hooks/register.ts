@@ -159,9 +159,7 @@ export const register: Register = (on, options) => {
     ($, e, next) => next(e),
   )
 
-  on('tool.call', { tool: TOOL }, async ($, e) => ({
-    result: await serveHandOver($, s, e as unknown as HandOverInput),
-  })).catch(($, e, next) =>
+  on('tool.call', { tool: TOOL }, ($, e) => serveHandOver($, s, e as unknown as HandOverInput)).catch(($, e, next) =>
     next.called ? next(e) : { deny: 'cc-ghostty: the hand-over failed; ask the user how to proceed.' },
   )
 
@@ -183,16 +181,15 @@ export const register: Register = (on, options) => {
   }))
 
   // Served once allowed: the command meets Claude Code's permissions first.
-  on('tool.run', { tool: RUN_TOOL }, async ($, e) => ({
-    result: await serveRunInTerminal($, s, o, e as unknown as RunInput),
-  })).catch(($, e, next) =>
-    next.called
-      ? next(e)
-      : {
-          deny:
-            `cc-ghostty: could not open a pane or tab (${next.error.message ?? next.error.kind}); ` +
-            'ask the user how to proceed.',
-        },
+  on('tool.run', { tool: RUN_TOOL }, ($, e) => serveRunInTerminal($, s, o, e as unknown as RunInput)).catch(
+    ($, e, next) =>
+      next.called
+        ? next(e)
+        : {
+            deny:
+              `cc-ghostty: could not open a pane or tab (${next.error.message ?? next.error.kind}); ` +
+              'ask the user how to proceed.',
+          },
   )
 
   // Once Bash's own permission check let the command run: a pane runs it as allowed.

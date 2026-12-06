@@ -6,10 +6,13 @@ const HAND_OVER = 'mcp__ghostty__hand_over'
 
 type Verdict = { decision: 'allow' | 'ask' | 'deny'; reason?: string; rule?: string }
 
+const ALLOWED = { decision: 'allow', rule: 'Bash(npm run dev:*)' } as const
+
 const ran = (stdout: string) => ({ exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
 
 /** The machine a session sees: inside Ghostty, `bash` standing for Claude Code's
- * verdict on a command run with Bash, every cc-ghostty run recorded. */
+ * verdict on a command run with Bash, every cc-ghostty run recorded.
+ * `answer`: the user's to every question, the first option when not given. */
 function machine(
   on: On,
   bash: Verdict,
@@ -123,4 +126,15 @@ test('hand_over to a new tab starts it once the user says so', async ($, on) => 
   expect(m.asked).toHaveLength(1)
   expect(m.started()).toHaveLength(1)
   expect(m.started()[0]).toContain('open-tab')
+})
+
+test('an answer in the user\'s own words to where the command should run starts nothing', async ($, on) => {
+  const m = machine(on, ALLOWED, { answer: 'not yet, the database is down' })
+
+  const done = await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev' })
+
+  expect(m.asked.map(q => q.question)).toEqual(['Where should `npm run dev` run?'])
+  expect(m.started()).toHaveLength(0)
+  expect(done.isError).toBe(true)
+  expect(done.text).toContain('answered in their own words: "not yet, the database is down"')
 })
