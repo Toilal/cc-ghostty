@@ -21,6 +21,7 @@ Requirements: Claude Code 2.1.332 or later, Python 3.9 or later as `python3`; on
 - [Configuration](https://toilal.github.io/cc-ghostty/docs/configuration.html): every plugin option and environment variable, the state directory
 - [Troubleshooting](https://toilal.github.io/cc-ghostty/docs/troubleshooting.html): symptoms, causes and fixes
 - [How it works](https://toilal.github.io/cc-ghostty/docs/how-it-works.html): what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS
+- [Privacy](https://toilal.github.io/cc-ghostty/docs/privacy.html): no data collected, no network request; what stays on the machine and for how long
 
 ## Optional
 
