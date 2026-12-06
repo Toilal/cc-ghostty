@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 import pytest
+
 from cc_ghostty.cli import build_parser
 
 ROOT = Path(__file__).parent.parent

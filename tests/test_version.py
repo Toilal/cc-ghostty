@@ -7,8 +7,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-import cc_ghostty
 import pytest
+
+import cc_ghostty
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugin"

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from cc_ghostty import attention, cli, locks, procs, state
 from cc_ghostty.cli import build_parser, main
 from cc_ghostty.waiting import roster

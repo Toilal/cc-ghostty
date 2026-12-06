@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from cc_ghostty import attention, procs, sessions
 from cc_ghostty.cli import build_parser, main
 from cc_ghostty.waiting import files, roster
