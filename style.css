@@ -74,8 +74,8 @@ p code, dd code, li code { color: var(--chalk); background: var(--raised); paddi
   overflow: clip;
 }
 
-/* The bar: the home page's sections and the documents; on a document, the documents
-   in a row below. */
+/* The bar, the same on every page: the home page's sections, then the documents; on
+   a document, the documents in a row below. */
 .tabbar {
   position: sticky;
   top: 0;
@@ -107,6 +107,12 @@ p code, dd code, li code { color: var(--chalk); background: var(--raised); paddi
 .bar nav a:hover { border-color: var(--coral); color: var(--chalk); }
 .bar nav a[aria-current] { background: var(--coral); border-color: var(--coral); color: var(--pane); }
 .bar nav img { border-radius: 4px; }
+/* Docs leads elsewhere than the home page's sections: set apart, in the accent. */
+.tabbar li.docs { margin-left: 0.4rem; padding-left: 0.85rem; border-left: 1px solid #34353d; }
+.bar nav li.docs a { border-color: var(--coral); color: var(--coral); }
+.bar nav li.docs a:hover { background: rgb(219 120 89 / 0.14); color: var(--coral); }
+.bar nav li.docs a[aria-current] { background: var(--coral); color: var(--pane); }
+.bar nav li.docs svg { flex: none; }
 .subbar {
   overflow-x: auto;
   scrollbar-width: none;
