@@ -349,6 +349,7 @@ def tab_command(record: RunRecord) -> str:
 
 def prune(max_age_seconds: float) -> None:
     cutoff = time.time() - max_age_seconds
+    state.drop_unreadable(runs_dir(), lambda path: get(path.stem), cutoff)
     for record in all_records():
         # One whose launcher went with no end waits to be dated; one never started
         # has its record's last write only.

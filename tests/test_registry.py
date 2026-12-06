@@ -38,6 +38,37 @@ def test_a_record_without_plugin_version_loads():
     assert record.plugin_version is None
 
 
+def test_a_record_with_invalid_utf8_reads_as_absent_beside_the_others():
+    registry.SessionRecord(session_id="s1", cwd="/repo").save()
+    broken = registry.sessions_dir() / "broken.json"
+    broken.write_bytes(b'{"session_id": "broken", "cwd": "/re\xffpo"}')
+
+    assert registry.get("broken") is None
+    assert [r.session_id for r in registry.all_records()] == ["s1"]
+    assert [r.session_id for r in registry.all_records()] == ["s1"]
+
+    noted = state.rejected_log().read_text().splitlines()
+    assert len(noted) == 1
+    assert f" {broken} @" in noted[0]
+
+
+def test_a_record_with_invalid_utf8_is_pruned_once_old():
+    registry.SessionRecord(session_id="s1", cwd="/repo").save()
+    broken = registry.sessions_dir() / "broken.json"
+    broken.write_bytes(b"\xff")
+
+    registry.prune(3600)
+    assert broken.exists()
+
+    a_day_ago = time.time() - 86400
+    os.utime(broken, (a_day_ago, a_day_ago))
+    os.utime(registry.sessions_dir() / "s1.json", (a_day_ago, a_day_ago))
+    registry.prune(3600)
+
+    assert not broken.exists()
+    assert [r.session_id for r in registry.all_records()] == ["s1"]
+
+
 def test_record_start_captures_session_context(monkeypatch, tmp_path):
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "work"))

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
 from pathlib import Path
+from typing import Any
 
 from cc_ghostty import procs
 
@@ -45,6 +46,12 @@ def account_env(config_dir: str | None) -> str:
     return "unset CLAUDE_CONFIG_DIR; export CLAUDE_ACC_RUN_DEFAULT=1"
 
 
+def _object(value: object) -> dict[str, Any]:
+    """`value` when it is a JSON object, else an empty one: these files are Claude
+    Code's, and one holding a list or a string must not stop a listing."""
+    return value if isinstance(value, dict) else {}
+
+
 def default_config_dir() -> Path:
     return Path.home() / ".claude"
 
@@ -66,7 +73,8 @@ def account_email(config_dir: str | None) -> str | None:
         data = json.loads(state_file.read_text())
     except (OSError, ValueError):
         return None
-    return (data.get("oauthAccount") or {}).get("emailAddress")
+    email = _object(_object(data).get("oauthAccount")).get("emailAddress")
+    return email if isinstance(email, str) else None
 
 
 @dataclass
@@ -92,13 +100,15 @@ def live_sessions(config_dirs: Iterable[str | None]) -> list[LiveSession]:
     for config_dir in dict.fromkeys(config_dirs):
         for entry in (resolve_config_dir(config_dir) / "sessions").glob("*.json"):
             try:
-                data = json.loads(entry.read_text())
+                data = _object(json.loads(entry.read_text()))
                 written_at = entry.stat().st_mtime
             except (OSError, ValueError):
                 continue
             pid, session_id = data.get("pid"), data.get("sessionId")
             start = data.get("procStart")
-            if pid and session_id and procs.is_alive_per_claude(pid, start, written_at):
+            if not (isinstance(pid, int) and pid and isinstance(session_id, str)):
+                continue
+            if session_id and procs.is_alive_per_claude(pid, start, written_at):
                 live.append(
                     LiveSession(
                         session_id=session_id,
@@ -135,7 +145,7 @@ def read_transcript(path: Path) -> TranscriptInfo:
     with path.open(errors="replace") as lines:
         for line in lines:
             try:
-                entry = json.loads(line)
+                entry = _object(json.loads(line))
             except ValueError:
                 continue
             cwd = entry.get("cwd") or cwd
@@ -150,7 +160,7 @@ def read_transcript(path: Path) -> TranscriptInfo:
         mtime=path.stat().st_mtime,
         cwd=cwd,
         title=custom_title or ai_title,
-        interactive=entrypoint is None or not entrypoint.startswith("sdk"),
+        interactive=not str(entrypoint or "").startswith("sdk"),
     )
 
 
@@ -180,7 +190,7 @@ def transcript_title(path: Path) -> str | None:
                     if b'-title"' not in line:
                         continue
                     try:
-                        entry = json.loads(line)
+                        entry = _object(json.loads(line))
                     except ValueError:
                         continue
                     if entry.get("type") == "custom-title":
@@ -235,14 +245,14 @@ def read_activity(path: Path) -> Activity:
     with path.open(errors="replace") as lines:
         for line in lines:
             try:
-                entry = json.loads(line)
+                entry = _object(json.loads(line))
             except ValueError:
                 continue
             kind = entry.get("type")
             if kind not in ("user", "assistant") or entry.get("isSidechain"):
                 continue
             last_active = _timestamp(entry.get("timestamp")) or last_active
-            text = _text((entry.get("message") or {}).get("content"))
+            text = _text(_object(entry.get("message")).get("content"))
             if not text or not text.strip():
                 continue
             if kind == "assistant":

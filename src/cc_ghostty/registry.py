@@ -368,6 +368,7 @@ def mark_closed(
 
 def prune(max_age_seconds: float) -> int:
     cutoff = time.time() - max_age_seconds
+    state.drop_unreadable(sessions_dir(), SessionRecord.load, cutoff)
     kept = []
     removed = 0
     for record in all_records():

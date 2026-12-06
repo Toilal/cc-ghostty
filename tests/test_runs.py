@@ -300,6 +300,24 @@ def test_prune_removes_a_tab_ended_long_ago_and_one_never_started(
     assert [r.name for r in runs.all_records()] == ["recent"]
 
 
+def test_a_tab_record_with_invalid_utf8_reads_as_absent_and_is_pruned_once_old(
+    isolated_home: Path,
+) -> None:
+    kept = runs.create("command", isolated_home, "make", "kept")
+    broken = runs.runs_dir() / "broken.json"
+    broken.write_bytes(b'{"run_id": "broken", "name": "\xff"}')
+
+    assert runs.get("broken") is None
+    assert [r.run_id for r in runs.all_records()] == [kept.run_id]
+
+    long_ago = time.time() - 20 * DAY
+    os.utime(broken, (long_ago, long_ago))
+    runs.prune(14 * DAY)
+
+    assert not broken.exists()
+    assert [r.run_id for r in runs.all_records()] == [kept.run_id]
+
+
 def test_a_tab_gone_with_no_end_then_reopened_stays_interrupted_until_it_starts(
     isolated_home: Path,
 ) -> None:

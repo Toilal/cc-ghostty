@@ -124,6 +124,29 @@ def test_corrupt_json_reads_as_absent_and_is_noted_once(tmp_path: Path) -> None:
     assert len(_rejections()) == 2
 
 
+def test_invalid_utf8_reads_as_absent_and_is_noted_once(tmp_path: Path) -> None:
+    path = tmp_path / "data.json"
+    path.write_bytes(b'{"name": "\xff\xfe"}')
+
+    assert state.read_json(path) is None
+    assert state.read_json(path) is None
+    assert len(_rejections()) == 1
+    assert "unreadable" in _rejections()[0]
+
+
+def test_a_rejection_is_noted_in_a_log_holding_invalid_utf8(tmp_path: Path) -> None:
+    state.make_dir(state.state_dir())
+    state.rejected_log().write_bytes(b"earlier \xff line\n")
+    path = tmp_path / "data.json"
+    path.write_text("[")
+
+    assert state.read_json(path) is None
+
+    lines = state.rejected_log().read_text().splitlines()
+    assert len(lines) == 2
+    assert "not JSON" in lines[1]
+
+
 def test_content_a_loader_rejects_is_noted(tmp_path: Path) -> None:
     path = tmp_path / "data.json"
     path.write_text(json.dumps([1]))

@@ -73,3 +73,46 @@ def test_on_linux_the_start_time_tells_a_reused_pid(
     _entry(config, "other", 10, time.time(), "778")
 
     assert [s.session_id for s in claude.live_sessions([None])] == ["same"]
+
+
+def test_a_live_entry_that_is_no_object_is_skipped(isolated_home: Path) -> None:
+    sessions = isolated_home / ".claude" / "sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "1.json").write_text('["a", "list"]')
+    (sessions / "2.json").write_text('"a string"')
+    (sessions / "3.json").write_text(json.dumps({"pid": "12", "sessionId": ["s"]}))
+    entry = {"pid": os.getpid(), "sessionId": "s1", "cwd": "/work/api"}
+    (sessions / "4.json").write_text(json.dumps(entry))
+
+    assert [s.session_id for s in claude.live_sessions([None])] == ["s1"]
+
+
+def test_a_transcript_line_that_is_no_object_is_skipped(tmp_path: Path) -> None:
+    path = tmp_path / "s1.jsonl"
+    lines = [
+        '["a", "list"]',
+        '"a string"',
+        "12",
+        json.dumps({"type": "user", "cwd": "/work/api", "message": "a string"}),
+        json.dumps({"type": "user", "message": {"content": "Fix the tests"}}),
+        json.dumps({"type": "custom-title", "customTitle": "api"}),
+    ]
+    path.write_text("\n".join(lines) + "\n")
+
+    info = claude.read_transcript(path)
+
+    assert (info.cwd, info.title, info.interactive) == ("/work/api", "api", True)
+    assert claude.transcript_title(path) == "api"
+    assert claude.read_activity(path).last_prompt == "Fix the tests"
+
+
+def test_an_account_file_that_is_no_object_names_no_account(
+    isolated_home: Path,
+) -> None:
+    (isolated_home / ".claude.json").write_text('["a", "list"]')
+    work = isolated_home / "work"
+    work.mkdir()
+    (work / ".claude.json").write_text(json.dumps({"oauthAccount": "a string"}))
+
+    assert claude.account_email(None) is None
+    assert claude.account_email(str(work)) is None

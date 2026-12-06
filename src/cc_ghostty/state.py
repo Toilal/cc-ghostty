@@ -151,7 +151,7 @@ def read_json(path: Path) -> Any:
         text = path.read_text()
     except (FileNotFoundError, NotADirectoryError):
         return None
-    except OSError as error:
+    except (OSError, UnicodeDecodeError) as error:
         rejected(path, f"unreadable: {error}")
         return None
     try:
@@ -159,6 +159,17 @@ def read_json(path: Path) -> Any:
     except ValueError as error:
         rejected(path, f"not JSON: {error}")
         return None
+
+
+def drop_unreadable(
+    directory: Path, load: Callable[[Path], object | None], cutoff: float
+) -> None:
+    """Remove the records of `directory` that `load` cannot read and that were last
+    written before `cutoff`: none of them will ever tell when it ended."""
+    for path in directory.glob("*.json"):
+        with suppress(OSError):
+            if path.stat().st_mtime < cutoff and load(path) is None:
+                path.unlink()
 
 
 def update(
@@ -190,7 +201,7 @@ def rejected(path: Path, why: str) -> None:
         make_dir(log.parent)
         with _locked(log.parent, REJECTED_LOCK_NAME):
             try:
-                lines = log.read_text().splitlines()
+                lines = log.read_text(errors="replace").splitlines()
             except FileNotFoundError:
                 lines = []
             if any(key in line for line in lines):
