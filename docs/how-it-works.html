@@ -495,9 +495,8 @@ tab&quot;) and that wins: Claude passes <code>where</code> to <code>hand_over</c
 in the question (still asked: a new tab starts a session on Claude's text, and <code>where</code>
 is Claude's word) and forgets &quot;Keep working here&quot; for that repository, so the next
 change to it from this session asks again.</p>
-<p>The question shows the task that would be sent: all of it up to 600 characters and
-twelve lines, else its beginning, with how many characters of how many that is. The
-task itself, in a new tab's prompt as in the message to an open tab, starts with a line
+<p>The question shows the whole task that would be sent, however long: a new tab starts
+a session on every word of it. The task itself, in a new tab's prompt as in the message to an open tab, starts with a line
 saying which session it comes from and that the user did not type it there.</p>
 <p>The question (Claude Code's own dialog, each option saying what it leads to) offers,
 depending on what runs:</p>
@@ -697,7 +696,7 @@ spend its frames on the dead ones.</li>
 <p>New tabs run Claude by its path: claude-switch's wrapper when installed, else the
 <code>claude</code> the current session runs, since a login shell may find another one.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/how-it-works.md"><code>docs/how-it-works.md</code></a>, as of v0.11.0.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/how-it-works.md"><code>docs/how-it-works.md</code></a>, as of v0.11.1.</p>
       </article>
     </main>
 
