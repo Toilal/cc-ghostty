@@ -2,6 +2,195 @@
 
 <!-- version list -->
 
+## v0.9.0 (2026-12-06)
+
+### Bug Fixes
+
+- Doctor, split and waiting --help say what the code and the docs say
+  ([`b9ba2b4`](https://github.com/Toilal/cc-ghostty/commit/b9ba2b4e5ed6bcb46baff09f1cadd1d6d7b1a40f))
+
+- **attention**: Leave automatic switches off for a session whose auto_switch is unset or unknown
+  ([`56c7d3d`](https://github.com/Toilal/cc-ghostty/commit/56c7d3dd34c5756ede8dfafcd64f976716d36e45))
+
+- **band**: The hint band keeps to the width the footer leaves it
+  ([`43c536f`](https://github.com/Toilal/cc-ghostty/commit/43c536fc8294ae85d251f205cf0b85701f118e61))
+
+- **band**: The walking keys are left alone while no band shows
+  ([`f96cd37`](https://github.com/Toilal/cc-ghostty/commit/f96cd370566c3c81ded08ea960226ecf1b869d32))
+
+- **cli**: A process cc-ghostty starts itself never imports from the current directory
+  ([`b4ba304`](https://github.com/Toilal/cc-ghostty/commit/b4ba304ef8cbbf253d540cda6245488011c460c7))
+
+- **cli**: Go through the queue with next, one session a call
+  ([`f613217`](https://github.com/Toilal/cc-ghostty/commit/f613217ee1900156994fc2fd8ec6cb1eae44c1a3))
+
+- **dbus**: Find the session bus at $XDG_RUNTIME_DIR/bus without DBUS_SESSION_BUS_ADDRESS
+  ([`14d7040`](https://github.com/Toilal/cc-ghostty/commit/14d7040728ef2a90b418897b69907aa5d07a0ca5))
+
+- **ghostty**: The CLI and the mod tell a session in Ghostty by one rule
+  ([`ed386b6`](https://github.com/Toilal/cc-ghostty/commit/ed386b6f305d71ac4979e13c4cfa8eccb54453cb))
+
+- **layout**: Recognise a session whose name starts with a non-word character
+  ([`373a323`](https://github.com/Toilal/cc-ghostty/commit/373a323aba5caba2e1fb94f72c4b36ac2dc6d627))
+
+- **linux**: Open tabs in the caller's window by its surface id, and fill a new window without
+  taking the focus
+  ([`4a50fce`](https://github.com/Toilal/cc-ghostty/commit/4a50fcea916e69bcd915ba3e1df800d5227ea8bb))
+
+- **linux**: Tell when the accessibility bus's socket is gone, and what brings it back
+  ([`fc5a05a`](https://github.com/Toilal/cc-ghostty/commit/fc5a05acdccd53c413c5a89c3ecfbfaa61678380))
+
+- **list**: Cut the last prompt and reply of --json as --summary does
+  ([`296a189`](https://github.com/Toilal/cc-ghostty/commit/296a189c7f6c4186e4e8ec6ada867df8ebd54ccb))
+
+- **macos**: A session outside Ghostty still splits the focused terminal
+  ([`80fed6a`](https://github.com/Toilal/cc-ghostty/commit/80fed6a1cc351703ce6409c8a501a3da4524b493))
+
+- **macos**: End a command with one line when AppleScript fails
+  ([`7ae28b2`](https://github.com/Toilal/cc-ghostty/commit/7ae28b2e540b9253724e84ac49889789bb1afacc))
+
+- **macos**: List a new tab's terminal before its shell reports its directory
+  ([`cde9495`](https://github.com/Toilal/cc-ghostty/commit/cde94957d03602b68d8553f3ec8d2fbae1648f66))
+
+- **macos**: Refuse a split whose terminal is not found
+  ([`dc71da2`](https://github.com/Toilal/cc-ghostty/commit/dc71da2fd0dea3ba420451a2ae7130dfad40f85a))
+
+- **mod**: A new tab that fails to open refuses the call that was handed over
+  ([`7b7ab65`](https://github.com/Toilal/cc-ghostty/commit/7b7ab65fcfac88ff7e6dcc2ce7b38291f64a51e0))
+
+- **mod**: A question raised on run_in_terminal itself is not replaced by Bash's verdict
+  ([`a4d77f0`](https://github.com/Toilal/cc-ghostty/commit/a4d77f022947c949e668056a818461c09de7bfcc))
+
+- **mod**: A run_in_terminal command meets the PreToolUse hooks set on Bash
+  ([`b3385ac`](https://github.com/Toilal/cc-ghostty/commit/b3385ac6e706dc77258811ccdd3ecbee6219936e))
+
+- **mod**: A test run with --watch=false is not offered a pane
+  ([`3b8fec6`](https://github.com/Toilal/cc-ghostty/commit/3b8fec6eb9214cb475b99b03073f59eab0f65f7b))
+
+- **mod**: An answer typed in the user's own words is no consent
+  ([`d169ff0`](https://github.com/Toilal/cc-ghostty/commit/d169ff067924c226b00a3ec3248afc84c8e2ace6))
+
+- **mod**: Give run_in_terminal's check call a result Claude Code accepts as Bash's
+  ([`91a94ec`](https://github.com/Toilal/cc-ghostty/commit/91a94ec8754d9a3b68385f8461434b053162b0ba))
+
+- **mod**: Hand a task over to, and report back to, a session of another Claude account
+  ([`4ae154d`](https://github.com/Toilal/cc-ghostty/commit/4ae154d9631817a994ddf1afdbff537bc40aed8b))
+
+- **mod**: Leave gh's waits and background commands to Bash, unasked
+  ([`24304f7`](https://github.com/Toilal/cc-ghostty/commit/24304f784d68b701c4f4471a6ab9137a595d62f7))
+
+- **mod**: Read a handed-over task out of the envelope Claude Code delivers it in
+  ([`cbcfdcb`](https://github.com/Toilal/cc-ghostty/commit/cbcfdcb907b5588dd37809a4134d8ee150c79b08))
+
+- **mod**: Report_back delivers only to a session whose task the plugin sent
+  ([`7fb169a`](https://github.com/Toilal/cc-ghostty/commit/7fb169ac075d00a12ae458cf6478cd6fa1df1f93))
+
+- **mod**: Run_in_terminal's directory is part of the permission decision
+  ([`b9bdead`](https://github.com/Toilal/cc-ghostty/commit/b9bdeadd4234184685d1027a780ef4314d10ce43))
+
+- **mod**: The cross-repository guard asks about each repository a command changes
+  ([`f774ca6`](https://github.com/Toilal/cc-ghostty/commit/f774ca6a296c7d67bb617cff5d018f57b7e7e049))
+
+- **mod**: The cross-repository guard reads a command behind its wrappers
+  ([`fd61a70`](https://github.com/Toilal/cc-ghostty/commit/fd61a70cc19684af6b06d395ac9d0be73edeb8eb))
+
+- **mod**: The hand-over question shows the task that is sent
+  ([`9a74a81`](https://github.com/Toilal/cc-ghostty/commit/9a74a81f7513dd96622f1a55f538426255a70a09))
+
+- **mod**: Uv's short options take their value before the command
+  ([`0b337bb`](https://github.com/Toilal/cc-ghostty/commit/0b337bbc17e5a3c1aee2d05c4f86ea5ee780cbee))
+
+- **procs**: On macOS a process is recognised whatever the time zone it is asked in
+  ([`1289d56`](https://github.com/Toilal/cc-ghostty/commit/1289d56101eda53973b5aa6d7af4dedffd6f8ecc))
+
+- **repos**: The worktrees of a bare repository count as one repository
+  ([`2c6bd4b`](https://github.com/Toilal/cc-ghostty/commit/2c6bd4bea12a38328a0bd73d5232c2363aa9ed9b))
+
+- **restore**: A conversation back from the background is restored as itself
+  ([`f0b6a66`](https://github.com/Toilal/cc-ghostty/commit/f0b6a663cde62d4b81e63894af076131d3b20d83))
+
+- **restore**: A conversation left with /resume is not restored
+  ([`b51bdaf`](https://github.com/Toilal/cc-ghostty/commit/b51bdafa4c0edfc0f78332a1bbfbb06c46db4a28))
+
+- **restore**: A tab whose session went on elsewhere is not restored as it was
+  ([`c222f77`](https://github.com/Toilal/cc-ghostty/commit/c222f77b4e2d385e9e66a18fd162f58edcc6e10d))
+
+- **restore**: Sessions a hard crash took down are one batch
+  ([`fcebc7b`](https://github.com/Toilal/cc-ghostty/commit/fcebc7b522dcbe720b0de2b770d6408ea055eb91))
+
+- **restore**: The first dating pass dates what it finds gone at its last activity, not at the boot
+  ([`47bd766`](https://github.com/Toilal/cc-ghostty/commit/47bd766dbed43cfbd4f938cd0214462d84a729fc))
+
+- **restore**: Two restores close together reopen each session once
+  ([`2b21a4e`](https://github.com/Toilal/cc-ghostty/commit/2b21a4eb94bc5cde8de866034a1f9e19cc2afcee))
+
+- **runs**: A login shell that is not sh-like hands a tab's command line to sh
+  ([`5567d25`](https://github.com/Toilal/cc-ghostty/commit/5567d256ee635521f928c266ff5ffad34441f3bb))
+
+- **runs**: A tab follows its own interactive session, not one that session runs
+  ([`a51d06d`](https://github.com/Toilal/cc-ghostty/commit/a51d06dbf3d9cf327dacac59f3a944d1490e35b1))
+
+- **runs**: A tab's name loses its control characters before it titles the tab
+  ([`b59d13e`](https://github.com/Toilal/cc-ghostty/commit/b59d13e30920875cf8bdaa9ffc35d167bbd5ef92))
+
+- **runs**: A tab's record drops its first prompt once its session has taken it
+  ([`956e1b9`](https://github.com/Toilal/cc-ghostty/commit/956e1b97d645ec99f719c2415f34a81e03fd02b9))
+
+- **skills**: Pre-approve only cc-ghostty lines that open or close nothing
+  ([`8f8ea08`](https://github.com/Toilal/cc-ghostty/commit/8f8ea0857973de7c6968ece25706cdadfe2912db))
+
+- **skills**: Show command lines the CLI takes and messages it prints
+  ([`3d7cd17`](https://github.com/Toilal/cc-ghostty/commit/3d7cd178cb553d5d35b7e084633ce3d63c47f9bc))
+
+- **split**: Fail on Linux when no pane ran the command
+  ([`6a7c80c`](https://github.com/Toilal/cc-ghostty/commit/6a7c80c765c68641eb73bc74fc12a5423bb91b65))
+
+- **state**: A record keeps the fields a later version stored in it
+  ([`04dc9e4`](https://github.com/Toilal/cc-ghostty/commit/04dc9e4cfb932ebb09d42303b17bf7fee7be053e))
+
+- **state**: A state file that is not valid UTF-8, or a file of Claude's that holds no object, is
+  skipped
+  ([`f21c4d2`](https://github.com/Toilal/cc-ghostty/commit/f21c4d23cc43b88bbca7f33859f724c097c3fa74))
+
+- **state**: An id that is no file name names no session, tab or state record
+  ([`4728f95`](https://github.com/Toilal/cc-ghostty/commit/4728f956423226d9ba6681415712e3aec3d26eec))
+
+- **state**: The launcher, restore and the config-dir index change their files under the state lock
+  ([`6b25c3c`](https://github.com/Toilal/cc-ghostty/commit/6b25c3c89f9b5b0db9e990b3d49c5ee992cb0e2a))
+
+- **state**: The state directory and its files are for their owner only, whatever the umask
+  ([`66b724d`](https://github.com/Toilal/cc-ghostty/commit/66b724d2c9046cc7838696a4a1075b49f4c2ff0e))
+
+- **watcher**: A session's options reach the watcher as its mod loads
+  ([`36ada7d`](https://github.com/Toilal/cc-ghostty/commit/36ada7db379e117ee3a8f2f96ff987c0df0c91ce))
+
+- **watcher**: A walk by hand pauses the switches for 10 minutes
+  ([`7665bad`](https://github.com/Toilal/cc-ghostty/commit/7665bad815460f99f60479c57c8b092b5ba50b5d))
+
+- **watcher**: An earlier watcher is told by the end of its command line, not by a mention of it
+  ([`cf7410a`](https://github.com/Toilal/cc-ghostty/commit/cf7410adff5a08327f756e53542954ade7fa75cc))
+
+- **watcher**: Clear a stale countdown, keep the log bounded, time the idle read
+  ([`3d3fedd`](https://github.com/Toilal/cc-ghostty/commit/3d3fedd3148bcb969aab9facf4583dd42b8e5891))
+
+- **watcher**: Replace the running watcher after a plugin update
+  ([`37e4637`](https://github.com/Toilal/cc-ghostty/commit/37e4637a1ef24f3f64b2789ce85daa803d9e4d22))
+
+- **watcher**: Start fewer processes on macOS
+  ([`7298158`](https://github.com/Toilal/cc-ghostty/commit/7298158d355566c53ed2971022d01024f307449a))
+
+- **watcher**: Wait for the keys to rest before moving on from an answered question
+  ([`5614018`](https://github.com/Toilal/cc-ghostty/commit/56140180a7e686ad7a3d8bebe60ca49d4f0627e7))
+
+### Features
+
+- **cli**: Leave the plugin's own commands out of --help
+  ([`979ab5e`](https://github.com/Toilal/cc-ghostty/commit/979ab5ec1bed14e5e922c7a708a008ae6249c60f))
+
+- **doctor**: Tell how many sessions matched a tab
+  ([`d322d54`](https://github.com/Toilal/cc-ghostty/commit/d322d540107b5b08da3e117910c46a26b2a6f8cb))
+
+
 ## v0.8.0 (2026-12-05)
 
 ### Bug Fixes
