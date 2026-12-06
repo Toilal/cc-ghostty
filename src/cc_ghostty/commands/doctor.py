@@ -73,14 +73,17 @@ def _accessibility(ghostty_on_dbus: bool) -> Check:
     label = "accessibility bus"
     if not ghostty_on_dbus:
         return Check(WARN, label, "not checked: Ghostty is not on D-Bus")
+    from cc_ghostty.ghostty import a11y
     from cc_ghostty.ghostty.linux import accessible_windows
 
     windows = accessible_windows(with_tabs=False)
     if not windows:
+        why = a11y.unreachable() if windows is None else None
         return Check(
             WARN,
             label,
-            "Ghostty's windows unreadable: no tab order, no automatic switch",
+            "Ghostty's windows unreadable: no tab order, no automatic switch"
+            + (f"; {why}" if why else ""),
         )
     return Check(OK, label, f"{len(windows)} Ghostty window(s)")
 

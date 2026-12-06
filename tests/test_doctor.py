@@ -19,7 +19,7 @@ from cc_ghostty import (
 )
 from cc_ghostty.cli import main
 from cc_ghostty.commands import doctor
-from cc_ghostty.ghostty import linux, macos
+from cc_ghostty.ghostty import a11y, linux, macos
 from cc_ghostty.waiting import files
 from tests.conftest import write_account
 
@@ -38,6 +38,7 @@ class Machine:
         }
         self.missing: set[str] = set()
         self.windows: list[dict[str, object]] | None = [{"active": True}]
+        self.a11y_unreachable: str | None = None
         self.idle: float | None = 12.0
         self.watching = True
         self.live: list[sessions.Session] = []
@@ -60,6 +61,7 @@ def machine(monkeypatch: pytest.MonkeyPatch) -> Machine:
     monkeypatch.setattr(
         linux, "accessible_windows", lambda with_tabs=True: found.windows
     )
+    monkeypatch.setattr(a11y, "unreachable", lambda: found.a11y_unreachable)
     monkeypatch.setattr(ghostty, "backend", linux.LinuxBackend)
     monkeypatch.setattr(idle, "seconds", lambda: found.idle)
     monkeypatch.setattr(
@@ -224,6 +226,18 @@ def test_the_accessibility_bus(
 
     assert check.status == status
     assert detail in check.detail
+
+
+def test_the_accessibility_bus_socket_gone_is_told(machine: Machine) -> None:
+    machine.windows = None
+    machine.a11y_unreachable = "the accessibility bus's socket is gone: log out"
+
+    check = _check("accessibility bus")
+
+    assert check.status == doctor.WARN
+    assert check.detail.endswith(
+        "no automatic switch; the accessibility bus's socket is gone: log out"
+    )
 
 
 def test_the_accessibility_bus_is_not_checked_without_ghostty_on_dbus(

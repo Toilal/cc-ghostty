@@ -10,7 +10,7 @@ import pytest
 
 from cc_ghostty import state
 from cc_ghostty.cli import main
-from cc_ghostty.ghostty import Error, Unresponsive, Unsupported, linux
+from cc_ghostty.ghostty import Error, Unresponsive, Unsupported, a11y, linux
 from cc_ghostty.sessions import Session
 from tests.modes import mode, open_to_others, umask
 
@@ -145,8 +145,20 @@ def test_active_window_needs_accessibility_with_several_windows(
 ) -> None:
     monkeypatch.setattr(linux, "window_paths", lambda: ["/w/1", "/w/4"])
     monkeypatch.setattr(linux, "accessible_windows", lambda: None)
+    monkeypatch.setattr(a11y, "unreachable", lambda: None)
 
-    with pytest.raises(Unsupported, match="accessibility bus"):
+    with pytest.raises(Unsupported, match="accessibility bus does not answer"):
+        linux.active_window_path()
+
+
+def test_active_window_tells_the_accessibility_socket_gone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(linux, "window_paths", lambda: ["/w/1", "/w/4"])
+    monkeypatch.setattr(linux, "accessible_windows", lambda: None)
+    monkeypatch.setattr(a11y, "unreachable", lambda: "its socket is gone")
+
+    with pytest.raises(Unsupported, match="its socket is gone"):
         linux.active_window_path()
 
 

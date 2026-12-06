@@ -10,6 +10,7 @@ releases, and gnome-shell then spends its frames on the dead ones.
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from cc_ghostty import dbus
@@ -117,6 +118,23 @@ def _windows(pid: int, with_tabs: bool) -> list[dict[str, Any]]:
         active = bool(state) and bool(state[0] >> STATE_ACTIVE & 1)
         found.append({"title": title, "active": active, "tabs": tabs.get(path, [])})
     return found
+
+
+def unreachable() -> str | None:
+    """Why the accessibility bus cannot be reached, when its socket is gone: an
+    accessibility bus started for another session bus in the same runtime directory
+    takes the desktop's socket path, and removes the file as it stops. The desktop's
+    bus runs on, out of reach of every process that was not yet connected to it."""
+    try:
+        path = dbus.socket_path(_bus_address())
+    except dbus.Error:
+        return None
+    if path.startswith("\0") or os.path.exists(path):
+        return None
+    return (
+        "the accessibility bus's socket is gone, removed by another accessibility "
+        "bus started in the same runtime directory: log out and back in"
+    )
 
 
 def windows(pid: int, with_tabs: bool = True) -> list[dict[str, Any]] | None:
