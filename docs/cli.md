@@ -166,7 +166,7 @@ cc-ghostty setup          # Linux: let split open panes (one include line in Gho
 `doctor` checks, read-only: Ghostty (its version, D-Bus and the accessibility bus on
 Linux, Ghostty.app and AppleScript on macOS), the pane include, which `claude` new
 tabs run and its version, the Claude accounts, the hook records, the idle time
-`auto_switch` needs, whether the watcher runs and the mod reports the sessions'
+`auto_switch` needs, whether the watcher runs, at which version, and the mod reports the sessions'
 states, and whether the running sessions' plugin is this cc-ghostty's version. It
 exits 1 on a `FAIL` only.
 
@@ -184,7 +184,8 @@ Not meant to be run by hand:
 - `signal`: the mod recording whether a session works or waits
   (`signal working`, `signal waiting`, `signal done`, with `--session`, `--bell`,
   `--auto-switch`, `--delay`, `--order`);
-- `watch`: the watcher behind the band, started by the mod;
+- `watch`: the watcher behind the band, started by the mod (`watch --wait SECONDS`
+  to wait for a running one to step down);
 - `auto-name`: the name the mod gives a new session (`auto-name --directory DIR`);
 - `exec-run`: the launcher of a tab cc-ghostty opened (`exec-run RUN_ID`);
 - `settle`: recording the tabs closed in a running Ghostty, run as a tab ends;

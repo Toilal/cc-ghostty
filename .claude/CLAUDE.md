@@ -83,7 +83,8 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
     `__init__.py` holds only the docstring:
     - `files.py` — the state files the watcher, the CLI and the mods share
       (`pending.json`, `trail.json`, `answering.json`, pause, cancel, reload,
-      keystroke, event log), with their readers and writers;
+      keystroke, event log, the running watcher's record `watcher.json` and the
+      request that it step down), with their readers and writers;
     - `roster.py` — every session in Ghostty, listed for the mod's band in the
       `order` option's order (Ghostty's tabs, the panes of a tab learned as the
       user moves between them; waiting first; by start), and the queue of those
@@ -93,7 +94,8 @@ live in `docs/` (`how-it-works.md`, `cli.md`, `development.md`).
       are open in Ghostty) that, with `auto_switch` on, brings them to the front in
       turn once the user is idle, announcing each switch. Each tick reads
       (`observe`), writes what it saw (`publish`), then applies `decide`, which
-      touches no file.
+      touches no file. `ensure_watching` has a watcher of an earlier version step
+      down for the one it starts, which waits for the lock.
   - `idle.py` — seconds since the last keyboard or mouse input (Mutter, IOKit), and
     the spells of idleness the watcher follows (`Activity`: a key ends one, mouse
     input only when seen again within a second).

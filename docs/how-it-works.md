@@ -126,8 +126,9 @@ Ghostty. Ghostty's `bell-features` do the rest: `title` (a 🔔 in the tab's tit
 the tab is focused) and `attention` (the window's urgency hint, the dock icon bouncing
 on macOS) are on by default, `audio` and `system` off.
 
-`cc-ghostty next` walks the live sessions in Ghostty, other than its own: the oldest
-`waiting` first, then the oldest `done`, and focuses the first whose terminal it finds.
+`cc-ghostty next` walks the queue below, its own session left out: the oldest
+`waiting` first, then the oldest `done`, each not visited since. It focuses the first
+whose terminal it finds and marks it visited: the next call goes to the one after.
 
 ### The band and the automatic switches
 
@@ -135,28 +136,36 @@ The watcher, `cc-ghostty watch`, runs while sessions are open in Ghostty: each o
 starts it as it starts (`waiting start`) and on each change of state, unless one runs
 (a lock file, `waiting/watch.lock`): one per machine, whatever the account. It stops
 once no session runs in Ghostty, and restarts itself when cc-ghostty's code changes
-on disk. The queue is the sessions in Ghostty `waiting` or `done` that the user has
+on disk. It records its version and the folder it runs from (`waiting/watcher.json`):
+a session of a later version (a plugin update installs each version in a folder of
+its own), or of the same version once that folder is gone, asks it to step down
+(`waiting/step-down.json`, read every second) and starts its own watcher, which
+waits up to 10 seconds for the lock; asked by an earlier version, it stays. A
+watcher of 0.8.0 or before, which records nothing, is ended instead. The queue is
+the sessions in Ghostty `waiting` or `done` that the user has
 not visited since: `waiting` first, each the longest waiting first.
 
 Every second it reads:
 
 - how long the user has touched neither keyboard nor mouse, only while a session's
-  `auto_switch` is on (or a switch is announced): GNOME's
+  `auto_switch` is on (or a switch is announced, or a question being answered): GNOME's
   `org.gnome.Mutter.IdleMonitor` (Wayland and X11), asked over one D-Bus connection
-  kept open (`dbus.py`), `HIDIdleTime` from `ioreg` on macOS, sampled four times a
-  second; without either it never switches, and asks again a minute later. Neither tells a key from the mouse, so
+  kept open (`dbus.py`, on the bus of `DBUS_SESSION_BUS_ADDRESS`, else
+  `$XDG_RUNTIME_DIR/bus`), sampled four times a second; `HIDIdleTime` from `ioreg`
+  on macOS, a process each time, once a second; without either it never switches, and asks again a minute later. Neither tells a key from the mouse, so
   the mod of each Claude session with `auto_switch` on notes every key pressed there
   (`ui.key`, in `waiting/keyboard`, at most twice a second): a key always ends
   an idle spell, other input only when seen again within a second (a move, a
-  scroll), so a mouse nudged does not;
+  scroll; by two samples in a row on macOS), so a mouse nudged does not;
 - which terminal has the keyboard: the focused Ghostty window's title (Ghostty titles
-  a window after its focused tab's focused pane), matched to a session's name (a
-  session without one is never switched from). On Linux the accessibility tree tells which window is
+  a window after its focused tab's focused pane), matched to a session's name, both
+  without the glyphs in front (a session without a name is never switched from). On Linux the accessibility tree tells which window is
   active, read over the accessibility bus with cc-ghostty's own D-Bus client
   (`ghostty/a11y.py`, under a millisecond per look), asking only Ghostty: libatspi
   would open a direct connection to every application, which at-spi2-core before
   2.62 never releases, and gnome-shell would spend its frames on the dead ones; on macOS AppleScript's `front window`, when Ghostty is
-  frontmost. No title, another application, or a title no Claude session has (a
+  frontmost, an `osascript` each time: every second while a session waits or a
+  switch is under way, every 5 seconds otherwise. No title, another application, or a title no Claude session has (a
   shell, a dev server): no switch.
 
 The session with the keyboard counts as visited. The watcher lists every session in
@@ -194,8 +203,9 @@ the keypad's 5 resumes the switches, the band's ↻ Auto with the arrows); the
 the keys it picked. The band offers the questions in orange while another session
 asks one: `? NAME, NAME, NAME +N (Ctrl ↑)`, the oldest question first, the names
 orange, the rest grey;
-`waiting to --answer`, `waiting/answering.json`: once that session goes to work, the
-watcher takes the user to the oldest question left, and once none is left back to
+`waiting to --answer`, `waiting/answering.json`: once that session goes to work and
+no input was seen for a second (still at the keyboard 10 seconds later, the user
+stays), the watcher takes the user to the oldest question left, and once none is left back to
 the session the chain started from; a turn that ends instead (the question
 dismissed or chatted about), or the user gone elsewhere, ends the chain there, before the
 hint's dots), and the pick's tab comes to the front once they rest for

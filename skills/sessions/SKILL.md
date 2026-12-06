@@ -38,7 +38,8 @@ cc-ghostty next
 ```
 
 Brings to the front the tab of the session waiting longest for an answer, else the one
-whose turn ended first (this session left out), and says which; or says none waits.
+whose turn ended first, among those not visited since (this session left out), and
+says which; or says none waits. Run again, it goes to the one after.
 
 ## The band and the automatic switches
 
