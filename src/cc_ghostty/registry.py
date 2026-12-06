@@ -17,16 +17,15 @@ from typing import Any
 
 from cc_ghostty import __version__, procs, state
 
-# SessionEnd reasons meaning the user chose to leave, plus `cc-ghostty close` and a tab
-# or window closed in Ghostty. "other" covers signals (SIGHUP, SIGTERM): restorable
-# until Ghostty turns out to have outlived it (`settle_closed_tabs`).
+# The one SessionEnd reason that leaves a session restorable: "other" covers signals
+# (SIGHUP, SIGTERM), until Ghostty turns out to have outlived it
+# (`settle_closed_tabs`). Under any other reason its user chose to leave: `clear`,
+# `resume`, `logout`, `prompt_input_exit`, one a later Claude Code adds, and
+# cc-ghostty's own, for `cc-ghostty close` and a tab or window closed in Ghostty.
 SIGNALLED = "other"
 CLOSED = "closed"
 TAB_CLOSED = "tab-closed"
 CLOSED_END_REASONS = frozenset({CLOSED, TAB_CLOSED})
-DELIBERATE_END_REASONS = frozenset(
-    {"clear", "logout", "prompt_input_exit", *CLOSED_END_REASONS}
-)
 # Ghostty must outlive a signalled end by this much for it to count as a closed tab: a
 # shutdown signals Claude and Ghostty at about the same time.
 SETTLE_DELAY_SECONDS = 10.0
@@ -77,7 +76,7 @@ class SessionRecord:
 
     @property
     def deliberately_ended(self) -> bool:
-        return self.end_reason in DELIBERATE_END_REASONS
+        return self.end_reason not in (None, SIGNALLED)
 
     def save(self) -> None:
         state.write_json(_path(self.session_id), asdict(self), indent=2)

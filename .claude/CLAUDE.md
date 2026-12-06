@@ -278,8 +278,9 @@ Claude Code:
   `~/.claude`); with it, `<dir>/.claude.json`. Email: `oauthAccount.emailAddress`.
 - A killed process leaves its transcript `.jsonl` written at the kill instant: the
   basis of the hook-less `--scan` mode.
-- `SessionEnd` reasons `clear`, `logout`, `prompt_input_exit` are deliberate exits;
-  `other` covers signals and stays restorable.
+- `SessionEnd` reasons `clear`, `resume` (`/resume` to another conversation),
+  `logout`, `prompt_input_exit` are deliberate exits; `other` covers signals and
+  stays restorable, alone: any other reason counts as deliberate.
 - Live session entries also carry `name` (the `/rename` or `--name` value). `claude
   --name X` starts a named session. `/proc/<pid>/environ` of a session gives its
   `GHOSTTY_SURFACE_ID`, i.e. its tab.

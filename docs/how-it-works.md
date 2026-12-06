@@ -8,7 +8,8 @@
   records a session the plugin was loaded into after it started. A `SessionEnd` hook
   records how it ended. Non-interactive runs (`claude -p`, the SDK) are ignored.
 - A session is **interrupted** when its process is gone without a deliberate exit
-  (`/exit`, `/clear`, logout, `cc-ghostty close`). Killed processes (SIGHUP, SIGTERM,
+  (`/exit`, `/clear`, `/resume` to another conversation, logout, `cc-ghostty close`):
+  ended by a signal, or with no end recorded at all. Killed processes (SIGHUP, SIGTERM,
   SIGKILL) count as interrupted.
 - A crash and a closed tab look alike (Ghostty sends SIGHUP either way), but only a
   crash takes Ghostty down. Each record keeps the Ghostty process it ran under (pid and

@@ -39,6 +39,26 @@ def test_from_registry_keeps_killed_sessions_only(isolated_home):
     assert [(c.session_id, c.title) for c in candidates] == [("killed", "api")]
 
 
+@pytest.mark.parametrize("reason", ["resume", "clear", "logout", "a_later_reason"])
+def test_a_session_left_for_any_reason_but_a_signal_is_not_restored(
+    isolated_home, reason
+):
+    _dead_record("left", "/repo", ended_at=time.time(), end_reason=reason)
+
+    assert restore.from_registry(since=0) == []
+    assert restore.from_registry(since=0, closed=True) == []
+    assert restore.from_transcripts(since=0, config_dirs=[None]) == []
+
+
+def test_a_signalled_session_and_one_with_no_end_are_restored(isolated_home):
+    _dead_record("signalled", "/repo", ended_at=time.time(), end_reason="other")
+    _dead_record("no-end", "/repo")
+
+    found = restore.from_registry(since=0)
+
+    assert sorted(c.session_id for c in found) == ["no-end", "signalled"]
+
+
 def test_from_registry_skips_sessions_live_in_claude_registry(isolated_home):
     import json
     import os
