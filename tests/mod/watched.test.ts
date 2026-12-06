@@ -82,6 +82,10 @@ const ROWS: [string, boolean][] = [
   ['git grep -n -e --watch', false],
   ['echo --watch', false],
   ['git status', false],
+  ['gh pr checks 12 --watch', false],
+  ['gh pr checks 12 --watch --fail-fast', false],
+  ['gh run watch 4242 --exit-status', false],
+  ['gh auth login', true],
 
   ['timeout 30 npm run dev', false],
   ['timeout -s INT 30 tail -f log', false],
@@ -207,6 +211,15 @@ test('run_commands_also asks for its commands only', { options: { run_commands_a
   await $.tool.call({ tool: 'Bash', command: 'just serve-docs' })
 
   expect(asked).toEqual(['Where should `just serve --port 3` run?'])
+})
+
+test('a command Claude runs in the background is not asked about', async ($, on) => {
+  const asked = session(on)
+
+  const done = await $.tool.call({ tool: 'Bash', command: 'npm run dev', run_in_background: true })
+
+  expect(asked).toEqual([])
+  expect(done.result).toBe('ran here')
 })
 
 test('a command run here once is not asked about again', async ($, on) => {

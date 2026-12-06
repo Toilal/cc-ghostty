@@ -110,6 +110,10 @@ const FORWARDERS = new Set(['npm', 'pnpm', 'yarn', 'bun', 'cargo', 'nx', 'turbo'
  * is no option. */
 const TEXT_PROGRAMS = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'echo', 'printf', 'git'])
 
+/** Programs whose `--watch` follows a run until it ends, then exits: what it prints
+ * is the answer Claude waits for (`gh pr checks --watch`). */
+const WAITS = new Set(['gh'])
+
 /** The words of `args` the program `name` may read as its options. */
 function optionWords(name: string, args: readonly string[]): readonly string[] {
   const end = args.indexOf('--')
@@ -225,7 +229,7 @@ function watchedSimple(command: readonly string[], then: readonly (readonly stri
   if (hasOption(args, ['--help', '--version']) || then.some(ends)) return false
   const program = /^python[0-9.]*$/.test(name) ? 'python' : name
   if (RULES.get(program)?.(args)) return true
-  return !TEXT_PROGRAMS.has(name) && watching(optionWords(name, args))
+  return !TEXT_PROGRAMS.has(name) && !WAITS.has(name) && watching(optionWords(name, args))
 }
 
 /** Whether a command line runs a command that keeps running, is watched or needs a

@@ -214,9 +214,10 @@ export const register: Register = (on, options) => {
   // Once Bash's own permission check let the command run: a pane runs it as allowed.
   // The call run_in_terminal makes ends here, nothing run.
   on('tool.run', { tool: 'Bash' }, async ($, e, next) => {
-    const call = e as unknown as { command?: unknown; description?: unknown }
+    const call = e as unknown as { command?: unknown; description?: unknown; run_in_background?: unknown }
     if (isTerminalCheck($.plugin.name, next.origin, call.description)) return { result: checkedForTerminal(call.command) }
-    if (e.agentId !== undefined) return next(e)
+    // Claude already keeps a background command out of the way, and reads its output.
+    if (e.agentId !== undefined || call.run_in_background === true) return next(e)
     const deny = await bashInTerminal($, s, o, call.command)
     return deny === undefined ? next(e) : { deny }
   }).catch(($, e, next) => next(e))
