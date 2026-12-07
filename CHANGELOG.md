@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.14.1 (2026-12-07)
+
+### Bug Fixes
+
+- A new session is named even when another plugin keeps classic.SessionStart from cc-tty
+  ([`2fb9932`](https://github.com/Toilal/cc-tty/commit/2fb993255111f36e2ebfa81687bb1ed1646f75ca))
+
+
 ## v0.14.0 (2026-12-07)
 
 ### Bug Fixes
