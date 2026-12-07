@@ -1,6 +1,6 @@
 ---
 name: demo-video
-description: "Record the cc-ghostty demo and edit it into the README promo video (MP4 and GIF), or update that video for a new take, new pacing or a new feature. Use when the user asks to (re)record the demo, to (re)do the video's montage, to change its captions, frames, notes or speed, or to show a new feature in it: 'refais la vidéo', 'refais le montage', 'nouvelle capture de la démo', 'mets à jour la vidéo', 'ça va trop vite', 'ajoute un encadré sur…', 'redo the demo video'."
+description: "Record the cc-tty demo and edit it into the README promo video (MP4 and GIF), or update that video for a new take, new pacing or a new feature. Use when the user asks to (re)record the demo, to (re)do the video's montage, to change its captions, frames, notes or speed, or to show a new feature in it: 'refais la vidéo', 'refais le montage', 'nouvelle capture de la démo', 'mets à jour la vidéo', 'ça va trop vite', 'ajoute un encadré sur…', 'redo the demo video'."
 allowed-tools: ["Bash(/usr/bin/python3 video/record.py:*)", "Bash(LC_ALL=C uv run --with pillow --with numpy python video/plan.py:*)", "Bash(LC_ALL=C uv run --with pillow --with numpy python video/build.py:*)", "Bash(LC_ALL=C uv run --with pillow --with numpy python video/measure.py:*)", "Bash(ffmpeg:*)", "Bash(ffprobe:*)", "Read", "Edit", "Write"]
 ---
 
@@ -11,7 +11,7 @@ promo video: an intro card, then one scene per caption, an outro card. A scene
 opens on its caption full screen, long enough to read it (`reading_time`, 3.5 to
 5.5 s by word count); the caption then shrinks to the right while the take's window
 slides in (`TRANSITION`); the take plays, sped up where nothing happens, with orange
-frames and notes on what cc-ghostty does, and rests on its last frame
+frames and notes on what cc-tty does, and rests on its last frame
 (`SCENE_REST`) before fading (`SCENE_FADE`) into the next scene. Each scene adds
 about 9 s to the take's own edited length.
 
@@ -19,15 +19,15 @@ about 9 s to the take's own edited length.
 | --- | --- |
 | `record.py` | Plays the script in a headless GNOME Shell and records it. Writes `out/take.mp4` (cropped to the window), `out/take.raw.mkv` (the whole monitor), `out/take.marks.json` (every key typed and what followed, timed), `out/take.shell.log` and `out/take.gst.log`. |
 | `plan.py` | Writes `capture.json` from the marks and the take's frames: speeds, captions, frames and notes. |
-| `build.py` | The look (cards, captions, notes, layout) and the ffmpeg pipeline. Writes `out/cc-ghostty-demo.mp4` and `.gif`. |
+| `build.py` | The look (cards, captions, notes, layout) and the ffmpeg pipeline. Writes `out/cc-tty-demo.mp4` and `.gif`. |
 | `capture.json` | Everything tied to one take, in seconds and pixels **of the take**. Its keys are described in `video/README.md`. A new take needs a new `capture.json`, never a new `build.py`. |
 | `measure.py`, `redact.py` | Only for a take recorded by hand (see "A take recorded by hand"). |
 
 The demo lives on the `demo` branch (orphan: the plugin's branches hold none of
-it), checked out in the worktree `.claude/worktrees/demo` of the cc-ghostty
+it), checked out in the worktree `.claude/worktrees/demo` of the cc-tty
 repository; create it with `git worktree add .claude/worktrees/demo demo` from the
 main checkout if it is missing. The take runs the plugin of the main checkout
-(`develop`), or of `CC_GHOSTTY_PLUGIN`.
+(`develop`), or of `CC_TTY_PLUGIN`.
 
 Every command below runs **from the demo worktree's root**, exactly as written:
 `record.py` with the system Python (`/usr/bin/python3`, which has PyGObject),
@@ -38,8 +38,8 @@ ffmpeg's decimals) through `uv run --with pillow --with numpy python`.
 
 1. **The take never touches the user's desktop or settings.** `record.py` runs its
    GNOME Shell on a private D-Bus session bus, started with the demo's HOME
-   (`/dev/shm/cc-ghostty-demo`) and runtime directory
-   (`/dev/shm/cc-ghostty-demo/.run`), with no `DISPLAY`. Every service that bus starts
+   (`/dev/shm/cc-tty-demo`) and runtime directory
+   (`/dev/shm/cc-tty-demo/.run`), with no `DISPLAY`. Every service that bus starts
    on demand (dconf, the accessibility bus, gvfs, portals, evolution, goa…) inherits
    that environment. Never run the demo's GNOME Shell, Ghostty, `gsettings` or
    `gdbus` another way: with the user's environment, these services write the
@@ -77,12 +77,12 @@ follows Claude's pace. It prints each mark as it goes. It needs `gnome-shell`,
 `ghostty`, `gst-launch-1.0` (with `pipewiresrc` and `jpegenc`), `ffmpeg` (with
 `libx264`), `dbus-run-session` and claude-switch.
 
-The demo runs on the claude-switch profile `cc-ghostty-demo` (`--profile`).
+The demo runs on the claude-switch profile `cc-tty-demo` (`--profile`).
 `record.py` checks it with `claude-acc doctor` first. When the profile is "offline"
 (an expired access token reads as "API unreachable"), it refreshes the token with a
 `claude -p` on that profile. A missing or signed-out profile needs
-`claude-acc add cc-ghostty-demo` or `claude-acc login cc-ghostty-demo`, which only
-the user can run (suggest `! claude-acc login cc-ghostty-demo`).
+`claude-acc add cc-tty-demo` or `claude-acc login cc-tty-demo`, which only
+the user can run (suggest `! claude-acc login cc-tty-demo`).
 
 Record when the account's limits are fresh: past most of a weekly or 5-hour limit,
 Claude Code writes "You've used N% of your … limit" in the prompt's footer, and no
@@ -125,10 +125,10 @@ take, the number of segments, the edited length and the number of frames. Aim at
 LC_ALL=C uv run --with pillow --with numpy python video/build.py video/out/take.mp4
 ```
 
-It writes `video/out/cc-ghostty-demo.mp4` and `.gif`. Check the edit twice:
+It writes `video/out/cc-tty-demo.mp4` and `.gif`. Check the edit twice:
 
 - **The whole video**, one frame a second (as in step 2, on
-  `video/out/cc-ghostty-demo.mp4`, `tile=8x14`): the captions follow the
+  `video/out/cc-tty-demo.mp4`, `tile=8x14`): the captions follow the
   scenes, nothing is too fast to read or too slow, the cards are complete.
 - **Every frame and note at full size**: take each highlight of `capture.json`
   (`from`, `to`, in take seconds), map its middle to the edited video's time
@@ -142,13 +142,13 @@ Fix the cause in `plan.py` (or `build.py` for the look), never by editing
 
 ### 5. Deliver
 
-1. Copy `video/out/cc-ghostty-demo.mp4` and `.gif` into `media/` of the
+1. Copy `video/out/cc-tty-demo.mp4` and `.gif` into `media/` of the
    `gh-pages` worktree (`../gh-pages` from here; create it with
    `git worktree add .claude/worktrees/gh-pages gh-pages` from the main checkout if
    it is missing). The site plays the MP4, the README shows the GIF from there.
 2. Replace `media/poster.jpg` (1280×720, the site shows it before the video plays)
    with a frame of the new video where the band shows every session:
-   `ffmpeg -ss T -i video/out/cc-ghostty-demo.mp4 -frames:v 1 -q:v 3 ../gh-pages/media/poster.jpg`.
+   `ffmpeg -ss T -i video/out/cc-tty-demo.mp4 -frames:v 1 -q:v 3 ../gh-pages/media/poster.jpg`.
 3. Tell the user the video's path, its length, what it shows, and what is left
    uncommitted: `video/capture.json` (and `plan.py`, `build.py`, `record.py` if
    changed) on `demo`, the media on `gh-pages`. Never commit `out/`.
@@ -157,16 +157,16 @@ Fix the cause in `plan.py` (or `build.py` for the look), never by editing
 
 The demo:
 
-- The demo's HOME is in `/dev/shm`, out of `/tmp`: cc-ghostty takes repositories
+- The demo's HOME is in `/dev/shm`, out of `/tmp`: cc-tty takes repositories
   in temporary directories for scratchpads and never hands them over.
 - The workspace is built anew for each take (`setup.sh`): the main session
-  is `cc-ghostty`, started with `--name` (cc-ghostty would otherwise name it with a
+  is `cc-tty`, started with `--name` (cc-tty would otherwise name it with a
   `/rename` the take shows). The sessions may edit and run Bash without asking
   (`settings.local.json`). The demo's CLAUDE.md keeps them from starting servers:
   the `run_commands` question would stop them.
 - A task, and the answer to a question, must stay in its session's repository.
   Work on another one (the Order button lives in `web`, not `design`) makes
-  cc-ghostty ask where to run it: a second question the take never answers.
+  cc-tty ask where to run it: a second question the take never answers.
 - A session given its task by hand-over asks its questions to the session that
   handed it over (`report_back` needs-decision), not in its own tab. So the
   question Ctrl+↑ answers comes from a session given its task directly (`ASKING`).
@@ -182,7 +182,7 @@ The demo:
 - The window's title names the tab shown (`✳ api`; `◐ api` at work: its first
   character is Claude's state). `record.py` reads it through GNOME Shell's
   Introspect API to know where a key took it. A session's state is `-` in
-  `cc-ghostty ps` until the mod has seen it change.
+  `cc-tty ps` until the mod has seen it change.
 
 Nothing but the demo:
 
@@ -210,7 +210,7 @@ The recording:
   window's shadow fades into the wallpaper: a threshold too high cuts its title bar.
 
 When a take fails: its log says the last mark, `take.marks.json` how far it went,
-the transcripts under `/dev/shm/cc-ghostty-demo/.claude/projects/` what each session
+the transcripts under `/dev/shm/cc-tty-demo/.claude/projects/` what each session
 got and did. To see a take still being written, decode the whole `.raw.mkv`
 (`-update 1`): it has no index to seek in.
 
@@ -265,9 +265,9 @@ they name one). There are no marks, so `capture.json` is written by hand:
    - `redact`: every personal text, as a template: its length `chars`, a `what`
      describing it **without quoting it**, a time `at` where it shows on one line,
      the top-left `x`, `y` of its first character. Blur what makes a path personal,
-     keep what tells the story (`cc-ghostty/api`).
-   - `segments` covering the whole take in order: speed 1 when cc-ghostty acts,
+     keep what tells the story (`cc-tty/api`).
+   - `segments` covering the whole take in order: speed 1 when cc-tty acts,
      2-2.5 while a pane starts, 4-6 while Claude thinks, up to 30 across a long wait.
    - `captions`, 4 or 5, in English, about what the user gets; `highlights`, one per
-     thing cc-ghostty did, the note beside what it points at.
+     thing cc-tty did, the note beside what it points at.
 4. Then steps 4 and 5 above.

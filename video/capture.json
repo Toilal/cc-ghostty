@@ -213,8 +213,8 @@
     18,
     171
    ],
-   "label": "Work on api, from cc-ghostty",
-   "note": "cc-ghostty asks where it should run"
+   "label": "Work on api, from cc-tty",
+   "note": "cc-tty asks where it should run"
   },
   {
    "from": 60.41,
@@ -282,7 +282,7 @@
     499
    ],
    "label": "Ctrl →",
-   "note": "cc-ghostty: the next session"
+   "note": "cc-tty: the next session"
   },
   {
    "from": 90.67,
@@ -333,7 +333,7 @@
     499
    ],
    "label": "Ctrl →",
-   "note": "cc-ghostty: the next session"
+   "note": "cc-tty: the next session"
   },
   {
    "from": 102.83,

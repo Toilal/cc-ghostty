@@ -3,7 +3,7 @@ arrow comes back around.
 
     uv run --with pillow python icon/build.py [--out PATH]
 
-It writes `.claude-plugin/icon.png` of the cc-ghostty checkout: `CC_GHOSTTY_PLUGIN`,
+It writes `plugin/icon.png` of the cc-tty checkout: `CC_TTY_PLUGIN`,
 else the main worktree of this repository, where `develop` is checked out.
 """
 
@@ -26,7 +26,7 @@ MONO_BOLD = "/usr/share/fonts/truetype/ubuntu/UbuntuMono-B.ttf"
 
 
 def plugin_checkout() -> Path:
-    if path := os.environ.get("CC_GHOSTTY_PLUGIN"):
+    if path := os.environ.get("CC_TTY_PLUGIN"):
         return Path(path).resolve()
     common = subprocess.run(
         ["git", "-C", str(Path(__file__).parent), "rev-parse",
@@ -123,7 +123,7 @@ def build(out: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--out", type=Path, default=ROOT / ".claude-plugin/icon.png")
+    parser.add_argument("--out", type=Path, default=ROOT / "plugin" / "icon.png")
     build(parser.parse_args().out)
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the demo workspace, `cc-ghostty/` (the main session's folder, hence its name):
+# Builds the demo workspace, `cc-tty/` (the main session's folder, hence its name):
 # one git repository per project, with a short history and a `demo-start` tag. Run it
 # again to start a new take from scratch. Built here by default, or in the folder given,
 # which gets the workspace's own files too (`record.py` builds it out of this repository,
@@ -7,7 +7,7 @@
 set -euo pipefail
 
 demo="$(cd "$(dirname "$0")" && pwd)"
-workspace="${1:-$demo/cc-ghostty}"
+workspace="${1:-$demo/cc-tty}"
 
 export GIT_AUTHOR_NAME="Brewly Dev" GIT_AUTHOR_EMAIL="dev@brewly.example"
 export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
@@ -28,10 +28,10 @@ project() {
 }
 
 mkdir -p "$workspace"
-if [ "$(cd "$workspace" && pwd)" != "$demo/cc-ghostty" ]; then
+if [ "$(cd "$workspace" && pwd)" != "$demo/cc-tty" ]; then
   mkdir -p "$workspace/.claude"
-  cp "$demo/cc-ghostty/README.md" "$workspace/"
-  cp "$demo/cc-ghostty/.claude/CLAUDE.md" "$workspace/.claude/"
+  cp "$demo/cc-tty/README.md" "$workspace/"
+  cp "$demo/cc-tty/.claude/CLAUDE.md" "$workspace/.claude/"
 fi
 
 project api
@@ -50,14 +50,14 @@ for name in api web design; do
   git -C "$workspace/$name" tag demo-start
 done
 
-# Lets the demo's sessions run cc-ghostty without a permission prompt, whatever path
+# Lets the demo's sessions run cc-tty without a permission prompt, whatever path
 # their account loads the plugin from.
-plugin="${CC_GHOSTTY_PLUGIN:-$(dirname "$(git -C "$demo" rev-parse --path-format=absolute --git-common-dir)")}"
+plugin="${CC_TTY_PLUGIN:-$(dirname "$(git -C "$demo" rev-parse --path-format=absolute --git-common-dir)")/plugin}"
 rules=""
-for root in "$plugin" "$HOME"/.claude/skills/cc-ghostty "${CLAUDE_CONFIG_DIR:-}"/skills/cc-ghostty \
-  "$HOME"/.claude-switch/accounts/*/skills/cc-ghostty; do
-  [ -e "$root/bin/cc-ghostty" ] || continue
-  rules+="${rules:+, }\"Bash(python3 $root/bin/cc-ghostty:*)\""
+for root in "$plugin" "$HOME"/.claude/skills/cc-tty "${CLAUDE_CONFIG_DIR:-}"/skills/cc-tty \
+  "$HOME"/.claude-switch/accounts/*/skills/cc-tty; do
+  [ -e "$root/scripts/cc-tty" ] || continue
+  rules+="${rules:+, }\"Bash(python3 $root/scripts/cc-tty:*)\""
 done
 for dir in "$workspace" "$workspace"/{api,web,design}; do
   mkdir -p "$dir/.claude"

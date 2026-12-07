@@ -14,8 +14,8 @@ GStreamer encodes; ffmpeg then crops the take to Ghostty's window, the only one 
 it.
 
 Claude runs on the account of a claude-switch profile of its own (`--profile`), with
-a HOME of its own (`/dev/shm/cc-ghostty-demo`): its sessions, cc-ghostty's records
-and the workspace (`~/cc-ghostty`) stay apart from the user's, whose sessions would
+a HOME of its own (`/dev/shm/cc-tty-demo`): its sessions, cc-tty's records
+and the workspace (`~/cc-tty`) stay apart from the user's, whose sessions would
 show on the band and take the names the demo's should get. Nothing but the demo
 shows: no notification, no update, no tip, none of Claude Code's built-in extras.
 
@@ -41,9 +41,9 @@ DEMO = Path(__file__).resolve().parent.parent
 
 
 def plugin_checkout() -> Path:
-    """The cc-ghostty checkout the demo runs: `CC_GHOSTTY_PLUGIN`, else the main
+    """The cc-tty checkout the demo runs: `CC_TTY_PLUGIN`, else the main
     worktree of this repository, where `develop` is checked out."""
-    if path := os.environ.get("CC_GHOSTTY_PLUGIN"):
+    if path := os.environ.get("CC_TTY_PLUGIN"):
         return Path(path).resolve()
     common = subprocess.run(
         ["git", "-C", str(DEMO), "rev-parse", "--path-format=absolute",
@@ -54,26 +54,27 @@ def plugin_checkout() -> Path:
 
 
 REPO = plugin_checkout()
-if not (REPO / ".claude-plugin" / "plugin.json").exists():
-    sys.exit(f"record.py: no cc-ghostty plugin in {REPO}: set CC_GHOSTTY_PLUGIN")
+PLUGIN = REPO / "plugin"
+if not (PLUGIN / ".claude-plugin" / "plugin.json").exists():
+    sys.exit(f"record.py: no cc-tty plugin in {PLUGIN}: set CC_TTY_PLUGIN")
 # Out of the user's home: Claude shows the paths it works in, which then tell nothing
-# of the user. Out of the temporary directories too, whose repositories cc-ghostty
+# of the user. Out of the temporary directories too, whose repositories cc-tty
 # takes for scratchpads and never hands over.
-HOME = Path("/dev/shm/cc-ghostty-demo")
-# The profile, seen from the demo's HOME: Claude shows cc-ghostty's path, under it.
+HOME = Path("/dev/shm/cc-tty-demo")
+# The profile, seen from the demo's HOME: Claude shows cc-tty's path, under it.
 CONFIG_LINK = HOME / ".claude"
-WORKSPACE = HOME / "cc-ghostty"
+WORKSPACE = HOME / "cc-tty"
 PROJECTS = ("api", "web", "design")
 TABS = (WORKSPACE.name, *PROJECTS)
 PROFILES = Path.home() / ".claude-switch" / "accounts"
-PANE_CONFIG = HOME / ".local" / "state" / "cc-ghostty" / "ghostty-pane.conf"
+PANE_CONFIG = HOME / ".local" / "state" / "cc-tty" / "ghostty-pane.conf"
 # The user's sockets (Wayland, PipeWire, the accessibility bus) live in theirs: a
 # service of the demo's bus opening its own there would take the place of the
 # desktop's.
 RUNTIME = HOME / ".run"
 USER_RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
-# How Claude Code knows cc-ghostty linked into a profile's skills, its options' key.
-PLUGIN_ID = "ghostty@skills-dir"
+# How Claude Code knows cc-tty linked into a profile's skills, its options' key.
+PLUGIN_ID = "cc-tty@skills-dir"
 
 MAIN = WORKSPACE.name
 OPEN_PROMPT = (
@@ -127,10 +128,10 @@ resize-overlay = never
 """
 # GNOME Shell's top bar, left out of the crop.
 TOP_BAR = 40
-CC_GHOSTTY = [sys.executable, str(REPO / "bin" / "cc-ghostty")]
+CC_TTY = [sys.executable, str(PLUGIN / "scripts" / "cc-tty")]
 
-PRIVATE_BUS_ENV = "CC_GHOSTTY_DEMO_BUS"
-WAYLAND_DISPLAY = "cc-ghostty-demo"
+PRIVATE_BUS_ENV = "CC_TTY_DEMO_BUS"
+WAYLAND_DISPLAY = "cc-tty-demo"
 
 KEY_RETURN = 0xFF0D
 KEY_ESCAPE = 0xFF1B
@@ -153,7 +154,7 @@ SHELL_ENV_DROP = (
 )
 
 
-profile = PROFILES / "cc-ghostty-demo"
+profile = PROFILES / "cc-tty-demo"
 
 
 def demo_env() -> dict[str, str]:
@@ -163,7 +164,7 @@ def demo_env() -> dict[str, str]:
     env = {
         k: v
         for k, v in os.environ.items()
-        if k not in SHELL_ENV_DROP and not k.startswith(("CLAUDE", "CC_GHOSTTY_"))
+        if k not in SHELL_ENV_DROP and not k.startswith(("CLAUDE", "CC_TTY_"))
     }
     path = env.get("PATH", "").split(os.pathsep)
     env.update(
@@ -329,10 +330,10 @@ def stop_strays() -> None:
 
 
 def prepare() -> None:
-    """A HOME made anew (workspace, cc-ghostty's records, Ghostty's and GNOME's
+    """A HOME made anew (workspace, cc-tty's records, Ghostty's and GNOME's
     settings), and the profile set to start in the workspace with no question and
-    cc-ghostty's options at their defaults: onboarding done, the workspace trusted,
-    cc-ghostty loaded from this repository."""
+    cc-tty's options at their defaults: onboarding done, the workspace trusted,
+    cc-tty loaded from this repository."""
     shutil.rmtree(HOME, ignore_errors=True)
     make_runtime()
     CONFIG_LINK.symlink_to(profile)
@@ -354,12 +355,12 @@ def prepare() -> None:
         rules = json.loads(local.read_text())
         rules["permissions"]["allow"] += ["Edit", "Write", "Bash"]
         local.write_text(json.dumps(rules, indent=2))
-    plugin = profile / "skills" / "cc-ghostty"
+    plugin = profile / "skills" / "cc-tty"
     if not plugin.exists():
         plugin.parent.mkdir(parents=True, exist_ok=True)
-        plugin.symlink_to(REPO)
-    elif plugin.resolve() != REPO:
-        sys.exit(f"record.py: {plugin} is not {REPO}")
+        plugin.symlink_to(PLUGIN)
+    elif plugin.resolve() != PLUGIN:
+        sys.exit(f"record.py: {plugin} is not {PLUGIN}")
     settings_file = profile / "settings.json"
     settings = json.loads(settings_file.read_text()) if settings_file.exists() else {}
     settings.get("pluginConfigs", {}).pop(PLUGIN_ID, None)
@@ -621,7 +622,7 @@ class Desktop:
 
 def sessions() -> list[dict[str, object]]:
     done = subprocess.run(
-        [*CC_GHOSTTY, "ps", "--json"],
+        [*CC_TTY, "ps", "--json"],
         env=demo_env(),
         capture_output=True,
         text=True,
@@ -738,7 +739,7 @@ def play(desktop: Desktop, output: Path, framerate: int, takes: list[Take]) -> N
     a take that fails keeps its marks."""
     desktop.key(KEY_ESCAPE)
     started = time.time()
-    # As on a desktop: one Ghostty instance, owning its D-Bus name (cc-ghostty opens
+    # As on a desktop: one Ghostty instance, owning its D-Bus name (cc-tty opens
     # tabs and brings them to the front through it), which opens the window. Started
     # with `-e`, Ghostty would own no name.
     subprocess.Popen(
@@ -748,7 +749,7 @@ def play(desktop: Desktop, output: Path, framerate: int, takes: list[Take]) -> N
         stderr=subprocess.DEVNULL,
     )
     wait_until(lambda: desktop.bus.owned("com.mitchellh.ghostty"), 30, "Ghostty")
-    # Named at start: cc-ghostty would name it with a /rename the take would show.
+    # Named at start: cc-tty would name it with a /rename the take would show.
     subprocess.run(
         [
             "ghostty",

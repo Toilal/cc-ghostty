@@ -1,6 +1,6 @@
-/cc-ghostty/*
-!/cc-ghostty/README.md
-!/cc-ghostty/.claude/
-/cc-ghostty/.claude/*
-!/cc-ghostty/.claude/CLAUDE.md
+/cc-tty/*
+!/cc-tty/README.md
+!/cc-tty/.claude/
+/cc-tty/.claude/*
+!/cc-tty/.claude/CLAUDE.md
 __pycache__/

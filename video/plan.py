@@ -21,7 +21,7 @@ import numpy as np
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-MAIN = "cc-ghostty"
+MAIN = "cc-tty"
 PROJECTS = ("api", "web", "design")
 ASKING = "design"
 TABS = (MAIN, *PROJECTS)
@@ -441,7 +441,7 @@ class Plan:
     def opening(self) -> None:
         """The plan opening each tab with its pane, a frame on each tab.
 
-        A tab cc-ghostty opens is titled `Ghostty`, then `▶ NAME` (its launcher, the
+        A tab cc-tty opens is titled `Ghostty`, then `▶ NAME` (its launcher, the
         tab drawn) until Claude names it."""
         sent = next(m["at"] for m in self.marks if m["what"] == "sent")
         handover = next(
@@ -511,8 +511,8 @@ class Plan:
                 asked,
                 choice + 0.4,
                 box,
-                "Work on api, from cc-ghostty",
-                "cc-ghostty asks where it should run",
+                "Work on api, from cc-tty",
+                "cc-tty asks where it should run",
                 chip_above(box),
             )
         api = tab_box(TABS.index("api"), len(TABS), self.width)

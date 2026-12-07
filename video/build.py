@@ -196,8 +196,10 @@ def header() -> Image.Image:
     """The panel's header, alone."""
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    draw.text((PANEL_X, 62), "cc-ghostty", font=font("B", 34), fill=TEXT)
-    draw.text((PANEL_X, 104), "Claude Code × Ghostty", font=font("R", 19), fill=ORANGE)
+    draw.text((PANEL_X, 62), "cc-tty", font=font("B", 34), fill=TEXT)
+    draw.text(
+        (PANEL_X, 104), "Claude Code × your terminal", font=font("R", 19), fill=ORANGE
+    )
     return img
 
 
@@ -350,11 +352,11 @@ def centered(draw, y: int, text: str, fnt, fill) -> None:
 def intro() -> Image.Image:
     img = gradient()
     draw = ImageDraw.Draw(img)
-    centered(draw, 250, "cc-ghostty", font("B", 92), TEXT)
+    centered(draw, 250, "cc-tty", font("B", 92), TEXT)
     centered(
         draw,
         372,
-        "Your Claude Code sessions, at home in Ghostty",
+        "Your Claude Code sessions, at home in your terminal",
         font("R", 32),
         ORANGE,
     )
@@ -371,10 +373,10 @@ def intro() -> Image.Image:
 def outro() -> Image.Image:
     img = gradient()
     draw = ImageDraw.Draw(img)
-    draw.text((110, 84), "cc-ghostty", font=font("B", 64), fill=TEXT)
+    draw.text((110, 84), "cc-tty", font=font("B", 64), fill=TEXT)
     draw.text(
         (112, 166),
-        "Claude Code × Ghostty · Linux & macOS",
+        "Claude Code × your terminal · Ghostty on Linux & macOS",
         font=font("R", 26),
         fill=ORANGE,
     )
@@ -390,15 +392,13 @@ def outro() -> Image.Image:
     draw.rounded_rectangle((x0, y0, W - 70, y0 + 112), 12, fill=CODE_BG)
     draw.text(
         (x0 + 24, y0 + 26),
-        "/plugin marketplace add Toilal/cc-ghostty",
+        "/plugin marketplace add Toilal/cc-tty",
         font=mono,
         fill=TEXT,
     )
+    draw.text((x0 + 24, y0 + 64), "/plugin install cc-tty@cc-tty", font=mono, fill=TEXT)
     draw.text(
-        (x0 + 24, y0 + 64), "/plugin install ghostty@cc-ghostty", font=mono, fill=TEXT
-    )
-    draw.text(
-        (x0, y0 + 140), "github.com/Toilal/cc-ghostty", font=font("M", 24), fill=ORANGE
+        (x0, y0 + 140), "github.com/Toilal/cc-tty", font=font("M", 24), fill=ORANGE
     )
     return img
 
@@ -775,7 +775,7 @@ def main() -> None:
         )
         scenes.append((clip, clip_length, starts[i], ends[i]))
     length = assemble(out / "comp.mp4", scenes, out / "scenes.mp4")
-    video, animation = out / "cc-ghostty-demo.mp4", out / "cc-ghostty-demo.gif"
+    video, animation = out / "cc-tty-demo.mp4", out / "cc-tty-demo.gif"
     bookend(out / "scenes.mp4", length, assets, video)
     gif(video, animation)
     print(f"{video} ({float(probe(video, 'format=duration')[0]):.1f} s)\n{animation}")
