@@ -19,13 +19,18 @@ lists them all under your prompt, a dot each in its state's color, and takes you
 the one that needs you in one key. Each session stays on its own repository, tabs and
 dev servers open from one prompt, and when the terminal crashes, they all come back.
 
-**Terminals:** cc-tty drives the terminal through one backend per terminal and platform.
-[Ghostty](https://ghostty.org) is the reference, and today the only one supported, on
-Linux and macOS; the backend interface is open to others (GNOME Terminal, Windows
-Terminal…), and contributions are welcome. Outside a supported terminal, the plugin
-stays out of the way.
-
 *An unofficial plugin, not affiliated with the Ghostty project.*
+
+## Supported terminals
+
+| Terminal | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| [Ghostty](https://ghostty.org) (the reference) | ✅ 1.4+ (GTK), through D-Bus | ✅ 1.3+, through AppleScript | – |
+
+cc-tty drives the terminal through one backend per terminal and platform. The
+[backend interface](https://github.com/Toilal/cc-tty/blob/main/plugin/src/cc_tty/terminals/__init__.py)
+is open to others (GNOME Terminal, Windows Terminal…), and contributions are welcome.
+Outside a supported terminal, the plugin stays out of the way.
 
 ## Install
 
