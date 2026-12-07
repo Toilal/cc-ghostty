@@ -15,7 +15,7 @@
 | `run_commands` | `ask`, `here`, `pane-right`, `pane-down`, `pane-left`, `pane-up`, `tab` | where a command Claude starts that keeps running or needs you runs: ask each time, in the session as without the plugin, or without asking in a pane on that side or a new tab |
 | `run_commands_also` | `[]` (a list of commands) | commands `run_commands` handles beside those cc-tty knows, each by its first words: `just serve` covers `just serve --port 3`, not `just serve-docs` ([details](how-it-works.md#commands-to-watch-or-answer)) |
 | `run_commands_never` | `[]` (a list of commands) | commands Claude always runs in its session, each by its first words (`ssh`); they win over `run_commands_also` |
-| `same_account` | `false`, `true` | the Claude sessions cc-tty opens start on the account of the session opening them, rather than on the one a new terminal would pick in their directory ([details](how-it-works.md#account-of-new-sessions)) |
+| `same_account` | `false`, `true` | the Claude sessions and commands cc-tty opens start on the account of the session opening them, rather than on the one a new terminal would pick in their directory ([details](how-it-works.md#account-of-new-sessions)) |
 
 Set them in Claude Code with `/plugin configure cc-tty@cc-tty`, or in `/plugin`:
 **Installed**, the plugin, **Configure options**. From a shell:

@@ -32,12 +32,12 @@ import shlex
 import subprocess
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from cc_tty import procs, registry, selfcmd, state
+from cc_tty import claude, procs, registry, selfcmd, state
 
 TITLE_PREFIX = "▶ "
 EXITED = "exited"
@@ -83,6 +83,9 @@ class RunRecord:
     restored_at: float | None = None
     # The first prompt of a Claude tab, until its session has taken it.
     prompt: str | None = None
+    # The Claude account a command tab runs on (`delegate.pinned_account`): a tab
+    # gets the terminal's environment, not that of the session opening it.
+    account: str | None = None
     other: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @property
@@ -178,6 +181,7 @@ def create(
     save: bool = True,
     handed_over_by: str | None = None,
     prompt: str | None = None,
+    account: str | None = None,
 ) -> RunRecord:
     record = RunRecord(
         run_id=uuid.uuid4().hex[:12],
@@ -189,6 +193,7 @@ def create(
         config_dir=config_dir,
         handed_over_by=handed_over_by,
         prompt=prompt or None,
+        account=account,
     )
     if save:
         record.save()
@@ -385,11 +390,17 @@ RUN_ID_ENV = "CC_TTY_RUN_ID"
 HANDED_OVER_BY_ENV = "CC_TTY_HANDED_OVER_BY"
 
 
-def command_env(record: RunRecord) -> dict[str, str]:
-    """What the launcher adds to the environment of the record's command."""
-    env = {RUN_ID_ENV: record.run_id}
+def command_env(record: RunRecord, base: Mapping[str, str]) -> dict[str, str]:
+    """The environment of the record's command: `base`, the launcher's, with what
+    the record adds."""
+    env = {**base, RUN_ID_ENV: record.run_id}
     if record.handed_over_by:
         env[HANDED_OVER_BY_ENV] = record.handed_over_by
+    if record.account:
+        env["CLAUDE_CONFIG_DIR"] = record.account
+    elif record.account is not None:
+        env.pop("CLAUDE_CONFIG_DIR", None)
+        env[claude.RUN_DEFAULT_ENV] = "1"
     return env
 
 

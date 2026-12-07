@@ -364,9 +364,11 @@ So cc-tty asks: `direnv exec <dir>` prints `CLAUDE_CONFIG_DIR` when direnv is
 installed, and, when it sets none, your `$SHELL` started interactively in the
 directory (`-i`, so its startup files run) prints it. The tab's command pins what
 they said (none: `claude` starts as is, on the default account, which
-also covers switchers that swap the default account's credentials). With
-claude-switch installed, tabs also run its `claude` wrapper rather than the binary
-first on `PATH`. Switchers that only start Claude through their own command (`ccs`,
+also covers switchers that swap the default account's credentials). A command
+cc-tty runs in a tab or pane (`--run`, `run_in_terminal`, a dev server's pane) gets
+the same account as its `CLAUDE_CONFIG_DIR`, so a `claude` it starts, or that you type
+in the tab afterwards, runs on it. With claude-switch installed, tabs also run its
+`claude` wrapper rather than the binary first on `PATH`. Switchers that only start Claude through their own command (`ccs`,
 `mcc run`, an alias) have nothing to tell a new terminal: use the option below.
 
 The plugin option **Open new sessions on this

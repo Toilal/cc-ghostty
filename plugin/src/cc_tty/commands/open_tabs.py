@@ -114,7 +114,14 @@ def build_plans(tabs: list[Any], save: bool) -> list[TabPlan]:
     plans = []
     for directory, name, prompt, command, pane_specs in specs:
         if command is not None:
-            record = runs.create("command", directory, command, name, save=save)
+            record = runs.create(
+                "command",
+                directory,
+                command,
+                name,
+                save=save,
+                account=delegate.pinned_account(directory),
+            )
         else:
             claude = delegate.claude_command(directory, name)
             record = runs.create(

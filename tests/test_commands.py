@@ -14,7 +14,9 @@ from typing import Any
 import pytest
 
 from cc_tty import (
+    accounts,
     attention,
+    claude,
     procs,
     registry,
     restore,
@@ -345,7 +347,66 @@ def test_the_session_handing_a_task_over_reaches_the_run_record(
 
     (record,) = runs.all_records()
     assert record.handed_over_by == "web-id"
-    assert runs.command_env(record)[runs.HANDED_OVER_BY_ENV] == "web-id"
+    assert runs.command_env(record, {})[runs.HANDED_OVER_BY_ENV] == "web-id"
+
+
+def test_a_command_tab_runs_on_the_account_a_new_terminal_there_picks(
+    isolated_home: Path, fake_backend: FakeBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The session opening it runs on another account than the terminal's default:
+    # the tab gets the terminal's environment, not the session's.
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/work")
+    monkeypatch.setattr(accounts, "new_terminal_config_dir", lambda d: "/cfg/work")
+    repo = _make_repo(isolated_home / "api")
+
+    assert main(["open-tab", str(repo), "--run=claude"]) == 0
+
+    (record,) = runs.all_records()
+    terminal = {"CLAUDE_CONFIG_DIR": "/cfg/perso", "PATH": "/bin"}
+    env = runs.command_env(record, terminal)
+    assert env["CLAUDE_CONFIG_DIR"] == "/cfg/work"
+    assert env["PATH"] == "/bin"
+
+
+def test_a_command_tab_keeps_this_account_when_asked(
+    isolated_home: Path, fake_backend: FakeBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CC_TTY_SAME_ACCOUNT", "1")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/work")
+    monkeypatch.setattr(accounts, "new_terminal_config_dir", lambda d: "/cfg/perso")
+    repo = _make_repo(isolated_home / "api")
+
+    assert main(["open-tab", str(repo), "--run=claude"]) == 0
+
+    (record,) = runs.all_records()
+    assert runs.command_env(record, {})["CLAUDE_CONFIG_DIR"] == "/cfg/work"
+
+
+def test_a_command_tab_kept_on_the_default_account_drops_the_terminal_s(
+    isolated_home: Path, fake_backend: FakeBackend, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CC_TTY_SAME_ACCOUNT", "1")
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    repo = _make_repo(isolated_home / "api")
+
+    assert main(["open-tab", str(repo), "--run=claude"]) == 0
+
+    (record,) = runs.all_records()
+    env = runs.command_env(record, {"CLAUDE_CONFIG_DIR": "/cfg/perso"})
+    assert "CLAUDE_CONFIG_DIR" not in env
+    assert env[claude.RUN_DEFAULT_ENV] == "1"
+
+
+def test_a_command_tab_no_account_switcher_pins_is_left_as_it_is(
+    isolated_home: Path, fake_backend: FakeBackend
+) -> None:
+    repo = _make_repo(isolated_home / "api")
+
+    assert main(["open-tab", str(repo), "--run=npm run dev"]) == 0
+
+    (record,) = runs.all_records()
+    terminal = {"CLAUDE_CONFIG_DIR": "/cfg/perso"}
+    assert runs.command_env(record, terminal)["CLAUDE_CONFIG_DIR"] == "/cfg/perso"
 
 
 def test_a_tab_no_session_handed_over_has_no_reporting_target(
@@ -357,7 +418,7 @@ def test_a_tab_no_session_handed_over_has_no_reporting_target(
 
     (record,) = runs.all_records()
     assert record.handed_over_by is None
-    assert runs.HANDED_OVER_BY_ENV not in runs.command_env(record)
+    assert runs.HANDED_OVER_BY_ENV not in runs.command_env(record, {})
 
 
 @pytest.mark.parametrize(
