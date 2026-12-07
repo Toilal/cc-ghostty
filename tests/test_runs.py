@@ -668,6 +668,16 @@ def _titles(argv: list[str], env: dict[str, str], lines: list[str]) -> list[str]
         os.write(master, line.encode() + b"\r")
         prompts(count)
     os.write(master, b"exit\r")
+    # Read on until the shell is gone: macOS's small pty buffer, once full, would
+    # block it before it reads `exit`.
+    deadline = time.monotonic() + 10
+    while shell.poll() is None and time.monotonic() < deadline:
+        if select.select([master], [], [], 0.1)[0]:
+            try:
+                if not os.read(master, 4096):
+                    break
+            except OSError:
+                break
     shell.wait(timeout=10)
     os.close(master)
     titles = re.findall(rb"\x1b\][02];([^\x07]*)\x07", out)
