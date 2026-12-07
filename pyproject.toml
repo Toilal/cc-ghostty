@@ -77,8 +77,10 @@ name = "pypi"
 url = "https://pypi.org/simple"
 
 [tool.semantic_release]
-# Stay on the 0.x line: without this, the first release is forced to 1.0.0.
+# Stay on the 0.x line: without these, the first release is forced to 1.0.0, and a
+# breaking change jumps to it; on 0.x, it bumps the minor version.
 allow_zero_version = true
+major_on_zero = false
 # Claude Code caches an installed plugin by the version in plugin.json: a release that
 # does not bump it never reaches the users of the plugin.
 version_variables = [
