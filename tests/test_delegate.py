@@ -248,6 +248,31 @@ def test_auto_name_leaves_a_session_in_a_tab_cc_tty_opened(
     assert suggested_name() is None
 
 
+@pytest.mark.parametrize(
+    ("command", "name", "expected"),
+    [
+        ('claude "/autopilot 2435"', "autopilot #2435", "autopilot #2435"),
+        ('claude "/autopilot 2435"', None, "api"),
+    ],
+)
+def test_auto_name_in_a_command_tab_takes_the_tab_s_name(
+    monkeypatch: pytest.MonkeyPatch,
+    isolated_home: Path,
+    command: str,
+    name: str | None,
+    expected: str,
+) -> None:
+    from cc_tty.commands.auto_name import suggested_name
+
+    repo = _make_repo(isolated_home / "api")
+    _write_live_session(isolated_home / ".claude", "me", repo)
+    monkeypatch.setattr(procs, "find_claude_pid", os.getpid)
+    record = runs.create("command", repo, command, name)
+    monkeypatch.setenv(runs.RUN_ID_ENV, record.run_id)
+
+    assert suggested_name() == expected
+
+
 @pytest.mark.parametrize(("source", "named"), [("startup", True), ("resume", False)])
 def test_auto_name_follows_how_the_start_hook_recorded_the_session(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path, source: str, named: bool
