@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>The band of your sessions · cc-ghostty</title>
+  <title>The band of your sessions · cc-tty</title>
   <meta name="description" content="The band of your Claude Code sessions under the prompt in Ghostty: what it shows, the keys that walk it, its options and the automatic switches.">
   <meta name="theme-color" content="#1d1f25">
   <link rel="icon" href="../favicon-32.png" sizes="32x32">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="The band of your sessions · cc-ghostty">
+  <meta property="og:title" content="The band of your sessions · cc-tty">
   <meta property="og:description" content="The band of your Claude Code sessions under the prompt in Ghostty: what it shows, the keys that walk it, its options and the automatic switches.">
-  <meta property="og:image" content="https://toilal.github.io/cc-ghostty/media/social.jpg">
-  <meta property="og:url" content="https://toilal.github.io/cc-ghostty/docs/band.html">
-  <meta property="og:site_name" content="cc-ghostty">
+  <meta property="og:image" content="https://toilal.github.io/cc-tty/media/social.jpg">
+  <meta property="og:url" content="https://toilal.github.io/cc-tty/docs/band.html">
+  <meta property="og:site_name" content="cc-tty">
   <meta property="og:image:alt" content="Claude Code in Ghostty, with one tab per project and each dev server in a pane on the right">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="The band of your sessions · cc-ghostty">
+  <meta name="twitter:title" content="The band of your sessions · cc-tty">
   <meta name="twitter:description" content="The band of your Claude Code sessions under the prompt in Ghostty: what it shows, the keys that walk it, its options and the automatic switches.">
-  <link rel="canonical" href="https://toilal.github.io/cc-ghostty/docs/band.html">
+  <link rel="canonical" href="https://toilal.github.io/cc-tty/docs/band.html">
   <link rel="preload" href="../fonts/ubuntu-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../fonts/ubuntu-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
@@ -35,18 +35,18 @@
       <div class="bar">
         <nav aria-label="Sections">
           <ul>
-            <li><a href="../"><img src="../favicon-32.png" alt="" width="18" height="18">cc-ghostty</a></li>
+            <li><a href="../"><img src="../favicon-32.png" alt="" width="18" height="18">cc-tty</a></li>
             <li><a href="../#walk">Walk</a></li>
             <li><a href="../#waits">Who waits</a></li>
             <li><a href="../#hand-over">Hand-over</a></li>
             <li><a href="../#tabs">Tabs and panes</a></li>
             <li><a href="../#restore">Restore</a></li>
-            <li><a href="../#sessions">Commands</a></li>
+            <li><a href="../#terminals">Terminals</a></li>
             <li><a href="../#install">Install</a></li>
             <li class="docs"><a href="../docs/band.html" aria-current="page"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M2 3.2C3.8 2.4 6 2.5 8 3.6v10C6 12.5 3.8 12.4 2 13.2zM14 3.2c-1.8-.8-4-.7-6 .4v10c2-1.1 4.2-1.2 6-.4z"/></svg>Docs</a></li>
           </ul>
         </nav>
-        <a class="repo" href="https://github.com/Toilal/cc-ghostty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+        <a class="repo" href="https://github.com/Toilal/cc-tty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
       </div>
       <nav class="subbar" aria-label="Documentation">
         <ul>
@@ -87,7 +87,7 @@
       <article class="prose">
         <svg class="prompt" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 6 L28 18 L4 30" /><path d="M36 36 H62" /></svg>
 <h1 id="the-band-of-your-sessions">The band of your sessions</h1>
-<p>Once a second Claude session is open in Ghostty, every session shows the band, the
+<p>Once a second Claude session is open in the terminal, every session shows the band, the
 list of your sessions: at the right end of the line under the prompt, where Claude
 Code shows its modes, the sessions before and after this one; on the row below, the
 sessions at work, the questions waiting and a dot per session. Walking the band is
@@ -182,13 +182,13 @@ System Settings &gt; Keyboard &gt; Keyboard Shortcuts &gt; Mission Control, or p
 <p>Unbind them, or pick another <code>keyboard</code> choice.</p>
 <h2 id="options">Options <a class="anchor" href="#options" aria-label="Link to this section: Options">#</a></h2>
 <ul>
-<li><strong><code>order</code></strong>: as Ghostty's tabs, window by window, the panes of a tab together
+<li><strong><code>order</code></strong>: as the terminal's tabs, window by window, the panes of a tab together
 (<code>tabs</code>, the default); the sessions waiting for you first (<code>waiting</code>: questions and
 permissions, then finished turns, each the longest waiting first, then the sessions
 at work); by start (<code>oldest</code>, <code>newest</code>).</li>
 <li><strong><code>band</code></strong>: at the right end of the line under the prompt, keys only (<code>hint</code>, the
 default); on a line of its own above every prompt, with buttons to click (<code>above</code>:
-<code>[ghostty] ○●○ (Ctrl ←) ◀ api web docs ▶ (Ctrl →)</code>); above the prompt only around
+<code>[cc-tty] ○●○ (Ctrl ←) ◀ api web docs ▶ (Ctrl →)</code>); above the prompt only around
 automatic switches (<code>switches</code>).</li>
 <li><strong><code>keyboard</code></strong>: the keys above.</li>
 </ul>
@@ -199,7 +199,7 @@ by default) and, once you have touched neither keyboard nor mouse for a few seco
 for you, then takes you there. With <code>band</code> at <code>above</code>, in <code>api</code>, <code>web</code> asking a
 question and <code>docs</code> done:</p>
 <blockquote>
-<p>[ghostty] ●⭘◌ (Ctrl ←) ◀ docs api <strong>web ▶ (Ctrl →) ⠋ 5s</strong> ? web (Ctrl ↑)    <em>web waits for your answer · any key stays</em></p>
+<p>[cc-tty] ●⭘◌ (Ctrl ←) ◀ docs api <strong>web ▶ (Ctrl →) ⠋ 5s</strong> ? web (Ctrl ↑)    <em>web waits for your answer · any key stays</em></p>
 </blockquote>
 <ul>
 <li>Any key or a mouse move calls it off, and a draft in the prompt keeps you where you
@@ -214,20 +214,20 @@ session it took you to for 30 seconds and it takes you back to the one you were 
 you did not see it, so it rings again and waits for you.</li>
 <li>Walking the band yourself pauses the switches, which the band says (<code>switches paused</code>). The pause ends by itself 10 minutes after your last step; to switch
 again sooner, press the band's <strong>↻ Auto</strong> (above the prompt), the keypad's <code>5</code>
-(with a <code>pad</code> layout) or run <code>cc-ghostty waiting resume</code>. Not now? <code>cc-ghostty waiting pause 1h</code>.</li>
+(with a <code>pad</code> layout) or run <code>cc-tty waiting resume</code>. Not now? <code>cc-tty waiting pause 1h</code>.</li>
 <li>The switches need GNOME on Linux (or macOS) to tell that you are idle.</li>
 </ul>
 <p>How the band and the switches work underneath (the watcher, the queue, the files the
 mod reads): <a href="how-it-works.html#sessions-waiting-for-you">How it works</a>.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/band.md"><code>docs/band.md</code></a>, as of v0.11.2.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/band.md"><code>docs/band.md</code></a>, as of v0.12.0.</p>
       </article>
     </main>
 
     <footer>
       <ul>
-        <li><a href="https://pypi.org/project/cc-ghostty/">PyPI</a></li>
-        <li><a href="https://github.com/Toilal/cc-ghostty/issues">Issues and ideas</a></li>
+        <li><a href="https://pypi.org/project/cc-tty/">PyPI</a></li>
+        <li><a href="https://github.com/Toilal/cc-tty/issues">Issues and ideas</a></li>
       </ul>
       <p>MIT licensed. An unofficial plugin, not affiliated with the <a href="https://ghostty.org">Ghostty</a> project.</p>
     </footer>

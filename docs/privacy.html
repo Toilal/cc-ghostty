@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacy · cc-ghostty</title>
-  <meta name="description" content="cc-ghostty collects no data and makes no network request: what it reads and stores on your machine, for how long, and how to delete it.">
+  <title>Privacy · cc-tty</title>
+  <meta name="description" content="cc-tty collects no data and makes no network request: what it reads and stores on your machine, for how long, and how to delete it.">
   <meta name="theme-color" content="#1d1f25">
   <link rel="icon" href="../favicon-32.png" sizes="32x32">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="Privacy · cc-ghostty">
-  <meta property="og:description" content="cc-ghostty collects no data and makes no network request: what it reads and stores on your machine, for how long, and how to delete it.">
-  <meta property="og:image" content="https://toilal.github.io/cc-ghostty/media/social.jpg">
-  <meta property="og:url" content="https://toilal.github.io/cc-ghostty/docs/privacy.html">
-  <meta property="og:site_name" content="cc-ghostty">
+  <meta property="og:title" content="Privacy · cc-tty">
+  <meta property="og:description" content="cc-tty collects no data and makes no network request: what it reads and stores on your machine, for how long, and how to delete it.">
+  <meta property="og:image" content="https://toilal.github.io/cc-tty/media/social.jpg">
+  <meta property="og:url" content="https://toilal.github.io/cc-tty/docs/privacy.html">
+  <meta property="og:site_name" content="cc-tty">
   <meta property="og:image:alt" content="Claude Code in Ghostty, with one tab per project and each dev server in a pane on the right">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Privacy · cc-ghostty">
-  <meta name="twitter:description" content="cc-ghostty collects no data and makes no network request: what it reads and stores on your machine, for how long, and how to delete it.">
-  <link rel="canonical" href="https://toilal.github.io/cc-ghostty/docs/privacy.html">
+  <meta name="twitter:title" content="Privacy · cc-tty">
+  <meta name="twitter:description" content="cc-tty collects no data and makes no network request: what it reads and stores on your machine, for how long, and how to delete it.">
+  <link rel="canonical" href="https://toilal.github.io/cc-tty/docs/privacy.html">
   <link rel="preload" href="../fonts/ubuntu-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../fonts/ubuntu-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
@@ -35,18 +35,18 @@
       <div class="bar">
         <nav aria-label="Sections">
           <ul>
-            <li><a href="../"><img src="../favicon-32.png" alt="" width="18" height="18">cc-ghostty</a></li>
+            <li><a href="../"><img src="../favicon-32.png" alt="" width="18" height="18">cc-tty</a></li>
             <li><a href="../#walk">Walk</a></li>
             <li><a href="../#waits">Who waits</a></li>
             <li><a href="../#hand-over">Hand-over</a></li>
             <li><a href="../#tabs">Tabs and panes</a></li>
             <li><a href="../#restore">Restore</a></li>
-            <li><a href="../#sessions">Commands</a></li>
+            <li><a href="../#terminals">Terminals</a></li>
             <li><a href="../#install">Install</a></li>
             <li class="docs"><a href="../docs/band.html" aria-current="page"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M2 3.2C3.8 2.4 6 2.5 8 3.6v10C6 12.5 3.8 12.4 2 13.2zM14 3.2c-1.8-.8-4-.7-6 .4v10c2-1.1 4.2-1.2 6-.4z"/></svg>Docs</a></li>
           </ul>
         </nav>
-        <a class="repo" href="https://github.com/Toilal/cc-ghostty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+        <a class="repo" href="https://github.com/Toilal/cc-tty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
       </div>
       <nav class="subbar" aria-label="Documentation">
         <ul>
@@ -87,11 +87,11 @@
       <article class="prose">
         <svg class="prompt" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 6 L28 18 L4 30" /><path d="M36 36 H62" /></svg>
 <h1 id="privacy">Privacy</h1>
-<p>cc-ghostty (the <code>ghostty</code> plugin for Claude Code, and the <code>cc-ghostty</code> command) collects
+<p>cc-tty (the <code>cc-tty</code> plugin for Claude Code, and the <code>cc-tty</code> command) collects
 no data. It makes no network request: nothing it reads or stores leaves your machine,
 and nobody, its author included, receives anything from it. It has no account, no
 analytics and no telemetry.</p>
-<p>The <a href="https://github.com/Toilal/cc-ghostty/blob/main/plugin/README.md#what-it-runs-reads-and-stores">plugin's README</a>
+<p>The <a href="https://github.com/Toilal/cc-tty/blob/main/plugin/README.md#what-it-runs-reads-and-stores">plugin's README</a>
 lists, in technical detail, everything it runs, reads and stores.</p>
 <h2 id="what-it-reads-on-your-machine">What it reads, on your machine <a class="anchor" href="#what-it-reads-on-your-machine" aria-label="Link to this section: What it reads, on your machine">#</a></h2>
 <ul>
@@ -102,9 +102,9 @@ show where each one stopped. When you ask Claude to list your interrupted sessio
 it is shown a short excerpt of each one's last prompt and reply, for the sessions
 of its own Claude account only: of your other accounts' sessions, it sees when
 they were last active, not what they said.</li>
-<li><strong>Your processes:</strong> which Claude sessions run, and in which Ghostty tab
+<li><strong>Your processes:</strong> which Claude sessions run, and in which terminal tab
 (<code>GHOSTTY_SURFACE_ID</code> and a few other variables of their environment).</li>
-<li><strong>Ghostty:</strong> the titles of its windows and tabs, and which one has the focus.</li>
+<li><strong>Your terminal (Ghostty):</strong> the titles of its windows and tabs, and which one has the focus.</li>
 <li><strong>Your activity:</strong> how long you have been idle, only while the automatic switches
 are on (or a switch is announced, or a question answered); whether the prompt box
 holds a draft, never what the draft says.</li>
@@ -112,17 +112,17 @@ holds a draft, never what the draft says.</li>
 you pick.</li>
 </ul>
 <h2 id="what-it-stores-and-for-how-long">What it stores, and for how long <a class="anchor" href="#what-it-stores-and-for-how-long" aria-label="Link to this section: What it stores, and for how long">#</a></h2>
-<p>Everything it stores stays in its state directory (<code>~/.local/state/cc-ghostty/</code> on
-Linux, <code>~/Library/Application Support/cc-ghostty/</code> on macOS,
-<code>$XDG_STATE_HOME/cc-ghostty/</code> when that is set), readable by you only:</p>
+<p>Everything it stores stays in its state directory (<code>~/.local/state/cc-tty/</code> on
+Linux, <code>~/Library/Application Support/cc-tty/</code> on macOS,
+<code>$XDG_STATE_HOME/cc-tty/</code> when that is set), readable by you only:</p>
 <ul>
 <li>a record of each Claude session (its id, directory, Claude config directory,
-Ghostty tab, how it ended, the plugin's options and version), deleted 14 days after
+terminal tab, how it ended, the plugin's options and version), deleted 14 days after
 the session ended;</li>
-<li>a record of each tab cc-ghostty opens (the command it runs and, for a new Claude
+<li>a record of each tab cc-tty opens (the command it runs and, for a new Claude
 session, its first prompt until the session has taken it), deleted 14 days after
 the tab closed;</li>
-<li>snapshots of Ghostty's windows and tab titles, to reopen tabs in their places: the
+<li>snapshots of the terminal's windows and tab titles, to reopen tabs in their places: the
 last 50 are kept;</li>
 <li>the log of the automatic switches (its last 200 entries) and a note of any of its
 files it could not read.</li>
@@ -132,24 +132,25 @@ files it could not read.</li>
 session, on this machine, through Claude Code's own local delivery; a task handed to
 a new tab is that tab's first prompt.</p>
 <h2 id="deleting-it-all">Deleting it all <a class="anchor" href="#deleting-it-all" aria-label="Link to this section: Deleting it all">#</a></h2>
-<p>Uninstall the plugin (<code>/plugin uninstall ghostty@cc-ghostty</code>) and delete the state
+<p>Uninstall the plugin (<code>/plugin uninstall cc-tty@cc-tty</code>) and delete the state
 directory: nothing else is left behind, except the one <code>config-file</code> line
-<code>cc-ghostty setup</code> may have added to Ghostty's configuration, which the README's
-<a href="https://github.com/Toilal/cc-ghostty/blob/main/README.md#install">uninstall steps</a>
+cc-tty adds to Ghostty's configuration on Linux, at the first session started in
+Ghostty, which the README's
+<a href="https://github.com/Toilal/cc-tty/blob/main/README.md#install">uninstall steps</a>
 tell how to remove.</p>
 <h2 id="contact">Contact <a class="anchor" href="#contact" aria-label="Link to this section: Contact">#</a></h2>
-<p>Questions go to the <a href="https://github.com/Toilal/cc-ghostty/issues">issues</a>; a security
+<p>Questions go to the <a href="https://github.com/Toilal/cc-tty/issues">issues</a>; a security
 problem is reported privately, as the
-<a href="https://github.com/Toilal/cc-ghostty/blob/main/SECURITY.md">security policy</a> says.</p>
+<a href="https://github.com/Toilal/cc-tty/blob/main/SECURITY.md">security policy</a> says.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/privacy.md"><code>docs/privacy.md</code></a>, as of v0.11.2.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/privacy.md"><code>docs/privacy.md</code></a>, as of v0.12.0.</p>
       </article>
     </main>
 
     <footer>
       <ul>
-        <li><a href="https://pypi.org/project/cc-ghostty/">PyPI</a></li>
-        <li><a href="https://github.com/Toilal/cc-ghostty/issues">Issues and ideas</a></li>
+        <li><a href="https://pypi.org/project/cc-tty/">PyPI</a></li>
+        <li><a href="https://github.com/Toilal/cc-tty/issues">Issues and ideas</a></li>
       </ul>
       <p>MIT licensed. An unofficial plugin, not affiliated with the <a href="https://ghostty.org">Ghostty</a> project.</p>
     </footer>

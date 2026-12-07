@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Troubleshooting · cc-ghostty</title>
-  <meta name="description" content="cc-ghostty troubleshooting: symptoms, causes and fixes for the band, tabs and panes, the automatic switches and restore.">
+  <title>Troubleshooting · cc-tty</title>
+  <meta name="description" content="cc-tty troubleshooting: symptoms, causes and fixes for the band, tabs and panes, the automatic switches and restore.">
   <meta name="theme-color" content="#1d1f25">
   <link rel="icon" href="../favicon-32.png" sizes="32x32">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="Troubleshooting · cc-ghostty">
-  <meta property="og:description" content="cc-ghostty troubleshooting: symptoms, causes and fixes for the band, tabs and panes, the automatic switches and restore.">
-  <meta property="og:image" content="https://toilal.github.io/cc-ghostty/media/social.jpg">
-  <meta property="og:url" content="https://toilal.github.io/cc-ghostty/docs/troubleshooting.html">
-  <meta property="og:site_name" content="cc-ghostty">
+  <meta property="og:title" content="Troubleshooting · cc-tty">
+  <meta property="og:description" content="cc-tty troubleshooting: symptoms, causes and fixes for the band, tabs and panes, the automatic switches and restore.">
+  <meta property="og:image" content="https://toilal.github.io/cc-tty/media/social.jpg">
+  <meta property="og:url" content="https://toilal.github.io/cc-tty/docs/troubleshooting.html">
+  <meta property="og:site_name" content="cc-tty">
   <meta property="og:image:alt" content="Claude Code in Ghostty, with one tab per project and each dev server in a pane on the right">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Troubleshooting · cc-ghostty">
-  <meta name="twitter:description" content="cc-ghostty troubleshooting: symptoms, causes and fixes for the band, tabs and panes, the automatic switches and restore.">
-  <link rel="canonical" href="https://toilal.github.io/cc-ghostty/docs/troubleshooting.html">
+  <meta name="twitter:title" content="Troubleshooting · cc-tty">
+  <meta name="twitter:description" content="cc-tty troubleshooting: symptoms, causes and fixes for the band, tabs and panes, the automatic switches and restore.">
+  <link rel="canonical" href="https://toilal.github.io/cc-tty/docs/troubleshooting.html">
   <link rel="preload" href="../fonts/ubuntu-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../fonts/ubuntu-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
@@ -35,18 +35,18 @@
       <div class="bar">
         <nav aria-label="Sections">
           <ul>
-            <li><a href="../"><img src="../favicon-32.png" alt="" width="18" height="18">cc-ghostty</a></li>
+            <li><a href="../"><img src="../favicon-32.png" alt="" width="18" height="18">cc-tty</a></li>
             <li><a href="../#walk">Walk</a></li>
             <li><a href="../#waits">Who waits</a></li>
             <li><a href="../#hand-over">Hand-over</a></li>
             <li><a href="../#tabs">Tabs and panes</a></li>
             <li><a href="../#restore">Restore</a></li>
-            <li><a href="../#sessions">Commands</a></li>
+            <li><a href="../#terminals">Terminals</a></li>
             <li><a href="../#install">Install</a></li>
             <li class="docs"><a href="../docs/band.html" aria-current="page"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M2 3.2C3.8 2.4 6 2.5 8 3.6v10C6 12.5 3.8 12.4 2 13.2zM14 3.2c-1.8-.8-4-.7-6 .4v10c2-1.1 4.2-1.2 6-.4z"/></svg>Docs</a></li>
           </ul>
         </nav>
-        <a class="repo" href="https://github.com/Toilal/cc-ghostty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+        <a class="repo" href="https://github.com/Toilal/cc-tty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
       </div>
       <nav class="subbar" aria-label="Documentation">
         <ul>
@@ -83,13 +83,13 @@
       <article class="prose">
         <svg class="prompt" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 6 L28 18 L4 30" /><path d="M36 36 H62" /></svg>
 <h1 id="troubleshooting">Troubleshooting</h1>
-<p>Start with <code>/ghostty:doctor</code> in Claude Code (or <code>cc-ghostty doctor</code> from a shell): it
-checks Ghostty, Claude Code, the accounts, the
-<a href="how-it-works.html#how-cc-ghostty-works">watcher and the mod</a>, and says what to do
+<p>Start with <code>/cc-tty:doctor</code> in Claude Code (or <code>cc-tty doctor</code> from a shell): it
+checks the terminal (Ghostty), Claude Code, the accounts, the
+<a href="how-it-works.html#how-cc-tty-works">watcher and the mod</a>, and says what to do
 about each warning. Its output masks your home directory and emails, so it can be
 pasted into an issue as is.</p>
-<p>The fixes below that run <code>cc-ghostty</code> need the CLI on your <code>PATH</code>
-(<code>uv tool install cc-ghostty</code>); without it, ask Claude (&quot;are my automatic switches
+<p>The fixes below that run <code>cc-tty</code> need the CLI on your <code>PATH</code>
+(<code>uv tool install cc-tty</code>); without it, ask Claude (&quot;are my automatic switches
 paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills run the same commands.</p>
 <h2 id="symptoms">Symptoms <a class="anchor" href="#symptoms" aria-label="Link to this section: Symptoms">#</a></h2>
 <div class="table-scroll" role="region" aria-label="Table" tabindex="0">
@@ -104,8 +104,8 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 <tbody>
 <tr>
 <td>No band under the prompt</td>
-<td>a single Claude session in Ghostty; a session outside Ghostty; <code>band</code> set to <code>switches</code>, which shows it only around automatic switches</td>
-<td>open a second session in Ghostty; set <code>band</code> to <code>hint</code> or <code>above</code> (<a href="configuration.html">options</a>)</td>
+<td>a single Claude session in the terminal; a session outside a supported terminal (Ghostty); <code>band</code> set to <code>switches</code>, which shows it only around automatic switches</td>
+<td>open a second session in the terminal; set <code>band</code> to <code>hint</code> or <code>above</code> (<a href="configuration.html">options</a>)</td>
 </tr>
 <tr>
 <td>No band at all, no session names, no hand-over</td>
@@ -130,7 +130,7 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 <tr>
 <td>No automatic switch</td>
 <td><code>auto_switch</code> is <code>off</code> (the default); the desktop cannot tell that you are idle (GNOME or macOS needed); switches paused (<code>waiting pause</code>, or for 10 minutes after walking the band yourself); another application has the focus; a draft in the prompt</td>
-<td><code>cc-ghostty waiting</code> tells whether they are paused, <code>cc-ghostty waiting log</code> what the watcher decided and why (or ask Claude)</td>
+<td><code>cc-tty waiting</code> tells whether they are paused, <code>cc-tty waiting log</code> what the watcher decided and why (or ask Claude)</td>
 </tr>
 <tr>
 <td>No 🔔 in a tab's title</td>
@@ -160,7 +160,7 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 <tr>
 <td><code>waiting log</code> ends with <code>watcher gave up</code></td>
 <td>ten ticks in a row failed (Ghostty or a bus not answering, a state file that cannot be written)</td>
-<td>the traceback is in <code>waiting/watch-error.log</code> in the <a href="configuration.html#state-directory">state directory</a>; the next session that changes state starts another watcher, <code>cc-ghostty waiting resume</code> too</td>
+<td>the traceback is in <code>waiting/watch-error.log</code> in the <a href="configuration.html#state-directory">state directory</a>; the next session that changes state starts another watcher, <code>cc-tty waiting resume</code> too</td>
 </tr>
 <tr>
 <td>A session, a tab or a state is missing from every list</td>
@@ -233,15 +233,15 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 </tr>
 <tr>
 <td><code>panes (split)</code> (Linux)</td>
-<td><code>run `cc-ghostty setup` once</code></td>
-<td>Ghostty's config does not include cc-ghostty's pane config, through which a pane runs a command</td>
-<td><code>cc-ghostty setup</code> (or <code>/ghostty:doctor</code>, which offers it), then reload Ghostty's config (Ctrl+Shift+,) or restart Ghostty</td>
+<td><code>run `cc-tty setup` once</code></td>
+<td>Ghostty's config does not include cc-tty's pane config, through which a pane runs a command; a session started in Ghostty adds it</td>
+<td>start a Claude session in Ghostty, or run <code>cc-tty setup</code> (<code>/cc-tty:doctor</code> offers it)</td>
 </tr>
 <tr>
 <td><code>pane config</code> (Linux)</td>
 <td><code>holds a split's `command` </code></td>
 <td>a split was killed midway, or one is under way: new terminals start the pane dispatcher's login shell, not your config's <code>command</code></td>
-<td>unless a split is under way, <code>cc-ghostty setup</code> empties it (a new session's start does it too)</td>
+<td>unless a split is under way, <code>cc-tty setup</code> empties it (a new session's start does it too)</td>
 </tr>
 <tr>
 <td><code>Ghostty.app</code> (macOS)</td>
@@ -268,7 +268,7 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 <td>System Settings &gt; Privacy &amp; Security &gt; Automation; keep <code>macos-applescript</code> enabled</td>
 </tr>
 <tr>
-<td><code>inside Ghostty</code></td>
+<td><code>inside a supported terminal</code></td>
 <td><code>no</code></td>
 <td><code>doctor</code> runs outside Ghostty (another terminal, an editor's, a multiplexer that sets <code>TERM_PROGRAM</code>)</td>
 <td>nothing, if you meant to: the band, the bell, the switches and <code>run_in_terminal</code> need sessions in Ghostty</td>
@@ -313,7 +313,7 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 <td><code>watcher</code></td>
 <td><code>not running though</code></td>
 <td>sessions run in Ghostty but no watcher: it gave up, or was ended</td>
-<td><code>cc-ghostty waiting log</code> tells why; the next session that changes state starts it, <code>cc-ghostty waiting resume</code> too</td>
+<td><code>cc-tty waiting log</code> tells why; the next session that changes state starts it, <code>cc-tty waiting resume</code> too</td>
 </tr>
 <tr>
 <td><code>watcher</code></td>
@@ -325,7 +325,7 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 <td><code>watcher</code></td>
 <td><code>the later one stays</code></td>
 <td>the CLI you ran is older than the plugin's watcher</td>
-<td>update the CLI (<code>uv tool upgrade cc-ghostty</code>)</td>
+<td>update the CLI (<code>uv tool upgrade cc-tty</code>)</td>
 </tr>
 <tr>
 <td><code>mod</code></td>
@@ -361,13 +361,13 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 <td><code>versions</code></td>
 <td><code>session(s) run plugin</code></td>
 <td>sessions run another version of the plugin than the CLI you ran</td>
-<td><code>/reload-plugins</code> in them, or update the CLI (<code>uv tool upgrade cc-ghostty</code>)</td>
+<td><code>/reload-plugins</code> in them, or update the CLI (<code>uv tool upgrade cc-tty</code>)</td>
 </tr>
 </tbody>
 </table>
 </div>
 <h2 id="error-messages">Error messages <a class="anchor" href="#error-messages" aria-label="Link to this section: Error messages">#</a></h2>
-<p>What <code>cc-ghostty</code> (or Claude, running it) prints when it cannot do what it was asked.
+<p>What <code>cc-tty</code> (or Claude, running it) prints when it cannot do what it was asked.
 <code>…</code> stands for a name, a path or a number.</p>
 <div class="table-scroll" role="region" aria-label="Table" tabindex="0">
 <table>
@@ -380,14 +380,14 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 </thead>
 <tbody>
 <tr>
-<td><code>Ghostty cannot be driven here</code></td>
+<td><code>the terminal cannot be driven here</code></td>
 <td>Linux: <code>ghostty</code> or <code>gdbus</code> not found; macOS: <code>osascript</code> or Ghostty.app not found. <code>open-tab</code>, <code>open-tabs</code> and <code>split</code> open nothing, <code>restore</code> prints the commands</td>
 <td>install what the message names</td>
 </tr>
 <tr>
-<td><code>run `cc-ghostty setup` once, then reload Ghostty's config or restart it</code> (Linux)</td>
-<td><code>split</code> needs cc-ghostty's pane config included in Ghostty's config</td>
-<td><code>cc-ghostty setup</code> (or <code>/ghostty:doctor</code>, which offers it), then reload Ghostty's config (Ctrl+Shift+,) or restart Ghostty</td>
+<td><code>run `cc-tty setup` once</code> (Linux)</td>
+<td><code>split</code> needs cc-tty's pane config included in Ghostty's config, which a session started in Ghostty adds</td>
+<td><code>cc-tty setup</code> (or <code>/cc-tty:doctor</code>, which offers it), then split again</td>
 </tr>
 <tr>
 <td><code>cannot tell which Ghostty window is active: the accessibility bus does not answer</code> (Linux)</td>
@@ -465,7 +465,7 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 <td>name the session (<code>/rename</code>)</td>
 </tr>
 <tr>
-<td><code>no Ghostty terminal found for '…'</code></td>
+<td><code>no terminal found for '…'</code></td>
 <td>no tab's title shows the session's name (another title, a session outside Ghostty)</td>
 <td><code>doctor</code>'s <code>tabs</code> line names the sessions it cannot match</td>
 </tr>
@@ -477,7 +477,7 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 <tr>
 <td><code>no running session or tab named or with id '…'</code></td>
 <td>nothing runs under that name or id</td>
-<td><code>cc-ghostty ps</code> lists the names (or ask Claude)</td>
+<td><code>cc-tty ps</code> lists the names (or ask Claude)</td>
 </tr>
 <tr>
 <td><code>skipped …: … no longer exists</code></td>
@@ -485,26 +485,26 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 <td>resume it by hand from its new directory (<code>claude --resume &lt;id&gt;</code>)</td>
 </tr>
 <tr>
-<td><code>cc-ghostty needs Python 3.9 or newer; `python3` is …</code></td>
+<td><code>cc-tty needs Python 3.9 or newer; `python3` is …</code></td>
 <td>the <code>python3</code> on your <code>PATH</code> is older than 3.9</td>
 <td>install a newer Python 3 as <code>python3</code></td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>Still stuck? Open an issue at <a href="https://github.com/Toilal/cc-ghostty/issues">https://github.com/Toilal/cc-ghostty/issues</a> with
-<code>cc-ghostty doctor</code>'s output and, for the band or the switches, the last lines of
-<code>cc-ghostty waiting log</code>. For a security problem, follow the
-<a href="https://github.com/Toilal/cc-ghostty/blob/main/SECURITY.md">security policy</a> instead.</p>
+<p>Still stuck? Open an issue at <a href="https://github.com/Toilal/cc-tty/issues">https://github.com/Toilal/cc-tty/issues</a> with
+<code>cc-tty doctor</code>'s output and, for the band or the switches, the last lines of
+<code>cc-tty waiting log</code>. For a security problem, follow the
+<a href="https://github.com/Toilal/cc-tty/blob/main/SECURITY.md">security policy</a> instead.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/troubleshooting.md"><code>docs/troubleshooting.md</code></a>, as of v0.11.2.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/troubleshooting.md"><code>docs/troubleshooting.md</code></a>, as of v0.12.0.</p>
       </article>
     </main>
 
     <footer>
       <ul>
-        <li><a href="https://pypi.org/project/cc-ghostty/">PyPI</a></li>
-        <li><a href="https://github.com/Toilal/cc-ghostty/issues">Issues and ideas</a></li>
+        <li><a href="https://pypi.org/project/cc-tty/">PyPI</a></li>
+        <li><a href="https://github.com/Toilal/cc-tty/issues">Issues and ideas</a></li>
       </ul>
       <p>MIT licensed. An unofficial plugin, not affiliated with the <a href="https://ghostty.org">Ghostty</a> project.</p>
     </footer>

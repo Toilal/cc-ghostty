@@ -3,24 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Configuration · cc-ghostty</title>
-  <meta name="description" content="Every cc-ghostty plugin option and environment variable, and the directory it keeps its state in.">
+  <title>Configuration · cc-tty</title>
+  <meta name="description" content="Every cc-tty plugin option and environment variable, and the directory it keeps its state in.">
   <meta name="theme-color" content="#1d1f25">
   <link rel="icon" href="../favicon-32.png" sizes="32x32">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="Configuration · cc-ghostty">
-  <meta property="og:description" content="Every cc-ghostty plugin option and environment variable, and the directory it keeps its state in.">
-  <meta property="og:image" content="https://toilal.github.io/cc-ghostty/media/social.jpg">
-  <meta property="og:url" content="https://toilal.github.io/cc-ghostty/docs/configuration.html">
-  <meta property="og:site_name" content="cc-ghostty">
+  <meta property="og:title" content="Configuration · cc-tty">
+  <meta property="og:description" content="Every cc-tty plugin option and environment variable, and the directory it keeps its state in.">
+  <meta property="og:image" content="https://toilal.github.io/cc-tty/media/social.jpg">
+  <meta property="og:url" content="https://toilal.github.io/cc-tty/docs/configuration.html">
+  <meta property="og:site_name" content="cc-tty">
   <meta property="og:image:alt" content="Claude Code in Ghostty, with one tab per project and each dev server in a pane on the right">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Configuration · cc-ghostty">
-  <meta name="twitter:description" content="Every cc-ghostty plugin option and environment variable, and the directory it keeps its state in.">
-  <link rel="canonical" href="https://toilal.github.io/cc-ghostty/docs/configuration.html">
+  <meta name="twitter:title" content="Configuration · cc-tty">
+  <meta name="twitter:description" content="Every cc-tty plugin option and environment variable, and the directory it keeps its state in.">
+  <link rel="canonical" href="https://toilal.github.io/cc-tty/docs/configuration.html">
   <link rel="preload" href="../fonts/ubuntu-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="../fonts/ubuntu-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="../style.css">
@@ -35,18 +35,18 @@
       <div class="bar">
         <nav aria-label="Sections">
           <ul>
-            <li><a href="../"><img src="../favicon-32.png" alt="" width="18" height="18">cc-ghostty</a></li>
+            <li><a href="../"><img src="../favicon-32.png" alt="" width="18" height="18">cc-tty</a></li>
             <li><a href="../#walk">Walk</a></li>
             <li><a href="../#waits">Who waits</a></li>
             <li><a href="../#hand-over">Hand-over</a></li>
             <li><a href="../#tabs">Tabs and panes</a></li>
             <li><a href="../#restore">Restore</a></li>
-            <li><a href="../#sessions">Commands</a></li>
+            <li><a href="../#terminals">Terminals</a></li>
             <li><a href="../#install">Install</a></li>
             <li class="docs"><a href="../docs/band.html" aria-current="page"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M2 3.2C3.8 2.4 6 2.5 8 3.6v10C6 12.5 3.8 12.4 2 13.2zM14 3.2c-1.8-.8-4-.7-6 .4v10c2-1.1 4.2-1.2 6-.4z"/></svg>Docs</a></li>
           </ul>
         </nav>
-        <a class="repo" href="https://github.com/Toilal/cc-ghostty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+        <a class="repo" href="https://github.com/Toilal/cc-tty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
       </div>
       <nav class="subbar" aria-label="Documentation">
         <ul>
@@ -107,7 +107,7 @@
 <tr>
 <td><code>order</code></td>
 <td><code>tabs</code>, <code>waiting</code>, <code>oldest</code>, <code>newest</code></td>
-<td>the band's order: as Ghostty's tabs, the sessions waiting for you first, or by start</td>
+<td>the band's order: as the terminal's tabs, the sessions waiting for you first, or by start</td>
 </tr>
 <tr>
 <td><code>auto_switch</code></td>
@@ -126,8 +126,8 @@
 </tr>
 <tr>
 <td><code>hand_over</code></td>
-<td><code>ask</code>, <code>ghostty</code>, <code>here</code></td>
-<td>when Claude is about to change another repository, or you ask for work there: ask whether to send it to a tab open on it, a new tab, or keep working here; ask only in sessions running in Ghostty; never ask (<a href="how-it-works.html#handing-work-over-to-another-repository">details</a>)</td>
+<td><code>ask</code>, <code>terminal</code>, <code>here</code></td>
+<td>when Claude is about to change another repository, or you ask for work there: ask whether to send it to a tab open on it, a new tab, or keep working here; ask only in sessions running in a supported terminal (Ghostty); never ask (<a href="how-it-works.html#handing-work-over-to-another-repository">details</a>)</td>
 </tr>
 <tr>
 <td><code>auto_name</code></td>
@@ -142,7 +142,7 @@
 <tr>
 <td><code>run_commands_also</code></td>
 <td><code>[]</code> (a list of commands)</td>
-<td>commands <code>run_commands</code> handles beside those cc-ghostty knows, each by its first words: <code>just serve</code> covers <code>just serve --port 3</code>, not <code>just serve-docs</code> (<a href="how-it-works.html#commands-to-watch-or-answer">details</a>)</td>
+<td>commands <code>run_commands</code> handles beside those cc-tty knows, each by its first words: <code>just serve</code> covers <code>just serve --port 3</code>, not <code>just serve-docs</code> (<a href="how-it-works.html#commands-to-watch-or-answer">details</a>)</td>
 </tr>
 <tr>
 <td><code>run_commands_never</code></td>
@@ -152,16 +152,16 @@
 <tr>
 <td><code>same_account</code></td>
 <td><code>false</code>, <code>true</code></td>
-<td>the Claude sessions cc-ghostty opens start on the account of the session opening them, rather than on the one a new terminal would pick in their directory (<a href="how-it-works.html#account-of-new-sessions">details</a>)</td>
+<td>the Claude sessions cc-tty opens start on the account of the session opening them, rather than on the one a new terminal would pick in their directory (<a href="how-it-works.html#account-of-new-sessions">details</a>)</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>Set them in Claude Code with <code>/plugin configure ghostty@cc-ghostty</code>, or in <code>/plugin</code>:
+<p>Set them in Claude Code with <code>/plugin configure cc-tty@cc-tty</code>, or in <code>/plugin</code>:
 <strong>Installed</strong>, the plugin, <strong>Configure options</strong>. From a shell:</p>
-<pre tabindex="0"><code class="language-sh">claude plugin configure ghostty@cc-ghostty          <span class="c"># the options and their values</span>
+<pre tabindex="0"><code class="language-sh">claude plugin configure cc-tty@cc-tty          <span class="c"># the options and their values</span>
 echo '{"auto_switch": "all", "band": "above"}' \
-  | claude plugin configure ghostty@cc-ghostty --values-stdin
+  | claude plugin configure cc-tty@cc-tty --values-stdin
 </code></pre>
 <p>Options left out keep their values. <code>--values-stdin</code> reads strings only: set the list
 options (<code>run_commands_also</code>, <code>run_commands_never</code>) in <code>/plugin configure</code>. The mod reads the options as it loads: a session
@@ -179,21 +179,21 @@ applies after the next turn.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>CC_GHOSTTY_CONFIG_DIRS</code></td>
+<td><code>CC_TTY_CONFIG_DIRS</code></td>
 <td>more Claude config dirs to look into, besides <code>~/.claude</code>, the current <code>CLAUDE_CONFIG_DIR</code> and claude-switch's accounts (<code>:</code> between them)</td>
 </tr>
 <tr>
-<td><code>CC_GHOSTTY_AUTO_NAME</code></td>
+<td><code>CC_TTY_AUTO_NAME</code></td>
 <td><code>0</code>: do not name new sessions after their repository, as <code>auto_name</code> off</td>
 </tr>
 <tr>
-<td><code>CC_GHOSTTY_SAME_ACCOUNT</code></td>
-<td><code>1</code> or <code>0</code>: overrides <code>same_account</code>, also for cc-ghostty run outside Claude</td>
+<td><code>CC_TTY_SAME_ACCOUNT</code></td>
+<td><code>1</code> or <code>0</code>: overrides <code>same_account</code>, also for cc-tty run outside Claude</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>Set by cc-ghostty for the processes it starts, not meant to be set by hand:</p>
+<p>Set by cc-tty for the processes it starts, not meant to be set by hand:</p>
 <div class="table-scroll" role="region" aria-label="Table" tabindex="0">
 <table>
 <thead>
@@ -204,57 +204,61 @@ applies after the next turn.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>CC_GHOSTTY_RUN_ID</code></td>
-<td>the record of a tab or pane cc-ghostty opened, for its <a href="how-it-works.html#tabs-cc-ghostty-opens">launcher</a>; the mod leaves the session there unnamed</td>
+<td><code>CC_TTY_RUN_ID</code></td>
+<td>the record of a tab or pane cc-tty opened, for its <a href="how-it-works.html#tabs-cc-tty-opens">launcher</a>; the mod leaves the session there unnamed</td>
 </tr>
 <tr>
-<td><code>CC_GHOSTTY_HANDED_OVER_BY</code></td>
+<td><code>CC_TTY_HANDED_OVER_BY</code></td>
 <td>the session that handed over the task a new tab was opened for: the one its reports go to</td>
 </tr>
 <tr>
-<td><code>CC_GHOSTTY_COMMAND</code></td>
+<td><code>CC_TTY_COMMAND</code></td>
 <td>a tab's command line, handed to <code>/bin/sh</code> by a login shell that is not sh-like (fish…), and unset before the command runs</td>
 </tr>
 <tr>
-<td><code>CC_GHOSTTY_PANE</code></td>
+<td><code>CC_TTY_PANE</code></td>
 <td>the script a new pane runs, handed to <code>/bin/sh</code> the same way on Linux</td>
 </tr>
 <tr>
-<td><code>CC_GHOSTTY_HISTORY</code></td>
+<td><code>CC_TTY_HISTORY</code></td>
 <td>the command a stopped tab's shell puts in its history</td>
 </tr>
 <tr>
-<td><code>CC_GHOSTTY_ZDOTDIR</code></td>
-<td>the user's <code>ZDOTDIR</code>, kept while that shell (zsh) loads cc-ghostty's rc files</td>
+<td><code>CC_TTY_TITLE</code></td>
+<td>the name a stopped tab's shell keeps in the tab's title (bash, zsh, fish)</td>
+</tr>
+<tr>
+<td><code>CC_TTY_ZDOTDIR</code></td>
+<td>the user's <code>ZDOTDIR</code>, kept while that shell (zsh) loads cc-tty's rc files</td>
 </tr>
 </tbody>
 </table>
 </div>
 <h2 id="state-directory">State directory <a class="anchor" href="#state-directory" aria-label="Link to this section: State directory">#</a></h2>
-<p>cc-ghostty keeps its records (sessions, tabs, layouts, session states, the watcher's
-log) and the files it hands Ghostty in one directory:</p>
+<p>cc-tty keeps its records (sessions, tabs, layouts, session states, the watcher's
+log) and the files it hands the terminal in one directory:</p>
 <ul>
-<li><code>$XDG_STATE_HOME/cc-ghostty</code> when <code>XDG_STATE_HOME</code> is set;</li>
-<li>else, on Linux, <code>~/.local/state/cc-ghostty</code>;</li>
-<li>else, on macOS, <code>~/Library/Application Support/cc-ghostty</code>.</li>
+<li><code>$XDG_STATE_HOME/cc-tty</code> when <code>XDG_STATE_HOME</code> is set;</li>
+<li>else, on Linux, <code>~/.local/state/cc-tty</code>;</li>
+<li>else, on macOS, <code>~/Library/Application Support/cc-tty</code>.</li>
 </ul>
-<p><code>cc-ghostty waiting where</code> prints its <code>waiting/</code> subdirectory. Records are deleted
+<p><code>cc-tty waiting where</code> prints its <code>waiting/</code> subdirectory. Records are deleted
 14 days after their session or tab ended, and only the last 50 layout snapshots are
 kept.</p>
 <p>The directory and those under it are private (<code>0700</code>), and so are its files (<code>0600</code>;
-<code>0700</code> for the scripts it hands Ghostty), whatever the umask. Each file is written
+<code>0700</code> for the scripts it hands the terminal), whatever the umask. Each file is written
 whole, through a temporary file beside it, under its directory's lock (<code>.lock</code>). A
 record that cannot be read counts as absent, and a line in <code>rejected.log</code> names it,
 once per version of the file.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/configuration.md"><code>docs/configuration.md</code></a>, as of v0.11.2.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/configuration.md"><code>docs/configuration.md</code></a>, as of v0.12.0.</p>
       </article>
     </main>
 
     <footer>
       <ul>
-        <li><a href="https://pypi.org/project/cc-ghostty/">PyPI</a></li>
-        <li><a href="https://github.com/Toilal/cc-ghostty/issues">Issues and ideas</a></li>
+        <li><a href="https://pypi.org/project/cc-tty/">PyPI</a></li>
+        <li><a href="https://github.com/Toilal/cc-tty/issues">Issues and ideas</a></li>
       </ul>
       <p>MIT licensed. An unofficial plugin, not affiliated with the <a href="https://ghostty.org">Ghostty</a> project.</p>
     </footer>
