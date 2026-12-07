@@ -70,6 +70,7 @@
             <li><a href="#tabs">Tabs and panes</a></li>
             <li><a href="#restore">Restore</a></li>
             <li><a href="#sessions">Commands</a></li>
+            <li><a href="#terminals">Terminals</a></li>
             <li><a href="#install">Install</a></li>
             <li class="docs"><a href="docs/band.html"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M2 3.2C3.8 2.4 6 2.5 8 3.6v10C6 12.5 3.8 12.4 2 13.2zM14 3.2c-1.8-.8-4-.7-6 .4v10c2-1.1 4.2-1.2 6-.4z"/></svg>Docs</a></li>
           </ul>
@@ -87,6 +88,7 @@
         <li><a href="#tabs">Tabs, panes and dev servers from one prompt</a></li>
         <li><a href="#restore">Pick up where you left off</a></li>
         <li><a href="#sessions">All your sessions, one command away</a></li>
+        <li><a href="#terminals">Supported terminals</a></li>
         <li><a href="#install">Install</a></li>
       </ol>
     </nav>
@@ -96,7 +98,7 @@
         <svg class="prompt" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 6 L28 18 L4 30" /><path d="M36 36 H62" /></svg>
         <h1>Your Claude Code sessions, at home in your terminal<span class="cursor" aria-hidden="true"></span></h1>
         <p class="lede">You run a dozen Claude Code sessions in your terminal, one per tab, one per repository, all at work at once. cc-tty lists them under your prompt, a dot each in its state’s color, and takes you to the one that needs you in one key. Each session stays on its repository, tabs and dev servers open from one prompt, and when the terminal crashes, they all come back.</p>
-        <p class="lede"><a href="https://ghostty.org">Ghostty</a> is the reference terminal, and today the only one supported, on Linux and macOS: cc-tty drives the terminal through one backend per terminal and platform, open to others.</p>
+        <p class="lede"><a href="https://ghostty.org">Ghostty</a> is the reference terminal, and today the only one supported, on Linux and macOS: see the <a href="#terminals">supported terminals</a>.</p>
 
         <div class="get">
           <div class="term copyable">
@@ -236,6 +238,14 @@ cc-tty split down --run "npm run dev"</code></pre>
         </div>
       </section>
 
+      <section id="terminals" class="terminals">
+        <h2>Supported terminals</h2>
+        <dl class="needs">
+          <div><dt><a href="https://ghostty.org">Ghostty</a></dt><dd>The reference terminal. Linux: 1.4 or later (GTK), driven through D-Bus. macOS: 1.3 or later, driven through AppleScript.</dd></div>
+        </dl>
+        <p class="private">cc-tty drives the terminal through one backend per terminal and platform. The <a href="https://github.com/Toilal/cc-tty/blob/main/plugin/src/cc_tty/terminals/__init__.py">backend interface</a> is open to others (GNOME Terminal, Windows Terminal…), and contributions are welcome. Outside a supported terminal, the plugin stays out of the way.</p>
+      </section>
+
       <section id="install" class="install">
         <h2>Install</h2>
         <div class="steps">
@@ -246,7 +256,7 @@ cc-tty split down --run "npm run dev"</code></pre>
 /plugin install cc-tty@cc-tty</code></pre>
               <button type="button" class="copy" data-copy="/plugin marketplace add Toilal/cc-tty&#10;/plugin install cc-tty@cc-tty">Copy</button>
             </div>
-            <p>Then run <code>/cc-tty:doctor</code> once: it checks your setup and, on Linux, offers the one-line Ghostty config panes need.</p>
+            <p>On Linux, the first session started in Ghostty adds the one line of Ghostty config panes need. <code>/cc-tty:doctor</code> checks your setup.</p>
           </div>
           <div>
             <h3>For the shell commands too</h3>
