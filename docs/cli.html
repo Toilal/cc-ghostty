@@ -261,8 +261,8 @@ cc-tty list --all                 <span class="c"># every interrupted session of
 cc-tty list --since 168           <span class="c"># the last batch of the week</span>
 cc-tty list --repo . --all        <span class="c"># every interrupted session of this repository</span>
 cc-tty list --account example.com <span class="c"># only sessions of a Claude account (email match)</span>
-cc-tty list --closed              <span class="c"># the last tab or window closed on purpose</span>
-cc-tty list --closed --all        <span class="c"># every tab closed on purpose in the last 24 hours</span>
+cc-tty list --closed              <span class="c"># the last tab, window or session closed on purpose</span>
+cc-tty list --closed --all        <span class="c"># every one closed on purpose in the last 24 hours</span>
 cc-tty list --scan                <span class="c"># sessions started before the plugin was installed</span>
 cc-tty list --scan --config-dir /work/.claude-work   <span class="c"># also scan this config dir</span>
 cc-tty list --summary             <span class="c"># where each stopped: last activity, prompt, reply</span>
@@ -291,7 +291,7 @@ cc-tty restore --repo /work/api   <span class="c"># only that repository's (work
 cc-tty restore --account example.com   <span class="c"># only sessions of a Claude account</span>
 cc-tty restore --all              <span class="c"># every interrupted session of the last 24 hours</span>
 cc-tty restore --since 72 --all   <span class="c"># ... of the last 72 hours</span>
-cc-tty restore --closed           <span class="c"># reopen the last tab or window closed on purpose</span>
+cc-tty restore --closed           <span class="c"># reopen the last tab, window or session closed on purpose</span>
 cc-tty restore --scan --summary   <span class="c"># from transcripts, telling where each stopped</span>
 cc-tty restore --scan --config-dir /work/.claude-work
 cc-tty restore --no-summary       <span class="c"># never where each stopped</span>
@@ -420,7 +420,7 @@ prints the last one);</li>
 <code>waiting start --order ORDER --session SESSION --auto-switch SETTING --delay SECONDS</code>, <code>waiting where</code>.</li>
 </ul>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/cli.md"><code>docs/cli.md</code></a>, as of v0.13.0.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/cli.md"><code>docs/cli.md</code></a>, as of v0.14.0.</p>
       </article>
     </main>
 

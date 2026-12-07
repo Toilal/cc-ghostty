@@ -153,7 +153,9 @@ before quitting Ghostty is not reopened the next day; the hooks, <code>list</cod
 <code>restore</code> check it again. Quitting Ghostty, a reboot or a kill take Ghostty down
 too, so their sessions stay interrupted. <code>--closed</code> brings back the closed ones
 instead: the last tab or window closed (closed within two minutes of each other),
-or every one with <code>--all</code>.</p>
+or every one with <code>--all</code>. It counts as closed a session left with <code>/exit</code>, Ctrl+D
+or a logout too (a closed tab can end it that way), never one that went on with
+another conversation in its tab (<code>/clear</code>, <code>/resume</code>).</p>
 </li>
 <li>
 <p>By default, only the <strong>last batch</strong> is restored: the sessions interrupted within two
@@ -447,9 +449,11 @@ So cc-tty asks: <code>direnv exec &lt;dir&gt;</code> prints <code>CLAUDE_CONFIG_
 installed, and, when it sets none, your <code>$SHELL</code> started interactively in the
 directory (<code>-i</code>, so its startup files run) prints it. The tab's command pins what
 they said (none: <code>claude</code> starts as is, on the default account, which
-also covers switchers that swap the default account's credentials). With
-claude-switch installed, tabs also run its <code>claude</code> wrapper rather than the binary
-first on <code>PATH</code>. Switchers that only start Claude through their own command (<code>ccs</code>,
+also covers switchers that swap the default account's credentials). A command
+cc-tty runs in a tab or pane (<code>--run</code>, <code>run_in_terminal</code>, a dev server's pane) gets
+the same account as its <code>CLAUDE_CONFIG_DIR</code>, so a <code>claude</code> it starts, or that you type
+in the tab afterwards, runs on it. With claude-switch installed, tabs also run its
+<code>claude</code> wrapper rather than the binary first on <code>PATH</code>. Switchers that only start Claude through their own command (<code>ccs</code>,
 <code>mcc run</code>, an alias) have nothing to tell a new terminal: use the option below.</p>
 <p>The plugin option <strong>Open new sessions on this
 session's account</strong> (<code>same_account</code>, off by default; <code>/plugin configure</code>) starts it on
@@ -711,7 +715,7 @@ spend its frames on the dead ones.</li>
 <p>New tabs run Claude by its path: claude-switch's wrapper when installed, else the
 <code>claude</code> the current session runs, since a login shell may find another one.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/how-it-works.md"><code>docs/how-it-works.md</code></a>, as of v0.13.0.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/how-it-works.md"><code>docs/how-it-works.md</code></a>, as of v0.14.0.</p>
       </article>
     </main>
 
