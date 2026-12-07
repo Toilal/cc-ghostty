@@ -19,10 +19,11 @@ def is_default_name(name: str, cwd: str) -> bool:
     return re.fullmatch(rf"{re.escape(Path(cwd).name)}-[0-9a-f]+", name) is not None
 
 
-def _in_a_tab_cc_tty_opened(claude_pid: int | None) -> bool:
-    if os.environ.get(runs.RUN_ID_ENV):
-        return True
-    return bool(claude_pid and procs.environ_var(claude_pid, runs.RUN_ID_ENV))
+def _tab_run_id(claude_pid: int | None) -> str | None:
+    """The run of the tab cc-tty opened that this session runs in, if any."""
+    if run_id := os.environ.get(runs.RUN_ID_ENV):
+        return run_id
+    return procs.environ_var(claude_pid, runs.RUN_ID_ENV) if claude_pid else None
 
 
 def _start_record(wait: float) -> registry.SessionRecord | None:
@@ -38,13 +39,17 @@ def suggested_name(cwd: str | None = None, wait: float = 0.0) -> str | None:
     """The name for this Claude session: its repository's (else its directory's),
     numbered when taken; None when it already has a name of its own (not Claude
     Code's default one), its start hook recorded a resumed or forked conversation,
-    or it runs in a tab cc-tty opened (named or resumed there). `wait` is how long
-    to wait for that start record."""
+    or it runs in a Claude tab cc-tty opened (named or resumed there). In a command
+    tab cc-tty opened (`claude` run there), the tab's name, when it was given one.
+    `wait` is how long to wait for that start record."""
     if os.environ.get("CC_TTY_AUTO_NAME") == "0":
         return None
     own_pid = procs.find_claude_pid()
-    if _in_a_tab_cc_tty_opened(own_pid):
-        return None
+    tab: runs.RunRecord | None = None
+    if run_id := _tab_run_id(own_pid):
+        tab = runs.get(run_id)
+        if tab is None or tab.kind != "command":
+            return None
     record = _start_record(wait) if own_pid else None
     if record is not None and record.start_source not in (None, "startup"):
         return None
@@ -53,7 +58,10 @@ def suggested_name(cwd: str | None = None, wait: float = 0.0) -> str | None:
     if own is not None and own.name and not is_default_name(own.name, own.cwd):
         return None
     directory = Path(cwd or (own.cwd if own else "") or os.getcwd())
-    name = repos.name_for(directory)
+    if tab is not None and tab.name != runs.default_name(tab.command):
+        name = tab.name
+    else:
+        name = repos.name_for(directory)
     if not name:
         return None
     taken = (s.name for s in live if s.pid != own_pid)

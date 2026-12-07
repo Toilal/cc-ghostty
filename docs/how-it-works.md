@@ -147,9 +147,14 @@ then the tab shows Claude Code's default name (`<directory>-<hex>`), which is re
 A name of your own (`claude --name`, `/rename`) is kept, and so is a resumed
 session's, named or not: the mod names only a session Claude Code started afresh
 (`SessionStart`'s `source` is `startup`), never one resumed or forked (`claude
---resume`, `--continue`, `restore`), and reads none of its conversation to tell. Sessions in the tabs
+--resume`, `--continue`, `restore`), and reads none of its conversation to tell. Sessions in the Claude tabs
 cc-tty opens are named when it opens them (`claude --name`), or resumed: the
 launcher sets `CC_TTY_RUN_ID` for their command, and the mod leaves them alone too.
+A `claude` started in a command tab cc-tty opened (`run_in_terminal`, `--run`) takes
+the tab's name when the tab was given one (`autopilot #2435`), numbered when taken,
+else its repository's. An organization's plugin can keep `SessionStart` from the mod:
+it then names the session as it starts, and the `SessionStart` command hook's record
+tells a resumed one.
 The `auto_name` plugin option turns it off (no `auto-name` process, no `/rename`), and
 so does `CC_TTY_AUTO_NAME=0` in the environment.
 
