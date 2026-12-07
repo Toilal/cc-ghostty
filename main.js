@@ -48,7 +48,7 @@ if (video && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
   }, { threshold: 0.4 }).observe(video)
 }
 
-// The band, played as cc-ghostty draws it under a Claude Code prompt.
+// The band, played as cc-tty draws it under a Claude Code prompt.
 const band = document.querySelector('.band-demo')
 if (band) {
   const NAMES = ['web', 'api', 'docs', 'design']
