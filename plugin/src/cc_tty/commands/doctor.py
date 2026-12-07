@@ -358,6 +358,29 @@ def _versions(records: list[registry.SessionRecord]) -> Check:
     return Check(WARN, "versions", f"this cc-tty is {__version__}, {detail}")
 
 
+def _cli() -> Check:
+    """The `cc-tty` on the PATH, installed apart from the plugin: updating one leaves
+    the other as it was."""
+    path = shutil.which("cc-tty")
+    if path is None:
+        return Check(OK, "CLI", "not on your PATH: the plugin runs its own")
+    found = _version(_run([path, "--version"]), parts=3)
+    ours = _version(__version__, parts=3)
+    if not found or not ours:
+        return Check(WARN, "CLI", f"{path}: version unknown")
+    if found == ours:
+        return Check(OK, "CLI", f"{path}, version {__version__}, as this one")
+    if found < ours:
+        fix = "uv tool upgrade cc-tty (or pipx upgrade cc-tty)"
+    else:
+        fix = "claude plugin update cc-tty@cc-tty"
+    return Check(
+        WARN,
+        "CLI",
+        f"{path} is version {_dotted(found)}, this one {__version__}: {fix}",
+    )
+
+
 def checks() -> list[Check]:
     platform = _macos() if sys.platform == "darwin" else _linux()
     live = sessions.live()
@@ -376,6 +399,7 @@ def checks() -> list[Check]:
         _mod(drawn, watching),
         _tabs(live),
         _versions(records),
+        _cli(),
     ]
 
 

@@ -35,6 +35,7 @@ class Machine:
             "gdbus call": "(true,)",
             "ghostty +version": "Ghostty 1.4.0\n\nVersion\n  - version: 1.4.0",
             "claude --version": "2.1.337 (Claude Code)",
+            "/usr/bin/cc-tty --version": __version__,
         }
         self.missing: set[str] = set()
         self.windows: list[dict[str, object]] | None = [{"active": True}]
@@ -479,6 +480,43 @@ def test_sessions_on_another_plugin_version_warn(machine: Machine) -> None:
     assert check.detail == (
         f"this cc-tty is {__version__}, 2 session(s) run plugin 0.0.1"
     )
+
+
+def test_the_cli_on_the_path_of_this_version_is_ok(machine: Machine) -> None:
+    check = _check("CLI")
+
+    assert check.status == doctor.OK
+    assert check.detail == f"/usr/bin/cc-tty, version {__version__}, as this one"
+
+
+def test_an_older_cli_on_the_path_warns_to_upgrade_it(machine: Machine) -> None:
+    machine.replies["/usr/bin/cc-tty --version"] = "0.0.1"
+
+    check = _check("CLI")
+
+    assert check.status == doctor.WARN
+    assert check.detail == (
+        f"/usr/bin/cc-tty is version 0.0.1, this one {__version__}: "
+        "uv tool upgrade cc-tty (or pipx upgrade cc-tty)"
+    )
+
+
+def test_a_newer_cli_on_the_path_warns_to_update_the_plugin(machine: Machine) -> None:
+    machine.replies["/usr/bin/cc-tty --version"] = "99.0.0"
+
+    check = _check("CLI")
+
+    assert check.status == doctor.WARN
+    assert check.detail.endswith("claude plugin update cc-tty@cc-tty")
+
+
+def test_no_cli_on_the_path_is_ok(machine: Machine) -> None:
+    machine.missing.add("cc-tty")
+
+    check = _check("CLI")
+
+    assert check.status == doctor.OK
+    assert check.detail == "not on your PATH: the plugin runs its own"
 
 
 def test_doctor_exits_0_on_warnings(

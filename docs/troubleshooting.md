@@ -64,6 +64,7 @@ Every line `doctor` marks `warn` or `FAIL`. It exits 1 on a `FAIL` only.
 | `tabs` | `sessions share this name` | two sessions have one name: neither can be told by its tab | `/rename` one of them |
 | `tabs` | `a command tab has this name too` | a session and a command tab share a name | `/rename` the session |
 | `versions` | `session(s) run plugin` | sessions run another version of the plugin than the CLI you ran | `/reload-plugins` in them, or update the CLI (`uv tool upgrade cc-tty`) |
+| `CLI` | `is version …, this one …` | the `cc-tty` on your `PATH` is not the plugin's version: updating one leaves the other as it was | the fix it names: `uv tool upgrade cc-tty` (or `pipx upgrade cc-tty`) for an older CLI, `claude plugin update cc-tty@cc-tty` for an older plugin |
 
 ## Error messages
 
