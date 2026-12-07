@@ -86,7 +86,10 @@ def _add_selection_arguments(parser: argparse.ArgumentParser) -> None:
     source.add_argument(
         "--closed",
         action="store_true",
-        help="the tabs and windows closed on purpose instead (the last ones, or --all)",
+        help=(
+            "the tabs, windows and sessions closed on purpose instead"
+            " (the last ones, or --all)"
+        ),
     )
     parser.add_argument(
         "--summary",

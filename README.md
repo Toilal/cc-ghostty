@@ -220,7 +220,7 @@ resumed where it stopped: same conversation, same directory, same Claude account
 
 Sessions you closed on purpose stay closed, closing a tab or a window included, and
 sessions still running elsewhere are left alone. Closed one by mistake? `--closed`
-reopens the last tab or window you closed.
+reopens the last tab or window you closed, or the last session you left with `/exit`.
 
 > *"My PC crashed, bring back everything I had open."*
 >

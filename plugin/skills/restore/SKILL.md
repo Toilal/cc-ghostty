@@ -18,8 +18,8 @@ The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-tty` (written `cc-tty` belo
    It shows the last batch: the sessions and tabs interrupted together, i.e. what one
    crash took down (Claude sessions, and the command tabs cc-tty opened, such as dev
    servers). A tab or window the user closed is not interrupted: when they ask to
-   reopen what they closed, add `--closed` (the last tab or window closed; with
-   `--all`, every one of the last 24 hours).
+   reopen what they closed, add `--closed` (the last tab or window closed, or
+   session left with `/exit`; with `--all`, every one of the last 24 hours).
 
    When the user names sessions or a project, choose them: their names (or ids)
    right after `list`, written together (`cc-tty list api web --since 72`, never

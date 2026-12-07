@@ -207,8 +207,8 @@ cc-tty list --all                 # every interrupted session of the last 24 hou
 cc-tty list --since 168           # the last batch of the week
 cc-tty list --repo . --all        # every interrupted session of this repository
 cc-tty list --account example.com # only sessions of a Claude account (email match)
-cc-tty list --closed              # the last tab or window closed on purpose
-cc-tty list --closed --all        # every tab closed on purpose in the last 24 hours
+cc-tty list --closed              # the last tab, window or session closed on purpose
+cc-tty list --closed --all        # every one closed on purpose in the last 24 hours
 cc-tty list --scan                # sessions started before the plugin was installed
 cc-tty list --scan --config-dir /work/.claude-work   # also scan this config dir
 cc-tty list --summary             # where each stopped: last activity, prompt, reply
@@ -243,7 +243,7 @@ cc-tty restore --repo /work/api   # only that repository's (worktrees included):
 cc-tty restore --account example.com   # only sessions of a Claude account
 cc-tty restore --all              # every interrupted session of the last 24 hours
 cc-tty restore --since 72 --all   # ... of the last 72 hours
-cc-tty restore --closed           # reopen the last tab or window closed on purpose
+cc-tty restore --closed           # reopen the last tab, window or session closed on purpose
 cc-tty restore --scan --summary   # from transcripts, telling where each stopped
 cc-tty restore --scan --config-dir /work/.claude-work
 cc-tty restore --no-summary       # never where each stopped
