@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, cli, locks, procs, state
-from cc_ghostty.cli import build_parser, main
-from cc_ghostty.waiting import roster
+from cc_tty import attention, cli, locks, procs, state
+from cc_tty.cli import build_parser, main
+from cc_tty.waiting import roster
 
 
 @pytest.fixture
@@ -165,7 +165,7 @@ def test_a_hook_is_in_ghostty_by_the_one_rule_and_doctor_says_the_same(
     term_program: str | None,
     inside: bool,
 ) -> None:
-    from cc_ghostty.commands import doctor
+    from cc_tty.commands import doctor
 
     for name, value in (
         ("GHOSTTY_SURFACE_ID", surface_id),
@@ -176,8 +176,8 @@ def test_a_hook_is_in_ghostty_by_the_one_rule_and_doctor_says_the_same(
         else:
             monkeypatch.setenv(name, value)
 
-    assert attention.in_ghostty() is inside
-    assert doctor._inside_ghostty().detail == ("yes" if inside else "no")
+    assert attention.in_supported_terminal() is inside
+    assert doctor._inside_terminal().detail == ("yes" if inside else "no")
 
 
 def test_any_state_of_a_session_in_ghostty_starts_the_watcher(
@@ -185,7 +185,7 @@ def test_any_state_of_a_session_in_ghostty_starts_the_watcher(
 ) -> None:
     started: list[bool] = []
     monkeypatch.setattr(
-        "cc_ghostty.waiting.watcher.ensure_watching", lambda: started.append(True)
+        "cc_tty.waiting.watcher.ensure_watching", lambda: started.append(True)
     )
 
     main(["signal", "working", "--session", "s1"])

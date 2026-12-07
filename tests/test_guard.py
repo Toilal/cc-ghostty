@@ -91,6 +91,6 @@ def test_a_module_dropped_from_sys_modules_is_told(
 ) -> None:
     before = loaded_modules()
 
-    monkeypatch.delitem(sys.modules, "cc_ghostty.cli")
+    monkeypatch.delitem(sys.modules, "cc_tty.cli")
 
-    assert swapped_modules(before) == ["cc_ghostty.cli"]
+    assert swapped_modules(before) == ["cc_tty.cli"]

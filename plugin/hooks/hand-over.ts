@@ -5,7 +5,7 @@ import type { EngineInterface } from 'claude-code'
 import { choose, inOwnWords } from './ask'
 import type { Choice } from './ask'
 import { toolTargets } from './bash-targets'
-import { cli, currentRoot, insideGhostty, resolvePath, route, routeOf } from './cli'
+import { cli, currentRoot, inSupportedTerminal, resolvePath, route, routeOf } from './cli'
 import type { Route, TabSession } from './cli'
 import { forgetKeptHere, keepHere, keepsHere } from './kept-here'
 import type { Options } from './options'
@@ -14,9 +14,9 @@ import { RUN_TOOL } from './run'
 import type { Session } from './session'
 
 const TOOL_NAME = 'hand_over'
-export const TOOL = 'mcp__ghostty__hand_over'
+export const TOOL = 'mcp__cc-tty__hand_over'
 const REPORT_TOOL_NAME = 'report_back'
-export const REPORT_TOOL = 'mcp__ghostty__report_back'
+export const REPORT_TOOL = 'mcp__cc-tty__report_back'
 export const REPORT_STATUSES = ['progress', 'needs-decision', 'done'] as const
 const REPORT_HEADINGS: Record<(typeof REPORT_STATUSES)[number], string> = {
   progress: 'Progress on the task handed over',
@@ -32,7 +32,7 @@ const STAY = 'Keep working here'
  * session reads: an organization's plugin may keep a person's plugins out of the
  * system prompt (`prompt.compose`). */
 const HAND_OVER_DESCRIPTION = [
-  'Hand a task about another git repository than the one this session works in over to a Claude session in a Ghostty tab, after asking the user: the Claude tab already open on that repository, a new tab, or keep working here.',
+  'Hand a task about another git repository than the one this session works in over to a Claude session in a terminal tab, after asking the user: the Claude tab already open on that repository, a new tab, or keep working here.',
   'The user installed it to choose where such work goes: when they ask you to change code or run a task in another repository, use it before doing that work from this session, and follow their answer, which may be to keep working here. Reading another repository for reference does not need it.',
   'When the user said where the work should go ("in a new tab", "in the api tab"), pass `where`, even if they chose to keep working here before: what they ask now wins. The user still confirms, with that choice first.',
   'The session that takes the task reports back here with messages: at each important step (tell the user in a line), when it needs a decision (bring it to the user), and when it is done (tell the user, then go on with what depended on it).',
@@ -48,7 +48,7 @@ function tabLabels(sessions: readonly TabSession[]): string[] {
   })
 }
 
-const HANDED_OVER_BY = { plugin: 'ghostty', key: 'handedOverBy' } as const
+const HANDED_OVER_BY = { plugin: 'cc-tty', key: 'handedOverBy' } as const
 
 /** How long a session that handed a task over may be reported to, counted from the
  * hand-over or from the last report delivered to it. */
@@ -75,11 +75,11 @@ export async function rememberHandedOverBy($: EngineInterface, id: string): Prom
   await $.state.set(HANDED_OVER_BY, { ...Object.fromEntries(lasting), [id]: now }, { lasts: 'transcript' })
 }
 
-/** Whether `id` handed this session a task: through the tab cc-ghostty opened for it
- * (`CC_GHOSTTY_HANDED_OVER_BY`), or in a message it got within REPORTS_FOR_MS. */
+/** Whether `id` handed this session a task: through the tab cc-tty opened for it
+ * (`CC_TTY_HANDED_OVER_BY`), or in a message it got within REPORTS_FOR_MS. */
 export async function handedOverBy($: EngineInterface, id: string): Promise<boolean> {
   if (!id) return false
-  if ((await $.env.get('CC_GHOSTTY_HANDED_OVER_BY')) === id) return true
+  if ((await $.env.get('CC_TTY_HANDED_OVER_BY')) === id) return true
   const { value = {} } = await $.state.get(HANDED_OVER_BY)
   // `in` would answer for `constructor` and every other inherited name.
   const at: unknown = Object.prototype.hasOwnProperty.call(value, id) ? value[id] : undefined
@@ -125,7 +125,7 @@ function handOverChoices(repo: string, open: readonly OpenTab[]): Choice[] {
   const options: Choice[] = [
     {
       label: STAY,
-      description: `Claude makes the change from this session, as it would without cc-ghostty.`,
+      description: `Claude makes the change from this session, as it would without cc-tty.`,
     },
   ]
   if (open.length) {
@@ -139,7 +139,7 @@ function handOverChoices(repo: string, open: readonly OpenTab[]): Choice[] {
   }
   options.push({
     label: NEW_TAB,
-    description: `A new Claude session on ${repo}, named after it, starts in a Ghostty tab with the task as its first prompt.`,
+    description: `A new Claude session on ${repo}, named after it, starts in a terminal tab with the task as its first prompt.`,
   })
   return options
 }
@@ -198,12 +198,12 @@ export async function handOver(
     if (words !== undefined) return inWords(words)
     if (label === NEW_TAB) {
       try {
-        // One argument: a task starting with a dash is no option to cc-ghostty's parser.
+        // One argument: a task starting with a dash is no option to cc-tty's parser.
         await cli($, ['open-tab', target.directory ?? target.root, `--prompt=${task}`, `--handed-over-by=${await $.session.id()}`])
       } catch (error) {
         return { unreachable, refused: failedNewTab(target.root, error) }
       }
-      return { went: `a new Ghostty tab on ${target.root}`, unreachable }
+      return { went: `a new terminal tab on ${target.root}`, unreachable }
     }
     if (label !== EXISTING_TAB) return { unreachable }
     const picked = await pickTab($, s, repo, open)
@@ -212,7 +212,7 @@ export async function handOver(
     if (!tab) return { unreachable }
     const sent = await sendTo($, tab.session.session_id, task)
     if (sent.isDelivered) {
-      if (tab.session.ghostty_surface_id) {
+      if (tab.session.terminal_id) {
         await cli($, ['focus', tab.session.session_id]).catch(() => undefined)
       }
       return { went: `the open Claude tab "${tab.label}" on ${target.root}`, unreachable }
@@ -228,7 +228,7 @@ export async function handOver(
 function failedNewTab(root: string, error: unknown): string {
   const why = error instanceof Error ? error.message : String(error)
   return (
-    `cc-ghostty: the hand-over failed: the user chose a new Ghostty tab for the work on ${root}, ` +
+    `cc-tty: the hand-over failed: the user chose a new terminal tab for the work on ${root}, ` +
     `which could not be opened (${why}). Do not do that work from this session: ask the user how to proceed.`
   )
 }
@@ -270,7 +270,7 @@ export async function reportBackNote($: EngineInterface, s: Session): Promise<st
 }
 
 export async function asksHandOver($: EngineInterface, o: Options): Promise<boolean> {
-  return o.handOver === 'ask' || (o.handOver === 'ghostty' && (await insideGhostty($)))
+  return o.handOver === 'ask' || (o.handOver === 'terminal' && (await inSupportedTerminal($)))
 }
 
 export async function registerHandOverTool($: EngineInterface): Promise<void> {
@@ -433,7 +433,7 @@ export async function handedOverDenial(
     if (refused !== undefined) return refused
     if (went) {
       return (
-        `cc-ghostty: the user handed the work on ${root} over to ${went}, with their last prompt.${unreachableNote(unreachable)} ` +
+        `cc-tty: the user handed the work on ${root} over to ${went}, with their last prompt.${unreachableNote(unreachable)} ` +
         `Do not change ${root} from this session; finish only what belongs here and tell the user where the rest went. ` +
         'That session reports back here as it goes.'
       )

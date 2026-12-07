@@ -8,10 +8,11 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import state
-from cc_ghostty.cli import main
-from cc_ghostty.ghostty import Error, Unresponsive, Unsupported, a11y, linux
-from cc_ghostty.sessions import Session
+from cc_tty import state
+from cc_tty.cli import main
+from cc_tty.sessions import Session
+from cc_tty.terminals import Error, Unresponsive, Unsupported
+from cc_tty.terminals.ghostty import a11y, linux
 from tests.modes import mode, open_to_others, umask
 
 
@@ -46,7 +47,7 @@ def test_setup_prefers_config_ghostty(isolated_home: Path) -> None:
 
 
 def test_split_needs_the_setup(isolated_home: Path) -> None:
-    with pytest.raises(Unsupported, match="cc-ghostty setup"):
+    with pytest.raises(Unsupported, match="cc-tty setup"):
         linux.LinuxBackend().split("claude", "right")
 
 
@@ -116,7 +117,7 @@ def test_what_a_split_writes_is_for_its_owner_only_whatever_the_umask(
 def test_a_pane_config_left_set_is_put_back_for_its_owner_only(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
-    monkeypatch.setattr(linux, "ghostty_pid", lambda: None)
+    monkeypatch.setattr(linux, "terminal_pid", lambda: None)
     with umask(0o002):
         linux.pane_config().parent.mkdir(parents=True)
         linux.pane_config().write_text("command = /bin/sh /tmp/pane\n")
@@ -317,14 +318,14 @@ def test_split_exits_1_and_closes_its_record_when_the_pane_never_runs_its_comman
     _split_ready(monkeypatch)
     monkeypatch.setattr(linux, "_gdbus_activate", _no_pane)
     monkeypatch.setattr(linux.LinuxBackend, "missing", lambda self: None)
-    monkeypatch.setattr("cc_ghostty.ghostty.backend", linux.LinuxBackend)
+    monkeypatch.setattr("cc_tty.terminals.backend", linux.LinuxBackend)
 
     assert main(["split", "down", str(isolated_home), "--run", "npm run dev"]) == 1
 
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err == (
-        "cc-ghostty: no pane ran the command within 10 s of the split: a pane "
+        "cc-tty: no pane ran the command within 10 s of the split: a pane "
         "Ghostty opened anyway does not run it.\n"
     )
     (record,) = linux.runs.all_records()
@@ -429,7 +430,7 @@ def test_repair_puts_back_the_idle_config_and_reloads_ghostty(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _stuck()
-    monkeypatch.setattr(linux, "ghostty_pid", lambda: 1234)
+    monkeypatch.setattr(linux, "terminal_pid", lambda: 1234)
     calls: list[str] = []
     monkeypatch.setattr(
         linux, "_gdbus_activate", lambda path, action: calls.append(action)
@@ -445,7 +446,7 @@ def test_repair_puts_back_the_idle_config_and_reloads_ghostty(
 
 def test_repair_leaves_a_running_split_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     _stuck()
-    monkeypatch.setattr(linux, "ghostty_pid", lambda: pytest.fail("not asked"))
+    monkeypatch.setattr(linux, "terminal_pid", lambda: pytest.fail("not asked"))
 
     with linux.locks.exclusive(linux.registry.state_dir() / "ghostty-pane.lock", 0):
         assert not linux.repair_pane_config()
@@ -476,7 +477,7 @@ def test_setup_repairs_a_stuck_config(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _stuck()
-    monkeypatch.setattr(linux, "ghostty_pid", lambda: None)
+    monkeypatch.setattr(linux, "terminal_pid", lambda: None)
 
     assert main(["setup"]) == 0
 
@@ -490,16 +491,16 @@ def test_doctor_warns_about_a_stuck_config(
 ) -> None:
     _stuck()
     # By name: another test may have imported the module again.
-    monkeypatch.setattr("cc_ghostty.commands.doctor._run", lambda argv: None)
-    monkeypatch.setattr("cc_ghostty.idle.seconds", lambda: None)
+    monkeypatch.setattr("cc_tty.commands.doctor._run", lambda argv: None)
+    monkeypatch.setattr("cc_tty.idle.seconds", lambda: None)
     monkeypatch.setattr(
-        "cc_ghostty.ghostty.linux.accessible_windows", lambda with_tabs: None
+        "cc_tty.terminals.ghostty.linux.accessible_windows", lambda with_tabs: None
     )
 
     main(["doctor"])
 
     assert any(
-        line.startswith("[warn] pane config") and "cc-ghostty setup" in line
+        line.startswith("[warn] pane config") and "cc-tty setup" in line
         for line in capsys.readouterr().out.splitlines()
     )
 

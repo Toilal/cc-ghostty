@@ -4,7 +4,7 @@ import { withDescriptions } from './ask'
 import { drawAbove, drawHint } from './band'
 import { bandModel } from './band-model'
 import type { Announced, Walked } from './band-model'
-import { insideGhostty } from './cli'
+import { inSupportedTerminal } from './cli'
 import {
   asksHandOver,
   handedOverDenial,
@@ -40,8 +40,8 @@ import { bandTakes, cancelAnnounced, noteKeystroke, startWatching, tellWatcher, 
 
 // Named here as in watcher.ts: the engine's scan wants the state a file reads named
 // in that file.
-const ANNOUNCED = atom({ plugin: 'ghostty', key: 'announced' } as const, null as Announced | null)
-const TRAIL = atom({ plugin: 'ghostty', key: 'trail' } as const, null as Walked | null)
+const ANNOUNCED = atom({ plugin: 'cc-tty', key: 'announced' } as const, null as Announced | null)
+const TRAIL = atom({ plugin: 'cc-tty', key: 'trail' } as const, null as Walked | null)
 
 /** Whether a Bash permission check is for the call run_in_terminal makes of its
  * command: a call, not a query of what Claude Code would decide. */
@@ -90,11 +90,11 @@ export const register: Register = (on, options) => {
     if (o.autoName) noteStart($, s, { interactive: e.isInteractive })
     if (await asksHandOver($, o).catch(() => true)) await registerHandOverTool($)
     await registerReportTool($)
-    const handedBy = await $.env.get('CC_GHOSTTY_HANDED_OVER_BY').catch(() => undefined)
+    const handedBy = await $.env.get('CC_TTY_HANDED_OVER_BY').catch(() => undefined)
     if (handedBy) await rememberHandedOverBy($, handedBy).catch(() => undefined)
-    const inGhostty = await insideGhostty($).catch(() => false)
-    if (o.runTarget !== 'here' && inGhostty) await registerRunTool($)
-    if (e.isInteractive && inGhostty) {
+    const inTerminal = await inSupportedTerminal($).catch(() => false)
+    if (o.runTarget !== 'here' && inTerminal) await registerRunTool($)
+    if (e.isInteractive && inTerminal) {
       if (o.autoSwitch !== 'off' || o.bandAlways) await startWatching($, s, o)
       else void tellWatcher($, o).catch(() => undefined)
     }
@@ -180,18 +180,18 @@ export const register: Register = (on, options) => {
   )
 
   on('tool.call', { tool: TOOL }, ($, e) => serveHandOver($, s, e as unknown as HandOverInput)).catch(($, e, next) =>
-    next.called ? next(e) : { deny: 'cc-ghostty: the hand-over failed; ask the user how to proceed.' },
+    next.called ? next(e) : { deny: 'cc-tty: the hand-over failed; ask the user how to proceed.' },
   )
 
   on('tool.call', { tool: REPORT_TOOL }, async ($, e) => ({
     result: await serveReportBack($, s, e as unknown as ReportInput),
   })).catch(($, e, next) =>
-    next.called ? next(e) : { result: 'cc-ghostty: the report could not be sent; tell the user.' },
+    next.called ? next(e) : { result: 'cc-tty: the report could not be sent; tell the user.' },
   )
 
   on('tool.check', { tool: RUN_TOOL }, async ($, e, next) => runVerdict($, await next(e), e.input)).catch(() => ({
     decision: 'ask' as const,
-    reason: 'cc-ghostty could not ask Claude Code about this command: run it in a Ghostty pane or tab?',
+    reason: 'cc-tty could not ask Claude Code about this command: run it in a terminal pane or tab?',
   }))
 
   // Served once allowed: the command meets Claude Code's permissions first.
@@ -201,7 +201,7 @@ export const register: Register = (on, options) => {
         ? next(e)
         : {
             deny:
-              `cc-ghostty: could not open a pane or tab (${next.error.message ?? next.error.kind}); ` +
+              `cc-tty: could not open a pane or tab (${next.error.message ?? next.error.kind}); ` +
               'ask the user how to proceed.',
           },
   )
@@ -213,7 +213,7 @@ export const register: Register = (on, options) => {
     return isCheckCall($.plugin.name, e, next.origin) ? checkedVerdict($, s, e.input, beneath) : beneath
   }).catch(($, e, next) =>
     isCheckCall($.plugin.name, e, next.origin)
-      ? { decision: 'deny' as const, reason: 'cc-ghostty could not settle a question raised on this command.' }
+      ? { decision: 'deny' as const, reason: 'cc-tty could not settle a question raised on this command.' }
       : next(e),
   )
 
@@ -230,7 +230,7 @@ export const register: Register = (on, options) => {
     // Whatever failed, the call run_in_terminal makes of its command must not run it here.
     (e as unknown as { description?: unknown }).description === CHECK_DESCRIPTION ||
     next.origin?.plugin === $.plugin.name
-      ? { deny: 'cc-ghostty could not check this command for a Ghostty pane or tab.' }
+      ? { deny: 'cc-tty could not check this command for a terminal pane or tab.' }
       : next(e),
   )
 

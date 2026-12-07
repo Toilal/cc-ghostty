@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import procs
-from cc_ghostty.commands import exec_run
+from cc_tty import procs
+from cc_tty.commands import exec_run
 from tests.conftest import FakePs
 
 GHOSTTY = "/Applications/My Apps/Ghostty.app/Contents/MacOS/ghostty"
@@ -69,7 +69,7 @@ def test_an_unreadable_etime_leaves_the_start_unknown(fake_ps: FakePs) -> None:
 def test_a_surface_or_ghostty_s_name_tells_a_ghostty_terminal_another_name_wins(
     surface_id: str | None, term_program: str | None, inside: bool
 ) -> None:
-    assert procs.in_ghostty(surface_id, term_program) is inside
+    assert procs.in_supported_terminal(surface_id, term_program) is inside
 
 
 def test_ps_runs_in_the_c_locale(monkeypatch: pytest.MonkeyPatch) -> None:

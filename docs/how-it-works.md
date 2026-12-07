@@ -1,16 +1,16 @@
-# How cc-ghostty works
+# How cc-tty works
 
-cc-ghostty is made of four parts, named the same way throughout these pages:
+cc-tty is made of four parts, named the same way throughout these pages:
 
 - **the hooks**: Claude Code's `SessionStart`, `Stop` and `SessionEnd` run
-  `cc-ghostty hook …`, which records each session and how it ended;
+  `cc-tty hook …`, which records each session and how it ended;
 - **the mod**: the plugin's code that Claude Code runs inside each session
   (`hooks/register.ts` and the modules it imports). It names the session, asks
   before work goes to another repository, records whether the session works or
   waits, and draws the band;
-- **the watcher**: one background process per machine, `cc-ghostty watch`, which
-  lists the sessions in Ghostty for the band and makes the automatic switches;
-- **the launcher**: `cc-ghostty exec-run`, run by every tab or pane cc-ghostty
+- **the watcher**: one background process per machine, `cc-tty watch`, which
+  lists the sessions in the terminal for the band and makes the automatic switches;
+- **the launcher**: `cc-tty exec-run`, run by every tab or pane cc-tty
   opens, which records what runs there and how it ended.
 
 The **band** is the list of your sessions that each session shows by its prompt;
@@ -22,11 +22,11 @@ is sending a task to the Claude session of the repository it is about.
 
 - A `SessionStart` hook records each interactive session (id, cwd, `CLAUDE_CONFIG_DIR`,
   Claude's pid, Ghostty surface) under the [state directory](configuration.md#state-directory)
-  (`~/.local/state/cc-ghostty/` on Linux, the path used below); the `Stop` hook
+  (`~/.local/state/cc-tty/` on Linux, the path used below); the `Stop` hook
   records a session the plugin was loaded into after it started. A `SessionEnd` hook
   records how it ended. Non-interactive runs (`claude -p`, the SDK) are ignored.
 - A session is **interrupted** when its process is gone without a deliberate exit
-  (`/exit`, `/clear`, `/resume` to another conversation, logout, `cc-ghostty close`):
+  (`/exit`, `/clear`, `/resume` to another conversation, logout, `cc-tty close`):
   ended by a signal, or with no end recorded at all. Killed processes (SIGHUP, SIGTERM,
   SIGKILL) count as interrupted.
 - A crash and a closed tab look alike (Ghostty sends SIGHUP either way), but only a
@@ -48,29 +48,29 @@ is sending a task to the Claude session of the repository it is about.
   - else at the boot, for those last alive before it;
   - else when the last of them was last alive.
 
-  The first time cc-ghostty looks, nothing tells since when a session is gone: each
+  The first time cc-tty looks, nothing tells since when a session is gone: each
   is dated when it was last alive. Records are deleted 14 days after their end,
   never before they have one.
 - Sessions still running somewhere are skipped, using Claude Code's own registry of live
-  sessions (`<config dir>/sessions/*.json`). So is a tab cc-ghostty opened whose
+  sessions (`<config dir>/sessions/*.json`). So is a tab cc-tty opened whose
   session went on elsewhere since (resumed by hand): that session is restored only if
   it was interrupted again, at that date.
 - One `restore` runs at a time, and what it reopens is not restored again while its
   tabs start (a minute at most).
 - Each session reopens in its directory, under its Claude account (`CLAUDE_CONFIG_DIR`).
-- Each tab reopens once. A tab cc-ghostty opened (see below) restarts what it ran,
+- Each tab reopens once. A tab cc-tty opened (see below) restarts what it ran,
   and the session that ran inside it is not reopened beside it. A tab whose
   conversation Claude Code moved to a background job resumes that job's
   conversation, not the one it was left showing; the job gets no tab of its own.
-  cc-ghostty notes which tab each moved conversation belongs to while both run,
+  cc-tty notes which tab each moved conversation belongs to while both run,
   since a crash leaves no trace of it in Claude Code's files, and drops the note at
   the tab's next turn once Claude Code names no job for it.
 
-### Tabs cc-ghostty opens
+### Tabs cc-tty opens
 
-Every tab or pane cc-ghostty opens (`open-tab`, `split`, `restore`, the hand-over)
-runs the launcher, `cc-ghostty exec-run <id>`, with a record under
-`~/.local/state/cc-ghostty/runs/`. The record holds the tab's command and, for a new
+Every tab or pane cc-tty opens (`open-tab`, `split`, `restore`, the hand-over)
+runs the launcher, `cc-tty exec-run <id>`, with a record under
+`~/.local/state/cc-tty/runs/`. The record holds the tab's command and, for a new
 Claude session, its first prompt (`--prompt`, or the task handed over), dropped once
 the session has taken it: once its transcript holds a prompt or a reply. The
 launcher:
@@ -79,7 +79,7 @@ launcher:
   your login shell: a new or resumed Claude session, or yours (`--run`);
 - for Claude, follows which session runs in the tab (its id changes on `/clear`),
   so `restore` resumes that conversation, even on an account whose Claude Code does
-  not run cc-ghostty's hooks;
+  not run cc-tty's hooks;
 - once the command ends, Ctrl-C and `/exit` included, records the end as
   deliberate: a Claude tab closes when Claude is quit, while a command's tab (or a
   Claude one that failed) becomes a plain shell, so its last output can be read; a
@@ -108,7 +108,7 @@ Claude finishes a turn (at most every 20 seconds). A snapshot lists, per Ghostty
 window, the sessions of its tabs in order (panes of one tab in a row), read from Ghostty
 (AppleScript on macOS, the accessibility tree on Linux). Tabs are matched to sessions
 by title: Claude Code shows the session's name, else its conversation title. The last
-50 distinct snapshots are kept under `~/.local/state/cc-ghostty/layouts/`.
+50 distinct snapshots are kept under `~/.local/state/cc-tty/layouts/`.
 
 `restore` follows the snapshot holding most of the sessions to restore (a session
 opened after the crash may have taken a newer one): one new window per window they
@@ -117,8 +117,8 @@ were in, tabs in their order. Sessions no snapshot knows go last. When the windo
 to ask Claude for the restore), that window takes the first window's tabs instead of
 staying empty beside a new one; the others still get new windows. `--target` forces
 either way. Where that window's tabs cannot be counted (outside Ghostty, no
-accessibility tree on Linux, a tab cc-ghostty cannot tell by its title), new windows
-it is. `cc-ghostty snapshot --show` prints the last snapshot.
+accessibility tree on Linux, a tab cc-tty cannot tell by its title), new windows
+it is. `cc-tty snapshot --show` prints the last snapshot.
 
 ### Sessions started before the plugin was installed
 
@@ -127,10 +127,10 @@ the transcripts Claude Code wrote recently instead: a killed session leaves its
 transcript written at the instant it died.
 
 ```sh
-cc-ghostty list --scan --since 1 --config-dir ~/.claude-work
+cc-tty list --scan --since 1 --config-dir ~/.claude-work
 ```
 
-`--config-dir` (or `CC_GHOSTTY_CONFIG_DIRS`, colon-separated) adds config dirs besides
+`--config-dir` (or `CC_TTY_CONFIG_DIRS`, colon-separated) adds config dirs besides
 `~/.claude`, for setups with several `CLAUDE_CONFIG_DIR`. The current
 `CLAUDE_CONFIG_DIR` and claude-switch
 accounts (`~/.claude-switch/accounts/*`) are found on their own.
@@ -146,18 +146,19 @@ A name of your own (`claude --name`, `/rename`) is kept, and so is a resumed
 session's, named or not: the mod names only a session Claude Code started afresh
 (`SessionStart`'s `source` is `startup`), never one resumed or forked (`claude
 --resume`, `--continue`, `restore`), and reads none of its conversation to tell. Sessions in the tabs
-cc-ghostty opens are named when it opens them (`claude --name`), or resumed: the
-launcher sets `CC_GHOSTTY_RUN_ID` for their command, and the mod leaves them alone too.
+cc-tty opens are named when it opens them (`claude --name`), or resumed: the
+launcher sets `CC_TTY_RUN_ID` for their command, and the mod leaves them alone too.
 The `auto_name` plugin option turns it off (no `auto-name` process, no `/rename`), and
-so does `CC_GHOSTTY_AUTO_NAME=0` in the environment.
+so does `CC_TTY_AUTO_NAME=0` in the environment.
 
 ## Sessions waiting for you
 
-A session runs **in Ghostty** when its `TERM_PROGRAM` is `ghostty`, or, with no
-`TERM_PROGRAM`, when it has a `GHOSTTY_SURFACE_ID`: an editor's terminal or a
-multiplexer started from a Ghostty tab inherits the surface but names itself, and the
-tab is not its own. The band, the bell, the switches, `run_in_terminal` and the
-`hand_over` option's `ghostty` follow this rule.
+A session runs **in a supported terminal** when its terminal's backend says so: for
+Ghostty, when its `TERM_PROGRAM` is `ghostty`, or, with no `TERM_PROGRAM`, when it has a
+`GHOSTTY_SURFACE_ID`: an editor's terminal or a multiplexer started from a Ghostty tab
+inherits the surface but names itself, and the tab is not its own. The band, the bell,
+the switches, `run_in_terminal` and the `hand_over` option's `terminal` follow this
+rule.
 
 Each session's last state is a small file, `attention/<session id>.json` in the state
 directory: `working`, `waiting` or `done`, since when, the session's `auto_switch` and
@@ -165,11 +166,11 @@ directory: `working`, `waiting` or `done`, since when, the session's `auto_switc
 
 The mod follows Claude Code's own `session.state`: `busy` is `working`, `waiting` (a
 permission prompt, a question, a dialog) is `waiting`, and `idle` after either is
-`done`, the turn over. It records each change with `cc-ghostty signal`. `SessionEnd`
+`done`, the turn over. It records each change with `cc-tty signal`. `SessionEnd`
 deletes the file. Sessions without one (started before the plugin was loaded) show
 `-` in `ps`.
 
-On `waiting` and `done` (as the `notify` option says), cc-ghostty rings the session's
+On `waiting` and `done` (as the `notify` option says), cc-tty rings the session's
 bell: it writes BEL (`\a`) to the terminal Claude draws in, found from Claude's pid
 (`/proc/<pid>/fd/0` on Linux, `ps -o tty=` on macOS), only when the session runs in
 Ghostty. Ghostty's `bell-features` do the rest: `title` (a 🔔 in the tab's title until
@@ -178,24 +179,24 @@ on macOS) are on by default, `audio` and `system` off.
 
 The **queue** is the sessions in Ghostty that are `waiting` or `done` and that the
 user has not visited since: `waiting` first, then `done`, each the longest waiting
-first. `cc-ghostty next` goes to the first of it, its own session left out, and marks
+first. `cc-tty next` goes to the first of it, its own session left out, and marks
 it visited: the next call goes to the one after.
 
 ### The watcher
 
-The watcher, `cc-ghostty watch`, runs while sessions are open in Ghostty, one per
+The watcher, `cc-tty watch`, runs while sessions are open in Ghostty, one per
 machine whatever the account (a lock file, `waiting/watch.lock`). A session starts
 it, unless one runs, when it starts in Ghostty (`waiting start`, which also sets the
 session's `auto_switch` and delay, as its mod has them, in the record of its state)
 and at each change of state. It stops once no session runs in Ghostty, and restarts
-itself when cc-ghostty's code changes on disk.
+itself when cc-tty's code changes on disk.
 
 It records its version and the folder it runs from in `waiting/watcher.json`. A
 plugin update installs each version in a folder of its own: a session of a later
 version, or of the same version once that folder is gone, asks the watcher to step
 down (`waiting/step-down.json`, read every second) and starts its own, which waits up
 to 10 seconds for the lock. Asked by an earlier version, the watcher stays. A watcher
-of 0.8.0 or before, which records nothing, is ended instead. `cc-ghostty doctor`
+of 0.8.0 or before, which records nothing, is ended instead. `cc-tty doctor`
 shows the running watcher's version.
 
 Every second, the watcher reads:
@@ -295,7 +296,7 @@ picks the keys: the arrows with Ctrl (the default), Shift or Alt, or the keypad'
 [the band](band.md#keys).
 
 Each key moves the session the band shows (the pick), and that session's tab comes
-to the front once the keys rest for 0.6 seconds (`cc-ghostty waiting to`): longer
+to the front once the keys rest for 0.6 seconds (`cc-tty waiting to`): longer
 than a held key takes to repeat, since a tab switch would stop the repeat. A button
 of the band moves at once.
 
@@ -327,7 +328,7 @@ Five seconds later, with no input since, the watcher focuses that session
 switches' trail (`waiting/trail.json`: the sessions the switches went through and
 where the user stands, cleared once nothing waits). Any input in between calls it
 off: a key or a mouse move (the idle time drops), a key typed in that session's
-prompt, or a draft already there (`cc-ghostty waiting cancel`), which the mod knows
+prompt, or a draft already there (`cc-tty waiting cancel`), which the mod knows
 from the box's edits and one read of it as it loads, never polling the box. After a switch, or a
 switch called off, the next one waits for the user to act and be idle again.
 
@@ -340,24 +341,24 @@ announces a switch back to it.
 Walking a band shown all the time (`band` at `hint` or `above`) with `auto_switch` on
 pauses the switches (`waiting to --pause`, as `waiting back --pause` and `waiting
 forward --pause`): `waiting/by-hand`, whose last change dates the pause, so each step
-restarts it. It ends by itself 10 minutes after the last step, or at `cc-ghostty
+restarts it. It ends by itself 10 minutes after the last step, or at `cc-tty
 waiting resume`. Meanwhile both bands say `switches paused`, and offer `↻ Auto`
 where the countdown would run: a button above the prompt, the keypad's `5` with a
 `pad` layout.
 
-`cc-ghostty waiting pause [DURATION]` holds every switch until then
-(`waiting/paused-until`), `resume` lifts both pauses, `cc-ghostty waiting` shows the
-pauses and the queue, and `cc-ghostty waiting log` what the watcher decided lately,
+`cc-tty waiting pause [DURATION]` holds every switch until then
+(`waiting/paused-until`), `resume` lifts both pauses, `cc-tty waiting` shows the
+pauses and the queue, and `cc-tty waiting log` what the watcher decided lately,
 and why.
 
 ## Account of new sessions
 
-A tab, window or pane cc-ghostty opens runs in Ghostty's environment, not in the
+A tab, window or pane cc-tty opens runs in Ghostty's environment, not in the
 session's: a new Claude session there starts on the account a new terminal opened in
 its directory would pick. Account switchers set `CLAUDE_CONFIG_DIR` where a tab's
 shell, started for one command, never looks: a prompt hook (claude-switch's
 `claude-acc init`, a `chpwd` function), direnv's `.envrc`, the shell's startup files.
-So cc-ghostty asks: `direnv exec <dir>` prints `CLAUDE_CONFIG_DIR` when direnv is
+So cc-tty asks: `direnv exec <dir>` prints `CLAUDE_CONFIG_DIR` when direnv is
 installed, and, when it sets none, your `$SHELL` started interactively in the
 directory (`-i`, so its startup files run) prints it. The tab's command pins what
 they said (none: `claude` starts as is, on the default account, which
@@ -371,8 +372,8 @@ session's account** (`same_account`, off by default; `/plugin configure`) starts
 the account of the session opening it instead. Claude Code hands plugin options to
 hooks only, so the `SessionStart` and `Stop` hooks record them with the session, where
 `open-tab`, `split` and the hand-over read them: a change applies after the next turn.
-`CC_GHOSTTY_SAME_ACCOUNT=1` (or `0`) in the environment overrides the option, also for
-cc-ghostty run outside Claude. `restore` always resumes a session on its own account.
+`CC_TTY_SAME_ACCOUNT=1` (or `0`) in the environment overrides the option, also for
+cc-tty run outside Claude. `restore` always resumes a session on its own account.
 
 ## Handing work over to another repository
 
@@ -411,7 +412,7 @@ The mod (`hand-over.ts` for this part) adds:
 Answer "Keep working here" and neither asks again for that repository in this session,
 until an hour goes by without the session touching it; another repository gets its own
 question. The choice is kept with the conversation (`$.state`, declared in
-`types/ghostty.d.ts`): a reload of the plugin, a resume or a restore keep it too. Tool
+`types/cc-tty.d.ts`): a reload of the plugin, a resume or a restore keep it too. Tool
 calls made together on one repository share one question.
 
 Ask for the work in another tab afterwards ("do it in a new tab", "send it to the api
@@ -434,7 +435,7 @@ depending on what runs:
   peer session, and its Ghostty tab comes to the front. Claude Code finds a session by
   its id only among those of its own account: one of another account gets the task,
   and later its reports go back, at the socket that session listens on
-  (`cc-ghostty address`), tried once the id fails.
+  (`cc-tty address`), tried once the id fails.
 - **Open a new tab**: a session named after the repository (`claude --name api`, or
   `api2`, `api3`… when the name is taken) starts with the prompt.
 
@@ -455,7 +456,7 @@ model gives: one named by a task message the plugin itself sent from another ses
 (its `session.receive`: the message starts with the hand-over's heading and comes from
 the plugin's own send; a message a model wrote, a report or a relay's event does not
 count), or the one a new tab was opened for (`open-tab --handed-over-by`, which the
-launcher exports as `CC_GHOSTTY_HANDED_OVER_BY`). The first are kept with the
+launcher exports as `CC_TTY_HANDED_OVER_BY`). The first are kept with the
 conversation (`$.state`), so a resumed session keeps them, for a day after the task
 came or the last report was delivered. The plugin's name on a message is the sending
 session's claim: this keeps one user's sessions from reporting to the wrong one, and
@@ -467,19 +468,19 @@ a tab that fails to open (or does not open in time) refuses the call instead, an
 Claude is told to ask you: the tab may still open, and the work would be done twice.
 
 The `hand_over` plugin option turns the question off: `here` never asks (no `hand_over`
-tool, no guard: the work stays in the session, as without the plugin), `ghostty` asks
-only in sessions running in Ghostty; `ask`, the default, asks in every session.
+tool, no guard: the work stays in the session, as without the plugin), `terminal` asks
+only in sessions running in a supported terminal; `ask`, the default, asks in every session.
 `report_back` stays either way: a session takes tasks whatever its own option.
 
 ## Commands to watch or answer
 
-Inside Ghostty, the mod also adds a `run_in_terminal` tool, whose description says
+Inside a supported terminal, the mod also adds a `run_in_terminal` tool, whose description says
 when to use it: before running a command that keeps running (a dev server, a
 watcher, `tail -f`), that you will want to watch (a long build, a deploy), or that
 needs you (a login, a password, an interactive tool), Claude asks where it should
 run: **Run it here** first (what Claude Code does without the plugin), **Pane on the
 right**, **Pane below** or **New tab** (each remembered and restored like any tab
-cc-ghostty opens).
+cc-tty opens).
 
 A guard on `Bash` asks the same when Claude runs a typical such command directly
 (`npm run dev`, `docker compose up`, `tail -f`, `ssh host`, `gh auth login`,
@@ -501,7 +502,7 @@ Two more options adjust the commands the guard knows, each entry the first words
 command, compared word by word past the wrappers: `run_commands_also` adds some
 (`just serve` covers `just serve --port 3`, not `just serve-docs`), `run_commands_never`
 takes some away (`ssh`); `run_commands_never` wins over `run_commands_also`. Set them
-in `/plugin configure ghostty@cc-ghostty`: `claude plugin configure --values-stdin`
+in `/plugin configure cc-tty@cc-tty`: `claude plugin configure --values-stdin`
 reads strings only, not lists.
 
 The `run_commands` plugin option (`/plugin configure`) answers for you: `here` (as
@@ -521,7 +522,7 @@ ask about brings its permission dialog first (refused where nobody can be asked)
 a deny rule covers never starts. Under the sandbox, an allow that no rule of yours
 gives is asked about too: a pane runs outside the sandbox. What is decided for the tool
 itself counts first: a refusal stands, and so does a question a rule, a `PreToolUse`
-hook, a setting or another plugin raises on `mcp__ghostty__run_in_terminal`, unless
+hook, a setting or another plugin raises on `mcp__cc-tty__run_in_terminal`, unless
 Bash's verdict on the command is a refusal.
 
 That verdict is a query, which runs no `PreToolUse` hook. So before a pane or a tab
@@ -537,7 +538,7 @@ has let the command run (`tool.run`), and stays out under the sandbox.
 
 ## Commands Claude runs without asking
 
-While one of the skills is active, Claude runs these cc-ghostty command lines without
+While one of the skills is active, Claude runs these cc-tty command lines without
 asking, and no other: `ps`, `focus`, `next` and `doctor` with any arguments, `waiting`,
 `waiting log`, `waiting resume`, `waiting pause` with or without a duration, and,
 written exactly so, `list`, `list --all`, `list --since 72 --all`, `list --scan`,
@@ -552,15 +553,20 @@ other `list` line (a name, `--repo`, `--config-dir`…) meet Claude Code's permi
 prompt, which shows the whole command line, unless a rule of yours allows them. A
 skill's pre-approval ends at your next message after the turn that invoked it.
 
-## Driving Ghostty
+## Driving the terminal
 
-One backend per platform (`src/cc_ghostty/ghostty/`).
+The terminal is driven through one backend per terminal and platform
+(`src/cc_tty/terminals/`): a `Backend` opens tabs, windows and panes, brings a
+terminal to the front, closes it, and reads the windows' tabs and the focused title.
+A terminal is supported once it has one. Ghostty is the reference terminal
+(`terminals/ghostty/`), on macOS and Linux; another terminal, or Windows, is another
+backend, picked at run time.
 
 ### macOS
 
 Ghostty 1.3+ has an AppleScript dictionary: windows, tabs (in order), terminals (with
 their title and working directory), and commands to create a window, a tab or a split
-running a given command, to focus and to close a terminal. cc-ghostty runs its scripts
+running a given command, to focus and to close a terminal. cc-tty runs its scripts
 with `osascript`, passing every value as an argument rather than in the script text.
 AppleScript launches an application it sends a command to: every script but the one
 opening tabs starts with `if application "Ghostty" is not running then return ""`, so
@@ -572,7 +578,7 @@ leaves a Ghostty you quit closed.
   it), else as the only terminal in the session's directory.
 - macOS asks once (System Settings > Privacy & Security > Automation) before your
   terminal may control Ghostty. `macos-applescript = false` in Ghostty's config turns
-  AppleScript off, and cc-ghostty with it.
+  AppleScript off, and cc-tty with it.
 - A split opens beside the calling session's terminal, whichever tab is selected,
   then gives the focus back to the terminal that had it. When that terminal cannot
   be told (no title or directory of its own), the split fails and opens nothing;
@@ -605,9 +611,9 @@ Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):
 - A session's tab is found through the `GHOSTTY_SURFACE_ID` of its process
   (`/proc/<pid>/environ`); `focus` presents that surface.
 - The D-Bus `split-*` actions of a window take no command: a new pane runs the
-  `command` of Ghostty's config. So `cc-ghostty setup` adds, once, an include of a file
-  cc-ghostty owns (`config-file = ?~/.local/state/cc-ghostty/ghostty-pane.conf`). For
-  a split, cc-ghostty writes the session's command to a pending script
+  `command` of Ghostty's config. So `cc-tty setup` adds, once, an include of a file
+  cc-tty owns (`config-file = ?~/.local/state/cc-tty/ghostty-pane.conf`). For
+  a split, cc-tty writes the session's command to a pending script
   (`pane-pending.sh`, with a deadline), points `command` at a dispatcher
   (`ghostty-pane.sh`), reloads the config (D-Bus `reload-config`), brings this
   session's pane to the front, splits its window, waits for the pending script to be
@@ -618,20 +624,20 @@ Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):
   you would open in that instant would start the session instead of the pane.
 - A split killed midway (its terminal closed, the mod's time limit, a shutdown)
   leaves `command` set: new terminals then get the dispatcher's login shell, never a
-  stale command. The `SessionStart` hook and `cc-ghostty setup` put the idle config
-  back when no split runs, and `cc-ghostty doctor` warns about it.
+  stale command. The `SessionStart` hook and `cc-tty setup` put the idle config
+  back when no split runs, and `cc-tty doctor` warns about it.
 - Every `gdbus` and `ghostty` call has a time limit (5 s for `gdbus`, 10 s for
   `ghostty +new-tab` and `+new-window`), and the split and tab locks are given up
   after 30 and 45 s: a frozen Ghostty makes `split`, `open-tab`, `open-tabs` and
   `restore` fail with one line rather than wait.
-- A split then brings back the tab that was in front before it, when cc-ghostty can
+- A split then brings back the tab that was in front before it, when cc-tty can
   tell which surface it is: the active window's title is its selected tab's, matched
   to a named Claude session or a command tab (`▶ name`). Neither D-Bus nor AT-SPI
   gives a tab's surface, so a plain shell tab, or a title several tabs share, stays
   behind.
 - Which window object (`/com/mitchellh/ghostty/window/N`) holds the active pane comes
   from the accessibility tree (AT-SPI, over the accessibility bus), whose windows
-  come in the same order. With a single window, it is not needed. cc-ghostty reads
+  come in the same order. With a single window, it is not needed. cc-tty reads
   it with its own D-Bus client (`ghostty/a11y.py`, under a millisecond per look),
   asking only Ghostty: libatspi would open a direct connection to every
   application, which at-spi2-core before 2.62 never releases, and gnome-shell would

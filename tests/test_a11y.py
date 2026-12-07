@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import dbus
-from cc_ghostty.ghostty import a11y
+from cc_tty import dbus
+from cc_tty.terminals.ghostty import a11y
 
 GHOSTTY, OTHER, ROOT = ":1.2", ":1.1", a11y.ROOT
 

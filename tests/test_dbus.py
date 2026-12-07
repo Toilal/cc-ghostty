@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import dbus, idle, procs
+from cc_tty import dbus, idle, procs
 
 
 def _field(data: bytearray, code: int, signature: str, value: bytes) -> None:

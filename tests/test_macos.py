@@ -7,10 +7,11 @@ from typing import Any, Callable
 
 import pytest
 
-from cc_ghostty import ghostty, registry, runs
-from cc_ghostty.cli import main
-from cc_ghostty.ghostty import Beside, Error, Unresponsive, Unsupported, macos
-from cc_ghostty.sessions import Session
+from cc_tty import registry, runs, terminals
+from cc_tty.cli import main
+from cc_tty.sessions import Session
+from cc_tty.terminals import Beside, Error, Unresponsive, Unsupported
+from cc_tty.terminals.ghostty import macos
 
 LISTING = "\n".join(
     [
@@ -22,8 +23,18 @@ LISTING = "\n".join(
 )
 
 
-def _session(name: str | None, cwd: str, in_ghostty: bool = True) -> Session:
-    return Session("s", 1, cwd, name, None, None, cwd, None, in_ghostty=in_ghostty)
+def _session(name: str | None, cwd: str, in_supported_terminal: bool = True) -> Session:
+    return Session(
+        "s",
+        1,
+        cwd,
+        name,
+        None,
+        None,
+        cwd,
+        None,
+        in_supported_terminal=in_supported_terminal,
+    )
 
 
 def test_terminal_title_drops_claude_glyph() -> None:
@@ -172,7 +183,7 @@ def test_a_split_from_a_session_whose_terminal_cannot_be_told_opens_nothing(
 def test_a_split_from_a_session_outside_ghostty_splits_the_focused_terminal(
     osascript_calls: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    elsewhere = _session(None, "/src/api", in_ghostty=False)
+    elsewhere = _session(None, "/src/api", in_supported_terminal=False)
     monkeypatch.setattr(macos.procs, "find_claude_pid", lambda: 1)
     monkeypatch.setattr(macos.sessions, "live", lambda: [elsewhere])
 
@@ -415,7 +426,7 @@ def test_a_command_ends_in_one_line_and_closes_its_record_when_osascript_fails(
     failing_osascript.append(failure)
     monkeypatch.setattr(macos.procs, "find_claude_pid", lambda: None)
     monkeypatch.setattr(macos.MacOSBackend, "missing", lambda self: None)
-    monkeypatch.setattr(ghostty, "backend", macos.MacOSBackend)
+    monkeypatch.setattr(terminals, "backend", macos.MacOSBackend)
     repo = tmp_path / "api"
     (repo / ".git").mkdir(parents=True)
     where = ["right", str(repo)] if command == "split" else [str(repo)]
@@ -424,7 +435,7 @@ def test_a_command_ends_in_one_line_and_closes_its_record_when_osascript_fails(
 
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert captured.err.startswith("cc-ghostty: ")
+    assert captured.err.startswith("cc-tty: ")
     assert captured.err.count("\n") == 1
     assert "Traceback" not in captured.err
     (record,) = runs.all_records()

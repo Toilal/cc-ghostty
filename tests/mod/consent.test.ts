@@ -3,8 +3,8 @@ import { expect, mock, test } from 'claude-code/testing'
 import { CHECK_DESCRIPTION, checkedForTerminal, checkedLine, isTerminalCheck } from '../../hooks/run'
 import { newSession } from '../../hooks/session'
 
-const RUN_TOOL = 'mcp__ghostty__run_in_terminal'
-const HAND_OVER = 'mcp__ghostty__hand_over'
+const RUN_TOOL = 'mcp__cc-tty__run_in_terminal'
+const HAND_OVER = 'mcp__cc-tty__hand_over'
 
 type Verdict = { decision: 'allow' | 'ask' | 'deny'; reason?: string; rule?: string; hook?: string; setting?: string }
 
@@ -13,7 +13,7 @@ const ALLOWED = { decision: 'allow', rule: 'Bash(npm run dev:*)' } as const
 const ran = (stdout: string) => ({ exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false })
 
 /** The machine a session sees: inside Ghostty, in /work/web, `bash` standing for
- * Claude Code's verdict on a command run with Bash, every cc-ghostty run recorded.
+ * Claude Code's verdict on a command run with Bash, every cc-tty run recorded.
  * `onCall`: its verdict on a Bash call made, when it differs from the one it gives
  * a query (a `PreToolUse` hook is heard by a call only). `answer`: the user's to
  * every question, the first option when not given. */
@@ -205,7 +205,7 @@ test('a directory in another repository handed over starts no command', async ($
 
   const done = await $.tool.call({ tool: RUN_TOOL, command: 'npm run dev', directory: '../api', where: 'tab' })
 
-  expect(done.deny).toStartWith('cc-ghostty: the user handed the work on /work/api over to a new Ghostty tab')
+  expect(done.deny).toStartWith('cc-tty: the user handed the work on /work/api over to a new terminal tab')
   expect(m.started()).toHaveLength(1)
   expect(m.started()[0]?.slice(0, 2)).toEqual(['open-tab', '/work/api'])
   expect(m.started()[0]?.some(a => a.startsWith('--run'))).toBe(false)
@@ -294,7 +294,7 @@ test('a PreToolUse hook on Bash that lets the command through sees it, and it st
 
   expect(seen).toEqual(['npm run dev'])
   expect(m.started()).toEqual([['split', 'right', '/work/web', '--run=npm run dev']])
-  expect(String(done.result)).toStartWith('Started in a Ghostty pane on the right')
+  expect(String(done.result)).toStartWith('Started in a terminal pane on the right')
 })
 
 test('a command a PreToolUse hook on Bash rewrote starts as rewritten', async ($, on) => {
@@ -316,7 +316,7 @@ test('a question a PreToolUse hook raises on Bash is put to the user, who lets t
 
   expect(m.asked).toEqual([
     {
-      question: 'A PreToolUse hook asks before `npm run dev` runs in a Ghostty pane or tab: the scanner is unsure. Run it?',
+      question: 'A PreToolUse hook asks before `npm run dev` runs in a terminal pane or tab: the scanner is unsure. Run it?',
       labels: ['Run it', 'Do not run it'],
     },
   ])
@@ -375,10 +375,10 @@ test('an answer in the user\'s own words to where the command should run starts 
 })
 
 test('the Bash call run_in_terminal makes is told by who made it, or by its description from any plugin', () => {
-  expect(isTerminalCheck('ghostty', { plugin: 'ghostty' }, undefined)).toBe(true)
-  expect(isTerminalCheck('ghostty', { plugin: 'ghostty@skills-dir' }, CHECK_DESCRIPTION)).toBe(true)
-  expect(isTerminalCheck('ghostty', { plugin: 'ghostty@skills-dir' }, 'List the files')).toBe(false)
-  expect(isTerminalCheck('ghostty', { plugin: 'engine' }, CHECK_DESCRIPTION)).toBe(false)
+  expect(isTerminalCheck('cc-tty', { plugin: 'cc-tty' }, undefined)).toBe(true)
+  expect(isTerminalCheck('cc-tty', { plugin: 'cc-tty@skills-dir' }, CHECK_DESCRIPTION)).toBe(true)
+  expect(isTerminalCheck('cc-tty', { plugin: 'cc-tty@skills-dir' }, 'List the files')).toBe(false)
+  expect(isTerminalCheck('cc-tty', { plugin: 'engine' }, CHECK_DESCRIPTION)).toBe(false)
 })
 
 test('a Bash call of the model\'s carrying that description runs as any other', async ($, on) => {

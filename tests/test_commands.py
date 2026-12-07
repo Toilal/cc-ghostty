@@ -13,18 +13,18 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import (
+from cc_tty import (
     attention,
-    ghostty,
     procs,
     registry,
     restore,
     runs,
     selfcmd,
     sessions,
+    terminals,
 )
-from cc_ghostty.cli import main
-from cc_ghostty.ghostty import linux
+from cc_tty.cli import main
+from cc_tty.terminals.ghostty import linux
 from tests.test_delegate import _make_repo, _write_live_session
 
 
@@ -39,13 +39,13 @@ def _command_modules_after(argv: list[str]) -> tuple[str, set[str]]:
     code = "\n".join(
         [
             f"import sys; sys.path.insert(0, {str(selfcmd.SRC)!r})",
-            "from cc_ghostty.cli import main",
+            "from cc_tty.cli import main",
             "try:",
             f"    main({argv!r})",
             "except SystemExit:",
             "    pass",
             "print('\\nloaded:', *sorted(",
-            "    m for m in sys.modules if m.startswith('cc_ghostty.commands.')))",
+            "    m for m in sys.modules if m.startswith('cc_tty.commands.')))",
         ]
     )
     done = subprocess.run(
@@ -71,8 +71,8 @@ def test_help_imports_no_command() -> None:
 def test_runs_only_the_command_module() -> None:
     _, loaded = _command_modules_after(["ps", "--json"])
 
-    assert loaded <= {"cc_ghostty.commands.ps", "cc_ghostty.commands._pick"}
-    assert "cc_ghostty.commands.ps" in loaded
+    assert loaded <= {"cc_tty.commands.ps", "cc_tty.commands._pick"}
+    assert "cc_tty.commands.ps" in loaded
 
 
 def test_ps_json_filters_by_repo(
@@ -112,7 +112,7 @@ def test_ps_table(capsys: pytest.CaptureFixture[str], isolated_home: Path) -> No
 
     out = capsys.readouterr().out.splitlines()
     assert out[0].split() == [
-        "NAME", "ACCOUNT", "STATE", "GHOSTTY", "PID", "SESSION", "WHERE"
+        "NAME", "ACCOUNT", "STATE", "TERMINAL", "PID", "SESSION", "WHERE"
     ]  # fmt: skip
     assert out[1].split()[0] == "api"
     assert out[1].split()[2] == "-"
@@ -137,7 +137,7 @@ class FakeBackend:
         self.calls.append(("open_tabs", (commands, target)))
 
     def split(
-        self, command: str, direction: str, beside: ghostty.Beside | None = None
+        self, command: str, direction: str, beside: terminals.Beside | None = None
     ) -> None:
         self.calls.append(("split", (command, direction, beside)))
 
@@ -145,7 +145,7 @@ class FakeBackend:
         self.calls.append(("focus_caller", None))
         return True
 
-    def equalize_splits(self, beside: ghostty.Beside) -> bool:
+    def equalize_splits(self, beside: terminals.Beside) -> bool:
         self.calls.append(("equalize_splits", beside))
         return False
 
@@ -166,7 +166,7 @@ class FakeBackend:
 @pytest.fixture
 def fake_backend(monkeypatch: pytest.MonkeyPatch) -> FakeBackend:
     backend = FakeBackend()
-    monkeypatch.setattr(ghostty, "backend", lambda: backend)
+    monkeypatch.setattr(terminals, "backend", lambda: backend)
     return backend
 
 
@@ -223,7 +223,7 @@ def test_close_records_the_end_before_the_terminal_goes(
 
 
 def _failing_close(session: object, closing: Callable[[], None]) -> bool:
-    raise ghostty.Error("Ghostty's AppleScript failed: no answer")
+    raise terminals.Error("Ghostty's AppleScript failed: no answer")
 
 
 def test_close_leaves_the_record_open_when_ghostty_fails(
@@ -241,7 +241,7 @@ def test_close_leaves_the_record_open_when_ghostty_fails(
     assert main(["close", "api"]) == 1
 
     assert capsys.readouterr().err == (
-        "cc-ghostty: Ghostty's AppleScript failed: no answer.\n"
+        "cc-tty: Ghostty's AppleScript failed: no answer.\n"
     )
     record = registry.get("s1")
     assert record is not None
@@ -379,7 +379,7 @@ def test_open_tab_target(
 
 
 def _unresponsive(*args: object) -> None:
-    raise ghostty.Unresponsive(
+    raise terminals.Unresponsive(
         "Ghostty did not answer Ghostty's split-right within 5 s"
     )
 
@@ -400,9 +400,7 @@ def test_an_unresponsive_ghostty_is_one_line_and_closes_the_record(
     assert main([command, *where]) == 1
 
     err = capsys.readouterr().err
-    assert (
-        err == "cc-ghostty: Ghostty did not answer Ghostty's split-right within 5 s.\n"
-    )
+    assert err == "cc-tty: Ghostty did not answer Ghostty's split-right within 5 s.\n"
     (record,) = runs.all_records()
     assert record.end_reason == registry.CLOSED
 
@@ -413,8 +411,8 @@ def test_open_tab_gives_up_on_a_lock_held_too_long(
     fake_backend: FakeBackend,
     fake_clock: Any,
 ) -> None:
-    from cc_ghostty import locks
-    from cc_ghostty.commands import open_tab
+    from cc_tty import locks
+    from cc_tty.commands import open_tab
 
     repo = _make_repo(isolated_home / "api")
 
@@ -508,7 +506,7 @@ def test_tabs_ghostty_failed_to_open_are_restored_at_the_next_try(
     _interrupted(isolated_home)
 
     def unresponsive(commands: list[str], target: str) -> None:
-        raise ghostty.Error("ghostty +new-window did not answer")
+        raise terminals.Error("ghostty +new-window did not answer")
 
     with monkeypatch.context() as patched:
         patched.setattr(fake_backend, "open_tabs", unresponsive)
@@ -524,8 +522,8 @@ def test_restore_gives_up_on_another_restore_running_too_long(
     fake_backend: FakeBackend,
     fake_clock: Any,
 ) -> None:
-    from cc_ghostty import locks
-    from cc_ghostty.commands import restore as restore_command
+    from cc_tty import locks
+    from cc_tty.commands import restore as restore_command
 
     _interrupted(isolated_home)
 
@@ -548,7 +546,7 @@ def test_the_session_start_hook_repairs_the_pane_config(
 ) -> None:
     linux.include_pane_config()
     linux.pane_config().write_text(f"{linux.PANE_CONFIG_IDLE}command = /bin/sh x\n")
-    monkeypatch.setattr(linux, "ghostty_pid", lambda: None)
+    monkeypatch.setattr(linux, "terminal_pid", lambda: None)
     _hook_input(monkeypatch, isolated_home)
 
     assert main(["hook", "session-start"]) == 0
@@ -591,7 +589,7 @@ def test_without_ghostty_opening_fails_in_one_line(
 
         assert capsys.readouterr() == (
             "",
-            "cc-ghostty: Ghostty cannot be driven here: gdbus not found\n",
+            "cc-tty: the terminal cannot be driven here: gdbus not found\n",
         )
     assert fake_backend.calls == []
     assert runs.all_records() == []
@@ -640,7 +638,7 @@ def test_open_tab_opens_its_pane_once_the_tab_started(
     def start_tab(commands: list[str], target: str) -> None:
         fake_backend.calls.append(("open_tabs", (commands, target)))
         (tab,) = [r for r in runs.all_records() if r.kind == "claude"]
-        tab.pid, tab.ghostty_surface_id = os.getpid(), "0x2a"
+        tab.pid, tab.terminal_id = os.getpid(), "0x2a"
         tab.save()
 
     monkeypatch.setattr(fake_backend, "open_tabs", start_tab)
@@ -662,7 +660,7 @@ def test_open_tab_opens_its_pane_once_the_tab_started(
     assert [c[0] for c in fake_backend.calls] == ["focus_caller", "open_tabs", "split"]
     command, direction, beside = fake_backend.calls[2][1]  # type: ignore[misc]
     assert direction == "right"
-    assert beside == ghostty.Beside("0x2a", "api")
+    assert beside == terminals.Beside("0x2a", "api")
     (pane,) = [r for r in runs.all_records() if r.kind == "command"]
     assert pane.name == "api-server"
     assert pane.cwd == str(repo)
@@ -673,7 +671,7 @@ def test_open_tab_gives_up_on_the_pane_when_the_tab_never_starts(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path, fake_backend: FakeBackend
 ) -> None:
     repo = _make_repo(isolated_home / "api")
-    monkeypatch.setattr("cc_ghostty.commands.open_tab.TAB_START_TIMEOUT", 0.2)
+    monkeypatch.setattr("cc_tty.commands.open_tab.TAB_START_TIMEOUT", 0.2)
 
     assert main(["open-tab", str(repo), "--pane-run", "npm run dev"]) == 1
 
@@ -683,7 +681,7 @@ def test_open_tab_gives_up_on_the_pane_when_the_tab_never_starts(
 
 
 def _start(record: runs.RunRecord, surface: str) -> None:
-    record.pid, record.ghostty_surface_id = os.getpid(), surface
+    record.pid, record.terminal_id = os.getpid(), surface
     record.save()
 
 
@@ -714,8 +712,8 @@ def test_open_tab_opens_its_panes_in_turn_each_beside_the_previous(
 
     splits = [args for call, args in fake_backend.calls if call == "split"]
     assert [(d, b) for _, d, b in splits] == [  # type: ignore[misc]
-        ("down", ghostty.Beside("0x1", "api")),
-        ("down", ghostty.Beside("0x2", "api-server")),
+        ("down", terminals.Beside("0x1", "api")),
+        ("down", terminals.Beside("0x2", "api-server")),
     ]
     names = {r.name for r in runs.all_records() if r.kind == "command"}
     assert names == {"api-server", "tail -f log"}
@@ -747,8 +745,8 @@ def _open_tab_with_panes(
 def test_panes_whose_sizes_cannot_be_evened_out_stay_open(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path, fake_backend: FakeBackend
 ) -> None:
-    def no_answer(beside: ghostty.Beside) -> bool:
-        raise ghostty.Unresponsive("Ghostty did not answer AppleScript within 30 s")
+    def no_answer(beside: terminals.Beside) -> bool:
+        raise terminals.Unresponsive("Ghostty did not answer AppleScript within 30 s")
 
     monkeypatch.setattr(fake_backend, "equalize_splits", no_answer)
 
@@ -768,7 +766,7 @@ def test_a_pane_that_never_runs_its_command_is_closed_with_those_after_it(
         _start(record, "0x1")
 
     def never_started(command: str, direction: str, beside: object = None) -> None:
-        raise ghostty.Error("no pane ran the command within 10 s of the split")
+        raise terminals.Error("no pane ran the command within 10 s of the split")
 
     monkeypatch.setattr(fake_backend, "open_tabs", start_tab)
     monkeypatch.setattr(fake_backend, "split", never_started)
@@ -778,7 +776,7 @@ def test_a_pane_that_never_runs_its_command_is_closed_with_those_after_it(
     assert main(argv) == 1
 
     assert capsys.readouterr().err == (
-        "cc-ghostty: no pane ran the command within 10 s of the split.\n"
+        "cc-tty: no pane ran the command within 10 s of the split.\n"
     )
     ended = {r.kind: r.end_reason for r in runs.all_records()}
     assert ended == {"claude": None, "command": registry.CLOSED}

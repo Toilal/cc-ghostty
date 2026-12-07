@@ -13,11 +13,11 @@ from urllib.parse import unquote, urlsplit
 import pytest
 
 ROOT = Path(__file__).parent.parent
-BLOB = "https://github.com/Toilal/cc-ghostty/blob/main/"
-TREE = "https://github.com/Toilal/cc-ghostty/tree/main/"
+BLOB = "https://github.com/Toilal/cc-tty/blob/main/"
+TREE = "https://github.com/Toilal/cc-tty/tree/main/"
 
 TEMPLATE = """<!DOCTYPE html>
-<title>{{title}} · cc-ghostty</title>
+<title>{{title}} · cc-tty</title>
 <meta name="description" content="{{description}}">
 <link rel="canonical" href="{{canonical}}">
 <link rel="stylesheet" href="{{root}}style.css">
@@ -145,15 +145,15 @@ def test_a_shell_comment_is_marked_and_a_hash_inside_a_command_is_not(
     page = _page(
         tmp_path,
         "```sh\n"
-        "cc-ghostty ps   # running sessions\n"
+        "cc-tty ps   # running sessions\n"
         "# a line of its own\n"
-        'cc-ghostty split down --run "echo # not one" --name a#b\n'
+        'cc-tty split down --run "echo # not one" --name a#b\n'
         "```\n",
     )
 
-    assert 'cc-ghostty ps   <span class="c"># running sessions</span>' in page
+    assert 'cc-tty ps   <span class="c"># running sessions</span>' in page
     assert '<span class="c"># a line of its own</span>' in page
-    assert 'cc-ghostty split down --run "echo # not one" --name a#b\n' in page
+    assert 'cc-tty split down --run "echo # not one" --name a#b\n' in page
 
 
 def test_lists_quotes_emphasis_and_entities_render(tmp_path: Path) -> None:
@@ -358,11 +358,10 @@ def test_a_link_to_another_file_of_the_repository_goes_to_github_on_main(
 def test_an_external_link_stays_as_written(tmp_path: Path) -> None:
     page = _page(
         tmp_path,
-        "[PyPI](https://pypi.org/project/cc-ghostty/#files), "
-        "[mail](mailto:a@example.com)",
+        "[PyPI](https://pypi.org/project/cc-tty/#files), [mail](mailto:a@example.com)",
     )
 
-    assert '<a href="https://pypi.org/project/cc-ghostty/#files">PyPI</a>' in page
+    assert '<a href="https://pypi.org/project/cc-tty/#files">PyPI</a>' in page
     assert '<a href="mailto:a@example.com">mail</a>' in page
 
 
@@ -459,10 +458,10 @@ def test_a_page_carries_its_title_description_canonical_url_and_navigation(
     )
 
     page = (tmp_path / "site/docs/band.html").read_text(encoding="utf-8")
-    assert "<title>The band · cc-ghostty</title>" in page
+    assert "<title>The band · cc-tty</title>" in page
     assert '<meta name="description" content="About docs/band.md.">' in page
     assert (
-        '<link rel="canonical" href="https://toilal.github.io/cc-ghostty/docs/band.html">'
+        '<link rel="canonical" href="https://toilal.github.io/cc-tty/docs/band.html">'
         in page
     )
     assert '<link rel="stylesheet" href="../style.css">' in page

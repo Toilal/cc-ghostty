@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import redact
+from cc_tty import redact
 
 
 @pytest.mark.parametrize(

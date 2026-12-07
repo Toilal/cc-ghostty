@@ -16,9 +16,9 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, procs, sessions
-from cc_ghostty.cli import build_parser, main
-from cc_ghostty.waiting import files, roster
+from cc_tty import attention, procs, sessions
+from cc_tty.cli import build_parser, main
+from cc_tty.waiting import files, roster
 
 ROOT = Path(__file__).parent.parent
 PLUGIN = ROOT / "plugin"
@@ -107,8 +107,8 @@ def test_every_command_line_the_mod_and_the_hooks_run_parses(
         try:
             parsed = parser.parse_args(argv)
         except SystemExit:
-            pytest.fail(f"cc-ghostty {' '.join(argv)}: refused by the parser")
-        assert parsed.handler.startswith("cc_ghostty.commands.")
+            pytest.fail(f"cc-tty {' '.join(argv)}: refused by the parser")
+        assert parsed.handler.startswith("cc_tty.commands.")
 
 
 def test_a_command_line_the_parser_refuses_fails_the_check() -> None:
@@ -132,7 +132,7 @@ def test_the_commands_of_the_plugin_s_hooks_are_among_the_forms() -> None:
         python, script, *args = shlex.split(command)
         assert (python, script) == (
             "python3",
-            "${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty",
+            "${CLAUDE_PLUGIN_ROOT}/scripts/cc-tty",
         )
         assert any(_follows(form, args) for form in FORMS["forms"]), command
 
@@ -196,8 +196,8 @@ def _session(name: str) -> sessions.Session:
         account=None,
         config_dir=None,
         repo=None,
-        ghostty_surface_id="1a",
-        in_ghostty=True,
+        terminal_id="1a",
+        in_supported_terminal=True,
     )
 
 

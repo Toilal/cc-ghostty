@@ -87,16 +87,16 @@ jobs:
 
       - name: Integration tests
         env:
-          CC_GHOSTTY_INTEGRATION: "1"
-          CC_GHOSTTY_IT_ARTIFACTS: ${{ github.workspace }}/integration-artifacts
+          CC_TTY_INTEGRATION: "1"
+          CC_TTY_IT_ARTIFACTS: ${{ github.workspace }}/integration-artifacts
         run: XDG_RUNTIME_DIR="$(mktemp -d)" dbus-run-session -- uv run --no-sync pytest tests/integration -v
 
       # No test leans on the tabs or the records another left.
       - name: Integration tests, last to first
         env:
-          CC_GHOSTTY_INTEGRATION: "1"
-          CC_GHOSTTY_IT_REVERSE: "1"
-          CC_GHOSTTY_IT_ARTIFACTS: ${{ github.workspace }}/integration-artifacts/last-to-first
+          CC_TTY_INTEGRATION: "1"
+          CC_TTY_IT_REVERSE: "1"
+          CC_TTY_IT_ARTIFACTS: ${{ github.workspace }}/integration-artifacts/last-to-first
         run: XDG_RUNTIME_DIR="$(mktemp -d)" dbus-run-session -- uv run --no-sync pytest tests/integration -v
 
       - name: Upload screenshots and logs
@@ -136,8 +136,8 @@ jobs:
 
       - name: Integration tests
         env:
-          CC_GHOSTTY_INTEGRATION: "1"
-          CC_GHOSTTY_IT_ARTIFACTS: ${{ github.workspace }}/integration-artifacts
+          CC_TTY_INTEGRATION: "1"
+          CC_TTY_IT_ARTIFACTS: ${{ github.workspace }}/integration-artifacts
         run: uv run --no-sync pytest tests/integration -v
 
       - name: Screenshot of the desktop

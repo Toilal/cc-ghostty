@@ -1,4 +1,4 @@
-/* cc-ghostty's CLI, which does the machine's work for the mod, and what the mod asks
+/* cc-tty's CLI, which does the machine's work for the mod, and what the mod asks
  * of it about repositories and paths. */
 
 import type { EngineInterface } from 'claude-code'
@@ -10,7 +10,7 @@ export type TabSession = {
   cwd: string
   name: string | null
   account: string | null
-  ghostty_surface_id: string | null
+  terminal_id: string | null
 }
 
 /** `temporary`: the repository lies in a temporary directory (a scratchpad).
@@ -18,12 +18,12 @@ export type TabSession = {
  * whose root holds no file to work on. */
 export type Route = { root: string | null; sessions: TabSession[]; temporary: boolean; directory?: string | null }
 
-/** How long a cc-ghostty command may take: a hook waits on it, and the tool call
+/** How long a cc-tty command may take: a hook waits on it, and the tool call
  * the guard holds with it. Those that drive Ghostty get above the CLI's own worst
  * case (a split waits up to 10 s for its pane and reads the accessibility tree, 15 s
  * at most, twice; `osascript` gets 30 s on macOS); those that read files and
  * processes, far less. */
-const DRIVING_GHOSTTY_MS = 60_000
+const DRIVING_TERMINAL_MS = 60_000
 const READING_MS = 10_000
 const DRIVING_COMMANDS = new Set(['open-tab', 'split', 'focus'])
 const DRIVING_WAITING_MOVES = new Set(['to', 'back', 'forward'])
@@ -31,14 +31,14 @@ const DRIVING_WAITING_MOVES = new Set(['to', 'back', 'forward'])
 function cliTimeout(args: readonly string[]): number {
   const [command = '', sub = ''] = args
   const driving = DRIVING_COMMANDS.has(command) || (command === 'waiting' && DRIVING_WAITING_MOVES.has(sub))
-  return driving ? DRIVING_GHOSTTY_MS : READING_MS
+  return driving ? DRIVING_TERMINAL_MS : READING_MS
 }
 
 export async function cli($: EngineInterface, args: string[]): Promise<string> {
-  const ran = await $.process.run(['python3', `${$.plugin.root}/scripts/cc-ghostty`, ...args], {
+  const ran = await $.process.run(['python3', `${$.plugin.root}/scripts/cc-tty`, ...args], {
     timeoutMs: cliTimeout(args),
   })
-  if (ran.exitCode !== 0) throw new Error(ran.stderr.trim() || `cc-ghostty ${args[0]} failed`)
+  if (ran.exitCode !== 0) throw new Error(ran.stderr.trim() || `cc-tty ${args[0]} failed`)
   return ran.stdout
 }
 
@@ -90,9 +90,9 @@ export async function resolvePath($: EngineInterface, raw: string): Promise<stri
 }
 
 /** Whether the session draws in a Ghostty terminal, which sets both variables
- * (`procs.in_ghostty` in the CLI). Another terminal started from a Ghostty tab (an
+ * (`procs.in_supported_terminal` in the CLI). Another terminal started from a terminal tab (an
  * editor's, a multiplexer) inherits the surface and names itself. */
-export async function insideGhostty($: EngineInterface): Promise<boolean> {
+export async function inSupportedTerminal($: EngineInterface): Promise<boolean> {
   const terminal = await $.env.get('TERM_PROGRAM')
   if (terminal) return terminal === 'ghostty'
   return Boolean(await $.env.get('GHOSTTY_SURFACE_ID'))

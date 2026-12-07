@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import (
+from cc_tty import (
     claude,
     locks,
     procs,
@@ -26,8 +26,8 @@ from cc_ghostty import (
     sessions,
     state,
 )
-from cc_ghostty.cli import main
-from cc_ghostty.commands import exec_run
+from cc_tty.cli import main
+from cc_tty.commands import exec_run
 from tests.conftest import FakeClock
 
 
@@ -36,8 +36,8 @@ def _exec_run(run_id: str) -> list[str]:
     the test's own stub does not reach the child."""
     code = (
         f"import sys; sys.path.insert(0, {str(selfcmd.SRC)!r}); "
-        "from cc_ghostty import runs; runs.settle_later = lambda: None; "
-        f"from cc_ghostty.cli import main; sys.exit(main(['exec-run', {run_id!r}]))"
+        "from cc_tty import runs; runs.settle_later = lambda: None; "
+        f"from cc_tty.cli import main; sys.exit(main(['exec-run', {run_id!r}]))"
     )
     return [sys.executable, "-I", "-c", code]
 
@@ -77,7 +77,7 @@ def test_a_command_that_exits_ends_deliberately(isolated_home: Path) -> None:
 
 
 @pytest.mark.spawns
-def test_the_command_knows_it_runs_in_a_tab_cc_ghostty_opened(
+def test_the_command_knows_it_runs_in_a_tab_cc_tty_opened(
     isolated_home: Path,
 ) -> None:
     record = runs.create(
@@ -400,7 +400,7 @@ def test_restore_restarts_a_command_tab(
         def caller_window_tabs(self) -> int | None:
             return None
 
-    monkeypatch.setattr("cc_ghostty.ghostty.backend", Backend)
+    monkeypatch.setattr("cc_tty.terminals.backend", Backend)
 
     assert main(["restore"]) == 0
 
@@ -506,13 +506,13 @@ def test_a_tab_gone_with_no_end_then_reopened_stays_interrupted_until_it_starts(
     lost_at = time.time() - 3600
     record = runs.create("command", isolated_home, "npm run dev", "dev")
     record.pid, record.lost_at = DEAD_PID, lost_at
-    record.ghostty_pid, record.ghostty_start = os.getpid(), "1"
+    record.terminal_pid, record.terminal_start = os.getpid(), "1"
 
     record.reopen()
 
     assert record.interrupted
     assert (record.ended_at, record.end_reason) == (lost_at, runs.INTERRUPTED)
-    assert (record.pid, record.lost_at, record.ghostty_pid) == (None, None, None)
+    assert (record.pid, record.lost_at, record.terminal_pid) == (None, None, None)
     assert record.awaited
 
 
@@ -620,25 +620,25 @@ def test_a_command_tab_s_zsh_relays_to_the_user_s_rc_files(isolated_home: Path) 
     argv, env = exec_run.shell_after("/usr/bin/zsh", "make serve", "serve")
 
     assert argv == ["/usr/bin/zsh"]
-    assert env["CC_GHOSTTY_HISTORY"] == "make serve"
+    assert env["CC_TTY_HISTORY"] == "make serve"
     zdotdir = Path(env["ZDOTDIR"])
     assert (zdotdir / ".zshrc").read_text() == exec_run.ZSHRC
-    assert env["CC_GHOSTTY_ZDOTDIR"] == ""
+    assert env["CC_TTY_ZDOTDIR"] == ""
 
 
 def test_another_shell_is_left_as_is() -> None:
     argv, env = exec_run.shell_after("/bin/dash", "make serve", "serve")
 
     assert argv == ["/bin/dash"]
-    assert "CC_GHOSTTY_HISTORY" not in env
-    assert "CC_GHOSTTY_TITLE" not in env
+    assert "CC_TTY_HISTORY" not in env
+    assert "CC_TTY_TITLE" not in env
 
 
 def test_fish_gets_the_title_once_its_config_is_read() -> None:
     argv, env = exec_run.shell_after("/usr/bin/fish", "make serve", "serve\x1b]2;x")
 
     assert argv == ["/usr/bin/fish", "-C", exec_run.FISH_INIT]
-    assert env["CC_GHOSTTY_TITLE"] == "serve]2;x"
+    assert env["CC_TTY_TITLE"] == "serve]2;x"
 
 
 def _titles(argv: list[str], env: dict[str, str], lines: list[str]) -> list[str]:
@@ -812,7 +812,7 @@ def test_a_record_naming_another_file_as_its_run_reads_as_absent(
     assert str(path) in state.rejected_log().read_text()
 
 
-def test_the_run_ids_cc_ghostty_gives_name_a_record(isolated_home: Path) -> None:
+def test_the_run_ids_cc_tty_gives_name_a_record(isolated_home: Path) -> None:
     record = runs.create("command", isolated_home, "true")
 
     assert state.is_id(record.run_id)
@@ -956,7 +956,7 @@ def _login_shell(kind: str, directory: Path) -> str:
 def test_a_prompt_reaches_claude_as_one_argument_whatever_the_login_shell(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path, kind: str
 ) -> None:
-    from cc_ghostty import delegate
+    from cc_tty import delegate
 
     monkeypatch.setattr(claude, "executable", lambda: str(_recorder(isolated_home)))
     line = delegate.claude_command(isolated_home, "it's \\' api")

@@ -13,13 +13,13 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import accounts, claude, dbus, layout, locks, procs, runs
-from cc_ghostty.commands import open_tab, settle
-from cc_ghostty.ghostty import a11y, linux
-from cc_ghostty.waiting import files, moves, watcher
+from cc_tty import accounts, claude, dbus, layout, locks, procs, runs
+from cc_tty.commands import open_tab, settle
+from cc_tty.terminals.ghostty import a11y, linux
+from cc_tty.waiting import files, moves, watcher
 
-# Integration tests drive a real Ghostty: opt in with CC_GHOSTTY_INTEGRATION=1.
-collect_ignore = [] if os.environ.get("CC_GHOSTTY_INTEGRATION") else ["integration"]
+# Integration tests drive a real Ghostty: opt in with CC_TTY_INTEGRATION=1.
+collect_ignore = [] if os.environ.get("CC_TTY_INTEGRATION") else ["integration"]
 INTEGRATION = Path(__file__).parent / "integration"
 
 DESKTOP_PROGRAMS = frozenset({"ghostty", "gdbus", "osascript"})
@@ -143,7 +143,7 @@ def loaded_modules() -> dict[str, ModuleType]:
     return {
         name: module
         for name, module in sys.modules.items()
-        if name.split(".")[0] == "cc_ghostty"
+        if name.split(".")[0] == "cc_tty"
     }
 
 
@@ -224,7 +224,7 @@ def isolated_home(tmp_path, monkeypatch):
     ):
         monkeypatch.delenv(var, raising=False)
     for var in list(os.environ):
-        if var.startswith(("CC_GHOSTTY_", "CLAUDE_PLUGIN_OPTION_")):
+        if var.startswith(("CC_TTY_", "CLAUDE_PLUGIN_OPTION_")):
             monkeypatch.delenv(var)
     # The test process runs in a real terminal: never read its tab from /proc, and
     # never depend on which `claude` is installed.
@@ -237,7 +237,7 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setattr(accounts, "new_terminal_config_dir", lambda directory: None)
     # A detached process outliving the test, in a home that goes with it.
     monkeypatch.setattr(runs, "settle_later", lambda: None)
-    monkeypatch.setattr("cc_ghostty.waiting.watcher.ensure_watching", lambda: None)
+    monkeypatch.setattr("cc_tty.waiting.watcher.ensure_watching", lambda: None)
     monkeypatch.setattr(layout, "snapshot_soon", lambda *args, **kwargs: False)
     monkeypatch.setattr(dbus, "_connections", {})
     monkeypatch.setattr(linux, "_ghostty", None)

@@ -66,7 +66,7 @@ def main() -> None:
                 "session_id": session_id,
                 "name": name,
                 "color": color,
-                "ghostty_surface_id": os.environ.get("GHOSTTY_SURFACE_ID"),
+                "terminal_id": os.environ.get("GHOSTTY_SURFACE_ID"),
                 "term_program": os.environ.get("TERM_PROGRAM"),
             }
         )

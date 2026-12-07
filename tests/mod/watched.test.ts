@@ -143,7 +143,7 @@ test('never throws', () => {
   }
 })
 
-test('run_commands_never wins over what cc-ghostty knows', () => {
+test('run_commands_never wins over what cc-tty knows', () => {
   expect(watched('ssh host', { also: [], never: ['ssh'] })).toBe(false)
   expect(watched('ssh host; npm run dev', { also: [], never: ['ssh'] })).toBe(true)
 })

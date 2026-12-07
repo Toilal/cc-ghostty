@@ -1,6 +1,6 @@
 # The band of your sessions
 
-Once a second Claude session is open in Ghostty, every session shows the band, the
+Once a second Claude session is open in the terminal, every session shows the band, the
 list of your sessions: at the right end of the line under the prompt, where Claude
 Code shows its modes, the sessions before and after this one; on the row below, the
 sessions at work, the questions waiting and a dot per session. Walking the band is
@@ -63,13 +63,13 @@ Unbind them, or pick another `keyboard` choice.
 
 ## Options
 
-- **`order`**: as Ghostty's tabs, window by window, the panes of a tab together
+- **`order`**: as the terminal's tabs, window by window, the panes of a tab together
   (`tabs`, the default); the sessions waiting for you first (`waiting`: questions and
   permissions, then finished turns, each the longest waiting first, then the sessions
   at work); by start (`oldest`, `newest`).
 - **`band`**: at the right end of the line under the prompt, keys only (`hint`, the
   default); on a line of its own above every prompt, with buttons to click (`above`:
-  `[ghostty] ○●○ (Ctrl ←) ◀ api web docs ▶ (Ctrl →)`); above the prompt only around
+  `[cc-tty] ○●○ (Ctrl ←) ◀ api web docs ▶ (Ctrl →)`); above the prompt only around
   automatic switches (`switches`).
 - **`keyboard`**: the keys above.
 
@@ -81,7 +81,7 @@ by default) and, once you have touched neither keyboard nor mouse for a few seco
 for you, then takes you there. With `band` at `above`, in `api`, `web` asking a
 question and `docs` done:
 
-> [ghostty] ●⭘◌ (Ctrl ←) ◀ docs api **web ▶ (Ctrl →) ⠋ 5s** ? web (Ctrl ↑) &nbsp;&nbsp; *web waits for your answer · any key stays*
+> [cc-tty] ●⭘◌ (Ctrl ←) ◀ docs api **web ▶ (Ctrl →) ⠋ 5s** ? web (Ctrl ↑) &nbsp;&nbsp; *web waits for your answer · any key stays*
 
 - Any key or a mouse move calls it off, and a draft in the prompt keeps you where you
   are. A key pressed always counts as being at work; the mouse only when it really
@@ -96,7 +96,7 @@ question and `docs` done:
 - Walking the band yourself pauses the switches, which the band says (`switches
   paused`). The pause ends by itself 10 minutes after your last step; to switch
   again sooner, press the band's **↻ Auto** (above the prompt), the keypad's `5`
-  (with a `pad` layout) or run `cc-ghostty waiting resume`. Not now? `cc-ghostty
+  (with a `pad` layout) or run `cc-tty waiting resume`. Not now? `cc-tty
   waiting pause 1h`.
 - The switches need GNOME on Linux (or macOS) to tell that you are idle.
 

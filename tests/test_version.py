@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-import cc_ghostty
+import cc_tty
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugin"
@@ -21,18 +21,18 @@ def test_every_version_stamp_agrees() -> None:
     )
     plugin = json.loads((PLUGIN / ".claude-plugin" / "plugin.json").read_text())
     locked = re.search(
-        r'name = "cc-ghostty"\nversion = "(.+)"', (ROOT / "uv.lock").read_text()
+        r'name = "cc-tty"\nversion = "(.+)"', (ROOT / "uv.lock").read_text()
     )
 
     assert pyproject
     assert locked
-    assert {pyproject[1], plugin["version"], locked[1]} == {cc_ghostty.__version__}
+    assert {pyproject[1], plugin["version"], locked[1]} == {cc_tty.__version__}
 
 
 @pytest.mark.spawns
 @pytest.mark.parametrize(
     "command",
-    [["plugin/scripts/cc-ghostty"], ["-m", "cc_ghostty"]],
+    [["plugin/scripts/cc-tty"], ["-m", "cc_tty"]],
     ids=["plugin", "module"],
 )
 def test_the_entry_points_print_the_version(command: list[str]) -> None:
@@ -46,4 +46,4 @@ def test_the_entry_points_print_the_version(command: list[str]) -> None:
         check=True,
     )
 
-    assert done.stdout.strip() == cc_ghostty.__version__
+    assert done.stdout.strip() == cc_tty.__version__

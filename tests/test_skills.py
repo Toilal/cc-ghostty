@@ -1,5 +1,5 @@
 """The skills' frontmatter stays within what Claude Code lists of them and pre-approves
-only the cc-ghostty command lines named here; the command lines they show are ones
+only the cc-tty command lines named here; the command lines they show are ones
 the CLI takes, the messages they quote ones it prints."""
 
 from __future__ import annotations
@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty.cli import build_parser
+from cc_tty.cli import build_parser
 
 ROOT = Path(__file__).parent.parent
 PLUGIN = ROOT / "plugin"
-SOURCE = PLUGIN / "src" / "cc_ghostty"
+SOURCE = PLUGIN / "src" / "cc_tty"
 SKILLS = sorted((PLUGIN / "skills").glob("*/SKILL.md"))
 DESCRIPTION_LIMIT = 250
 
@@ -69,8 +69,8 @@ def test_each_skill_in_the_cli_reference_exists() -> None:
     assert sorted(listed) == [p.parent.name for p in SKILLS]
 
 
-CLI = "python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty"
-# Per skill, its `allowed-tools` rules without the `Bash(python3 …/cc-ghostty ` around
+CLI = "python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-tty"
+# Per skill, its `allowed-tools` rules without the `Bash(python3 …/cc-tty ` around
 # them. Claude Code's permission rules: one ending in `:*` matches its command line
 # alone or followed by a space and anything; one without `*` matches that exact
 # command line and no other.
@@ -140,16 +140,16 @@ def _allows(rule: str, arguments: str) -> bool:
 
 
 def _shown(path: Path) -> list[str]:
-    """The `cc-ghostty …` lines a skill shows, in its code blocks (a synopsis going on
+    """The `cc-tty …` lines a skill shows, in its code blocks (a synopsis going on
     over the next lines joined) and in its text, without their comment."""
     lines: list[str] = []
     for index, part in enumerate(re.split(r"^\s*```.*$", _body(path), flags=re.M)):
         if index % 2 == 0:
-            spans = re.findall(r"`(cc-ghostty\s[^`]+)`", part)
+            spans = re.findall(r"`(cc-tty\s[^`]+)`", part)
             lines += [" ".join(span.split()) for span in spans]
             continue
         for line in map(str.strip, part.splitlines()):
-            if line.startswith("cc-ghostty "):
+            if line.startswith("cc-tty "):
                 lines.append(line)
             elif line.startswith("[--") and lines:
                 lines[-1] += f" {line}"
@@ -176,7 +176,7 @@ def test_every_skill_says_what_it_pre_approves() -> None:
 
 
 @by_name
-def test_a_skill_pre_approves_only_the_cc_ghostty_command_lines_named_here(
+def test_a_skill_pre_approves_only_the_cc_tty_command_lines_named_here(
     path: Path,
 ) -> None:
     assert _pre_approved(path) == PRE_APPROVED[path.parent.name]
@@ -195,7 +195,7 @@ def test_a_pre_approved_rule_names_a_command_of_the_cli_and_has_no_other_wildcar
 
 @by_name
 def test_a_skill_writes_the_cli_as_its_rules_do(path: Path) -> None:
-    assert f"The CLI is `{CLI}` (written `cc-ghostty` below)." in _body(path)
+    assert f"The CLI is `{CLI}` (written `cc-tty` below)." in _body(path)
 
 
 @pytest.mark.parametrize("arguments", MEET_THE_PROMPT)
@@ -233,7 +233,7 @@ def test_a_skill_shows_each_command_line_it_pre_approves(path: Path) -> None:
     missing = [
         rule
         for rule in _pre_approved(path)
-        if not any(_allows(rule, line[len("cc-ghostty ") :]) for line in shown)
+        if not any(_allows(rule, line[len("cc-tty ") :]) for line in shown)
     ]
 
     assert missing == []
@@ -309,7 +309,7 @@ def test_every_command_line_a_skill_shows_parses(path: Path) -> None:
             line = line.replace("$ARGUMENTS", _hint(path, command))
         refused += [
             " ".join(words)
-            for words in _argument_lists(line[len("cc-ghostty ") :])
+            for words in _argument_lists(line[len("cc-tty ") :])
             if not _parses(words)
         ]
 
@@ -335,7 +335,7 @@ def test_the_arguments_a_hint_offers_parse_with_the_command_they_go_to(
         assert [
             words[0]
             for words in offered
-            if not any(line.startswith(f"cc-ghostty {words[0]}") for line in shown)
+            if not any(line.startswith(f"cc-tty {words[0]}") for line in shown)
         ] == []
 
 
@@ -344,7 +344,7 @@ def test_the_restore_skill_leaves_target_out_of_its_list_call() -> None:
 
     assert "--target" in json.loads(_frontmatter(path)["argument-hint"])
     assert re.search(
-        r"`--target`[^\n]*leave it out here[^\n]*\n\s*```\n\s*cc-ghostty list \$ARGU",
+        r"`--target`[^\n]*leave it out here[^\n]*\n\s*```\n\s*cc-tty list \$ARGU",
         _body(path),
     )
     assert not _parses(["list", "--target", "current-window"])
@@ -359,9 +359,9 @@ QUOTED = [
     ("restore", "last active", "commands/_selection.py"),
     ("restore", "asked", "commands/_selection.py"),
     ("restore", "replied", "commands/_selection.py"),
-    ("split", "Ghostty cannot be driven here: ", "commands/open_tab.py"),
-    ("split", "run `cc-ghostty setup` once", "ghostty/linux.py"),
-    ("tab", "cc-ghostty: Ghostty cannot be driven here: ", "commands/open_tab.py"),
+    ("split", "the terminal cannot be driven here: ", "commands/open_tab.py"),
+    ("split", "run `cc-tty setup` once", "terminals/ghostty/linux.py"),
+    ("tab", "cc-tty: the terminal cannot be driven here: ", "commands/open_tab.py"),
 ]
 
 
@@ -379,5 +379,6 @@ def test_every_line_the_doctor_skill_explains_is_one_doctor_prints() -> None:
     )
     doctor = (SOURCE / "commands" / "doctor.py").read_text()
 
-    assert {"pane config", "inside Ghostty", "config …", "claude"} < set(explained)
+    documented = {"pane config", "inside a supported terminal", "config …", "claude"}
+    assert documented < set(explained)
     assert [label for label in explained if f'"{label.rstrip("…")}' not in doctor] == []

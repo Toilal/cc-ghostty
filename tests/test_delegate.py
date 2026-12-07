@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import accounts, delegate, procs, registry, repos, runs
-from cc_ghostty.claude import executable as real_executable
+from cc_tty import accounts, delegate, procs, registry, repos, runs
+from cc_tty.claude import executable as real_executable
 
 
 def _make_repo(path: Path) -> Path:
@@ -208,7 +208,7 @@ def test_route_tells_a_repository_in_a_temporary_directory(
 def test_auto_name_after_the_repository_numbered_when_taken(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
-    from cc_ghostty.commands.auto_name import suggested_name
+    from cc_tty.commands.auto_name import suggested_name
 
     repo = _make_repo(isolated_home / "api")
     config = isolated_home / ".claude"
@@ -221,7 +221,7 @@ def test_auto_name_after_the_repository_numbered_when_taken(
 def test_auto_name_keeps_an_existing_name(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
-    from cc_ghostty.commands.auto_name import suggested_name
+    from cc_tty.commands.auto_name import suggested_name
 
     repo = _make_repo(isolated_home / "api")
     _write_live_session(isolated_home / ".claude", "me", repo, name="mine")
@@ -230,10 +230,10 @@ def test_auto_name_keeps_an_existing_name(
     assert suggested_name() is None
 
 
-def test_auto_name_leaves_a_session_in_a_tab_cc_ghostty_opened(
+def test_auto_name_leaves_a_session_in_a_tab_cc_tty_opened(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
-    from cc_ghostty.commands.auto_name import suggested_name
+    from cc_tty.commands.auto_name import suggested_name
 
     repo = _make_repo(isolated_home / "api")
     _write_live_session(isolated_home / ".claude", "me", repo)
@@ -259,7 +259,7 @@ def test_a_live_session_is_in_ghostty_by_the_one_rule(
     term_program: str | None,
     inside: bool,
 ) -> None:
-    from cc_ghostty import sessions
+    from cc_tty import sessions
 
     _write_live_session(isolated_home / ".claude", "s1", isolated_home)
     environment = {"GHOSTTY_SURFACE_ID": surface_id, "TERM_PROGRAM": term_program}
@@ -267,16 +267,16 @@ def test_a_live_session_is_in_ghostty_by_the_one_rule(
 
     (session,) = sessions.live()
 
-    assert session.in_ghostty is inside
-    assert session.ghostty_surface_id == (surface_id if inside else None)
+    assert session.in_supported_terminal is inside
+    assert session.terminal_id == (surface_id if inside else None)
 
 
 def test_auto_name_can_be_turned_off(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
-    from cc_ghostty.commands.auto_name import suggested_name
+    from cc_tty.commands.auto_name import suggested_name
 
-    monkeypatch.setenv("CC_GHOSTTY_AUTO_NAME", "0")
+    monkeypatch.setenv("CC_TTY_AUTO_NAME", "0")
 
     assert suggested_name(str(_make_repo(isolated_home / "api"))) is None
 
@@ -284,7 +284,7 @@ def test_auto_name_can_be_turned_off(
 def test_claude_default_names_are_not_kept(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
-    from cc_ghostty.commands.auto_name import is_default_name, suggested_name
+    from cc_tty.commands.auto_name import is_default_name, suggested_name
 
     repo = _make_repo(isolated_home / "myapp")
     _write_live_session(isolated_home / ".claude", "me", repo, name="myapp-03")
@@ -313,7 +313,7 @@ def test_the_prompt_comes_after_a_double_dash(prompt: str) -> None:
 
 
 def test_a_new_session_can_keep_this_account(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CC_GHOSTTY_SAME_ACCOUNT", "1")
+    monkeypatch.setenv("CC_TTY_SAME_ACCOUNT", "1")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/my work")
 
     assert delegate.claude_command(Path("/repo/api"), "api") == (
@@ -324,7 +324,7 @@ def test_a_new_session_can_keep_this_account(monkeypatch: pytest.MonkeyPatch) ->
 def test_keeping_the_default_account_stops_claude_switch_from_picking_one(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("CC_GHOSTTY_SAME_ACCOUNT", "1")
+    monkeypatch.setenv("CC_TTY_SAME_ACCOUNT", "1")
 
     assert delegate.claude_command(Path("/repo/api"), "api") == (
         "unset CLAUDE_CONFIG_DIR; export CLAUDE_ACC_RUN_DEFAULT=1 && claude --name api"
@@ -356,7 +356,7 @@ def test_the_environment_overrides_the_plugin_option(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _record_own_session(monkeypatch, same_account="true")
-    monkeypatch.setenv("CC_GHOSTTY_SAME_ACCOUNT", "0")
+    monkeypatch.setenv("CC_TTY_SAME_ACCOUNT", "0")
 
     assert not delegate.keeps_account()
 
@@ -418,7 +418,7 @@ def test_a_new_session_starts_on_the_account_a_new_terminal_there_picks(
 def test_keeping_this_account_wins_over_what_a_new_terminal_picks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("CC_GHOSTTY_SAME_ACCOUNT", "1")
+    monkeypatch.setenv("CC_TTY_SAME_ACCOUNT", "1")
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg/this")
     monkeypatch.setattr(accounts, "new_terminal_config_dir", lambda d: "/cfg/perso")
 
@@ -438,7 +438,7 @@ def _write_entry(config_dir: Path, **entry: object) -> None:
 def test_a_conversation_moved_to_the_background_is_known_by_its_tab(
     isolated_home: Path,
 ) -> None:
-    from cc_ghostty import sessions
+    from cc_tty import sessions
 
     config = isolated_home / ".claude"
     _write_entry(config, sessionId="tab", kind="interactive", parkedJobId="job1")
@@ -452,7 +452,7 @@ def test_a_conversation_moved_to_the_background_is_known_by_its_tab(
 
 
 def test_the_tab_of_a_moved_conversation_is_remembered(isolated_home: Path) -> None:
-    from cc_ghostty import registry, sessions
+    from cc_tty import registry, sessions
 
     config = isolated_home / ".claude"
     _write_entry(config, sessionId="tab", kind="interactive", parkedJobId="job1")
@@ -467,7 +467,7 @@ def test_the_tab_of_a_moved_conversation_is_remembered(isolated_home: Path) -> N
 def test_config_dirs_come_from_the_index_without_loading_a_record(
     isolated_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from cc_ghostty import sessions
+    from cc_tty import sessions
 
     registry.SessionRecord(session_id="a", cwd="/repo", config_dir="/cfg/a").save()
     registry.SessionRecord(session_id="b", cwd="/repo", config_dir="/cfg/b").save()
@@ -485,7 +485,7 @@ def test_config_dirs_come_from_the_index_without_loading_a_record(
 def test_a_session_under_a_new_config_dir_is_live_once_started(
     isolated_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from cc_ghostty import sessions
+    from cc_tty import sessions
 
     work = isolated_home / "work"
     sessions.known_config_dirs()

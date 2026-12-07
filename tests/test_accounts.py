@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import accounts
-from cc_ghostty.accounts import new_terminal_config_dir
+from cc_tty import accounts
+from cc_tty.accounts import new_terminal_config_dir
 
 # The autouse fixture stubs it: these tests check the real one.
 real = new_terminal_config_dir.__wrapped__

@@ -17,7 +17,7 @@ async function started(
   const tools: string[] = []
   on('tool.register', (_, e) => {
     tools.push(e.name)
-    return { value: { tool: `mcp__ghostty__${e.name}` } }
+    return { value: { tool: `mcp__cc-tty__${e.name}` } }
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('classic.SessionStart', () => ({}))
@@ -45,7 +45,7 @@ test('hand_over here: no tool, no question, no route', { options: { hand_over: '
   expect(routes(w)).toEqual([])
 })
 
-test('hand_over ghostty, outside Ghostty: as here', { options: { hand_over: 'ghostty' } }, async ($, on) => {
+test('hand_over terminal, outside a supported terminal: as here', { options: { hand_over: 'terminal' } }, async ($, on) => {
   const w = await started($, on)
 
   expect(w.tools).not.toContain('hand_over')
@@ -54,7 +54,7 @@ test('hand_over ghostty, outside Ghostty: as here', { options: { hand_over: 'gho
   expect(routes(w)).toEqual([])
 })
 
-test('hand_over ghostty, in Ghostty: as ask', { options: { hand_over: 'ghostty' } }, async ($, on) => {
+test('hand_over terminal, in Ghostty: as ask', { options: { hand_over: 'terminal' } }, async ($, on) => {
   const w = await started($, on, { env: IN_GHOSTTY })
 
   expect(w.tools).toContain('hand_over')

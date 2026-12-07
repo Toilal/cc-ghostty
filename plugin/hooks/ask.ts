@@ -33,7 +33,7 @@ export async function choose(
 /** Why a call is refused once the user answered its question in their own words:
  * Claude reads them, and nothing was done or remembered for them. */
 export const inOwnWords = (asked: string, words: string) =>
-  `cc-ghostty asked the user ${asked}. They picked no option and answered in their own words: "${words}". ` +
+  `cc-tty asked the user ${asked}. They picked no option and answered in their own words: "${words}". ` +
   'Nothing was done and nothing is remembered: read their answer and act on it.'
 
 /** An AskUserQuestion call with the descriptions of the plugin's own choices, which

@@ -12,12 +12,12 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, idle, layout, procs, selfcmd, sessions, state
-from cc_ghostty import cli as cli_module
-from cc_ghostty.cli import main
-from cc_ghostty.commands.waiting import duration_seconds
-from cc_ghostty.ghostty import linux
-from cc_ghostty.waiting import files, moves, roster, watcher
+from cc_tty import attention, idle, layout, procs, selfcmd, sessions, state, terminals
+from cc_tty import cli as cli_module
+from cc_tty.cli import main
+from cc_tty.commands.waiting import duration_seconds
+from cc_tty.terminals.ghostty import linux
+from cc_tty.waiting import files, moves, roster, watcher
 from tests.conftest import FakePs
 from tests.modes import open_to_others, umask
 
@@ -27,7 +27,7 @@ real_ensure_watching = watcher.ensure_watching
 real_environ_var = procs.environ_var
 
 
-def _session(name: str, in_ghostty: bool = True) -> sessions.Session:
+def _session(name: str, in_supported_terminal: bool = True) -> sessions.Session:
     return sessions.Session(
         session_id=f"id-{name}",
         pid=1,
@@ -36,8 +36,8 @@ def _session(name: str, in_ghostty: bool = True) -> sessions.Session:
         account=None,
         config_dir=None,
         repo=None,
-        ghostty_surface_id="1a" if in_ghostty else None,
-        in_ghostty=in_ghostty,
+        terminal_id="1a" if in_supported_terminal else None,
+        in_supported_terminal=in_supported_terminal,
     )
 
 
@@ -124,7 +124,7 @@ def test_the_queue_takes_questions_first_then_the_longest_waiting(
     live: list[sessions.Session],
 ) -> None:
     live.append(_session("ops"))
-    live.append(_session("elsewhere", in_ghostty=False))
+    live.append(_session("elsewhere", in_supported_terminal=False))
     _record("api", attention.DONE, at=1)
     _record("web", attention.DONE, at=2)
     _record("docs", attention.WAITING, at=3)
@@ -661,9 +661,8 @@ def test_the_command_walks_the_list(
     capsys: pytest.CaptureFixture[str],
     desktop: Desktop,
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     _record("api", attention.WAITING, at=0)
     _record("web", attention.DONE, at=1)
     desktop.focused = "web"
@@ -754,7 +753,7 @@ def test_a_focused_title_matching_no_session_for_a_minute_is_logged_once(
 
     (event,) = _unmatched_title_events()
     assert "title '✳ Claude Code' has matched no session for 60 s" in event
-    assert "`cc-ghostty doctor`" in event
+    assert "`cc-tty doctor`" in event
 
 
 def test_a_title_matching_a_session_now_and_then_is_no_mismatch(
@@ -828,9 +827,8 @@ def test_the_log_masks_home_paths_and_terminal_titles(
 def test_the_band_walks_from_the_session_it_shows_in(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     _record("api", attention.DONE, at=0)
     _record("web", attention.DONE, at=1)
     files.write_trail(files.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, True))
@@ -846,7 +844,7 @@ def test_the_list_goes_questions_first_then_finished_turns_then_the_rest(
 ) -> None:
     live.append(_session("ops"))
     live.append(_session("idle"))
-    live.append(_session("elsewhere", in_ghostty=False))
+    live.append(_session("elsewhere", in_supported_terminal=False))
     _record("api", attention.WORKING, at=0)
     _record("web", attention.DONE, at=2)
     _record("docs", attention.WAITING, at=3)
@@ -879,9 +877,8 @@ def test_the_watcher_lists_every_session_in_ghostty_for_the_bands(
 def test_forward_goes_to_the_next_session_of_the_list(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     _record("api", attention.DONE, at=0)
     _record("web", attention.DONE, at=1)
     _record("docs", attention.DONE, at=2)
@@ -894,9 +891,8 @@ def test_forward_goes_to_the_next_session_of_the_list(
 def test_a_session_gone_leaves_the_trail(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     _record("web", attention.DONE, at=1)
     files.write_trail(
         files.Trail(
@@ -934,9 +930,8 @@ def _walked_ago(seconds: float) -> None:
 def test_a_walk_pauses_the_switches_for_ten_minutes_and_no_longer(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     _record("api", attention.DONE, at=0)
     _record("web", attention.DONE, at=1)
     _record("docs", attention.DONE, at=2)
@@ -955,9 +950,8 @@ def test_a_walk_pauses_the_switches_for_ten_minutes_and_no_longer(
 def test_each_step_of_a_walk_restarts_its_ten_minutes(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     assert main(["waiting", "forward", "id-api", "--pause"]) == 0
     _walked_ago(files.BY_HAND_SECONDS - 5)
 
@@ -976,9 +970,8 @@ def test_status_tells_when_the_pause_of_a_walk_ends(
     desktop: Desktop,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     assert main(["waiting", "back", "id-web", "--pause"]) == 0
     until = files.by_hand_until()
     assert until is not None
@@ -996,9 +989,8 @@ def test_status_tells_when_the_pause_of_a_walk_ends(
 def test_resume_lifts_the_pause_of_a_walk_at_once(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     _record("api", attention.DONE, at=0)
     _record("web", attention.DONE, at=1)
     _record("docs", attention.DONE, at=2)
@@ -1035,7 +1027,7 @@ def test_new_code_on_disk_restarts_the_watcher(
 def test_the_code_stamp_follows_every_module_of_the_package(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    package = tmp_path / "cc_ghostty"
+    package = tmp_path / "cc_tty"
     (package / "waiting").mkdir(parents=True)
     for name in ("cli.py", "waiting/__init__.py"):
         (package / name).write_text("")
@@ -1059,9 +1051,8 @@ def test_the_code_stamp_covers_the_installed_package() -> None:
 def test_walking_without_pause_keeps_the_switches(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     files.write_trail(files.Trail(["id-api", "id-web"], ["api", "web"], 1, T0, False))
 
     assert main(["waiting", "back", "id-web"]) == 0
@@ -1096,9 +1087,8 @@ def test_the_round_goes_on_while_a_session_waits(desktop: Desktop) -> None:
 def test_walking_reaches_the_sessions_at_work_too(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     _record("api", attention.WAITING, at=0)
     _record("web", attention.WORKING, at=1)
     _record("docs", attention.DONE, at=2)
@@ -1111,9 +1101,8 @@ def test_walking_reaches_the_sessions_at_work_too(
 def test_to_brings_the_session_picked_to_the_front(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     _record("api", attention.DONE, at=0)
     attention.mark_served("id-api")
 
@@ -1604,9 +1593,8 @@ def test_next_goes_through_the_queue_one_session_a_call(
     desktop: Desktop,
     live: list[sessions.Session],
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     _record("api", attention.DONE, at=1)
     _record("web", attention.DONE, at=2)
     _record("docs", attention.DONE, at=3)
@@ -1621,9 +1609,8 @@ def test_next_goes_through_the_queue_one_session_a_call(
 def test_next_leaves_out_a_session_visited_and_unchanged_since(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop, live: list[sessions.Session]
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     _record("api", attention.DONE, at=1)
     _record("web", attention.DONE, at=2)
     attention.mark_served("id-api")
@@ -1639,9 +1626,8 @@ def test_next_leaves_out_a_session_visited_and_unchanged_since(
 def test_next_takes_a_question_before_an_older_finished_turn(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop, live: list[sessions.Session]
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     _record("api", attention.DONE, at=1)
     _record("web", attention.WAITING, at=2)
 
@@ -1654,9 +1640,8 @@ def test_next_takes_a_question_before_an_older_finished_turn(
 def test_next_leaves_out_the_session_it_is_run_from(
     monkeypatch: pytest.MonkeyPatch, desktop: Desktop, live: list[sessions.Session]
 ) -> None:
-    from cc_ghostty import ghostty
 
-    monkeypatch.setattr(ghostty, "backend", lambda: desktop)
+    monkeypatch.setattr(terminals, "backend", lambda: desktop)
     monkeypatch.setattr(procs, "find_claude_pid", lambda: 77)
     live[0].pid = 77
     _record("api", attention.DONE, at=1)
@@ -1800,7 +1785,7 @@ def started(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     return commands
 
 
-def _running(version: str, package: str = "/opt/earlier/cc_ghostty") -> None:
+def _running(version: str, package: str = "/opt/earlier/cc_tty") -> None:
     """A watcher of `version` holds the lock: this process, for its pid to be one
     that runs."""
     files.write_running(files.Running(version, package, os.getpid(), None))
@@ -1953,7 +1938,7 @@ def test_a_watcher_refuses_to_step_down_for_an_earlier_version(
     monkeypatch.setattr(watcher, "_code_stamp", lambda: 1.0)
     calls = _ticks(monkeypatch, True, False)
     files.write_step_down(
-        files.StepDown("0.8.1", "/opt/earlier/cc_ghostty", fake_clock.time())
+        files.StepDown("0.8.1", "/opt/earlier/cc_tty", fake_clock.time())
     )
 
     watcher.watch(desktop)  # type: ignore[arg-type]
@@ -1972,7 +1957,7 @@ def test_a_request_to_step_down_no_watcher_waits_behind_is_dropped(
     monkeypatch.setattr(watcher, "_code_stamp", lambda: 1.0)
     calls = _ticks(monkeypatch, True, False)
     asked_at = fake_clock.time() - watcher.HAND_OVER_SECONDS - 1
-    files.write_step_down(files.StepDown("0.9.1", "/opt/later/cc_ghostty", asked_at))
+    files.write_step_down(files.StepDown("0.9.1", "/opt/later/cc_tty", asked_at))
 
     watcher.watch(desktop)  # type: ignore[arg-type]
 
@@ -2021,14 +2006,14 @@ def test_a_later_caller_asks_over_an_earlier_request(
 def test_a_watcher_of_this_version_whose_folder_is_gone_is_replaced(
     started: list[list[str]], tmp_path: Path
 ) -> None:
-    kept = tmp_path / "kept" / "cc_ghostty"
+    kept = tmp_path / "kept" / "cc_tty"
     kept.mkdir(parents=True)
     with watcher._watch_lock():
         _running(watcher.__version__, str(kept))
         watcher.ensure_watching()
         assert started == []
 
-        _running(watcher.__version__, str(tmp_path / "removed" / "cc_ghostty"))
+        _running(watcher.__version__, str(tmp_path / "removed" / "cc_tty"))
         watcher.ensure_watching()
 
     assert len(started) == 1
@@ -2051,7 +2036,7 @@ def test_a_watcher_whose_code_is_gone_stops(
 # What every watcher up to 0.8.0 runs as.
 WATCHER_0_8_0 = (
     "python3 -c import sys; sys.path.insert(0, '/opt/earlier'); "
-    "from cc_ghostty.cli import main; sys.exit(main(['watch']))"
+    "from cc_tty.cli import main; sys.exit(main(['watch']))"
 )
 
 
@@ -2189,7 +2174,7 @@ def test_off_linux_a_session_s_environment_is_asked_once(
         watching.tick(T0 + tick * watcher.LIVE_REFRESH_SECONDS)
 
     assert len(watching._live) == 5
-    assert all(session.in_ghostty for session in watching._live)
+    assert all(session.in_supported_terminal for session in watching._live)
     assert sorted(asked) == [2000, 2001, 2002, 2003, 2004]
 
     fake_ps.processes[2000] = (1, "00:01", "/usr/local/bin/claude")

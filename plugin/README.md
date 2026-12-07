@@ -1,23 +1,31 @@
-# cc-ghostty
+# cc-tty
 
-**Your Claude Code sessions, at home in [Ghostty](https://ghostty.org).**
+**Your Claude Code sessions, at home in your terminal.**
 
-You run a dozen Claude Code sessions in Ghostty, one per tab, one per repository, all
+You run a dozen Claude Code sessions in your terminal, one per tab, one per repository, all
 at work at once. This plugin lists them all under your prompt, a dot each in its
 state's color, and takes you to the one that needs you in one key. Each session stays
-on its own repository, tabs and dev servers open from one prompt, and when Ghostty
-crashes, they all come back.
+on its own repository, tabs and dev servers open from one prompt, and when the
+terminal crashes, they all come back.
 
-*An unofficial plugin, not affiliated with the Ghostty project.* Claude Code only,
-on Linux and macOS.
+[Ghostty](https://ghostty.org) is the reference terminal, and today the only one
+supported, on Linux and macOS: the terminal is driven through one backend per terminal
+and platform, open to others. *An unofficial plugin, not affiliated with the Ghostty
+project.* Claude Code only.
 
-The features, the demo and the install steps are on the
-[website](https://toilal.github.io/cc-ghostty/) and in the
-[project's README](https://github.com/Toilal/cc-ghostty/blob/main/README.md).
+Install it from Claude Code:
+
+```
+/plugin install cc-tty --marketplace Toilal/cc-tty
+```
+
+The features, the demo and the other install steps are on the
+[website](https://toilal.github.io/cc-tty/) and in the
+[project's README](https://github.com/Toilal/cc-tty/blob/main/README.md).
 
 ## Try it
 
-Once a second Claude session is open in Ghostty, the band of your sessions shows
+Once a second Claude session is open in the terminal, the band of your sessions shows
 under the prompt: Ctrl+← and Ctrl+→ take you to the session before or after, Ctrl+↑
 to the ones asking you something. Then ask Claude, in plain words:
 
@@ -34,18 +42,18 @@ to the ones asking you something. Then ask Claude, in plain words:
 ## Requirements
 
 Claude Code 2.1.332+, Python 3.9+ as `python3` (standard library only), and Ghostty:
-1.4+ (GTK) with `gdbus` on Linux, 1.3+ on macOS. Run `/ghostty:doctor` once after
+1.4+ (GTK) with `gdbus` on Linux, 1.3+ on macOS. Run `/cc-tty:doctor` once after
 installing: it checks your setup and, on Linux, offers the one-line Ghostty config
 panes need. Options are set with `/plugin configure`:
-[every option](https://github.com/Toilal/cc-ghostty/blob/main/docs/configuration.md).
+[every option](https://github.com/Toilal/cc-tty/blob/main/docs/configuration.md).
 
 ## What it runs, reads and stores
 
-Everything stays on your machine: cc-ghostty makes no network request and sends
+Everything stays on your machine: cc-tty makes no network request and sends
 nothing anywhere.
 
 - **Hooks.** `SessionStart`, `Stop` and `SessionEnd` run
-  `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty hook …`, which records the session
+  `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-tty hook …`, which records the session
   (id, directory, `CLAUDE_CONFIG_DIR`, Claude's pid, Ghostty tab) and how it ended. When
   the watcher does not run, the first two also start a background snapshot of
   Ghostty's windows and tab titles: at most every 3 seconds as a session starts,
@@ -84,13 +92,13 @@ nothing anywhere.
   - writes the time of your last keystroke in the prompt box to its state directory,
     which the watcher counts as input, as it does any key; a plugin loaded from a
     checkout (a development install, not one from a marketplace) runs
-    `/reload-plugins` in each session when you run `cc-ghostty waiting reload`;
-  - runs `scripts/cc-ghostty` for the machine work (finding sessions, opening tabs, panes).
-- **The watcher** (`cc-ghostty watch`, one per machine) runs in the background while
+    `/reload-plugins` in each session when you run `cc-tty waiting reload`;
+  - runs `scripts/cc-tty` for the machine work (finding sessions, opening tabs, panes).
+- **The watcher** (`cc-tty watch`, one per machine) runs in the background while
   sessions are open in Ghostty: it starts as one starts or changes state there, and
   stops once none is left. A watcher of an earlier version is asked to step down for
   the new one, and stopped (`SIGTERM`) when it predates that request. When a session
-  or a tab ends on a signal, a short-lived background `cc-ghostty settle` records, a
+  or a tab ends on a signal, a short-lived background `cc-tty settle` records, a
   few seconds later, whether Ghostty closed it.
 - **What it reads:** the focused Ghostty window's title, read by the watcher every
   second (every 5 seconds on macOS while no session waits for you), and the titles of
@@ -104,14 +112,14 @@ nothing anywhere.
   process table (`/proc` on Linux, `ps` on macOS, command lines included), from which
   it reads, of Claude processes and of an earlier watcher, only a few variables of
   their environment: `GHOSTTY_SURFACE_ID` (their Ghostty tab), `TERM_PROGRAM`,
-  `CC_GHOSTTY_RUN_ID`, `HOME` and `XDG_STATE_HOME`.
+  `CC_TTY_RUN_ID`, `HOME` and `XDG_STATE_HOME`.
   When Claude lists interrupted sessions for you, it is shown a short excerpt of each
   one's last prompt and reply, for the sessions of its own Claude account only: of
   your other accounts' sessions, it sees when they were last active, not what they
   said.
 - **What it stores:** session, tab, layout and session state records in its state
-  directory: `~/.local/state/cc-ghostty/` on Linux, `~/Library/Application
-  Support/cc-ghostty/` on macOS, `$XDG_STATE_HOME/cc-ghostty/` when that is set.
+  directory: `~/.local/state/cc-tty/` on Linux, `~/Library/Application
+  Support/cc-tty/` on macOS, `$XDG_STATE_HOME/cc-tty/` when that is set.
   A session's record also keeps the plugin's options, its version and the path of
   the transcript. A tab's record holds the command the tab runs, and the first prompt
   of a Claude tab (`--prompt`, a task handed over) until its session has taken it;
@@ -126,7 +134,7 @@ nothing anywhere.
   `osascript`, `ioreg` (idle time), `ps` and `sysctl` (boot time) on macOS; `claude`
   to start or resume sessions in the tabs it opens, each tab's command through your
   login shell (`$SHELL -l`). Once a command tab's command ends, its shell starts with
-  rc files cc-ghostty writes to its state directory (bash `--rcfile`, zsh `ZDOTDIR`),
+  rc files cc-tty writes to its state directory (bash `--rcfile`, zsh `ZDOTDIR`),
   which load yours, put the command in the history and keep the tab's title (`■
   <name>`, `▶` while a command runs) over your prompt's, with a `DEBUG` trap in bash
   when you have none; fish gets the same title through `fish -C`. `doctor` also runs
@@ -139,24 +147,24 @@ nothing anywhere.
   directory: the directory's `.envrc` (as direnv allows it) and your shell's
   startup files run.
 - **What it stops:** only when you ask to close a session or a command tab
-  (`cc-ghostty close`, the `sessions` skill): `SIGTERM` to its Claude process (for a
+  (`cc-tty close`, the `sessions` skill): `SIGTERM` to its Claude process (for a
   command tab, its launcher) and, to
   close its tab on Linux, `SIGHUP` to the other processes of that tab, as closing the
   tab yourself would.
 - **What it changes:** nothing in Claude Code's settings or permission rules. While
-  one of its skills is active, Claude runs without asking a few cc-ghostty commands
+  one of its skills is active, Claude runs without asking a few cc-tty commands
   that open or close no tab or pane (listing sessions, bringing a tab to the front,
   pausing the automatic switches, `doctor`), [listed
-  here](https://github.com/Toilal/cc-ghostty/blob/main/docs/how-it-works.md#commands-claude-runs-without-asking);
+  here](https://github.com/Toilal/cc-tty/blob/main/docs/how-it-works.md#commands-claude-runs-without-asking);
   every other one meets Claude Code's permission prompt.
-  `cc-ghostty setup` (offered by `/ghostty:doctor`, on Linux) adds one `config-file`
+  `cc-tty setup` (offered by `/cc-tty:doctor`, on Linux) adds one `config-file`
   include line to Ghostty's config, so panes can run a command.
 
 No data is collected: the
-[privacy policy](https://toilal.github.io/cc-ghostty/docs/privacy.html) says it in
+[privacy policy](https://toilal.github.io/cc-tty/docs/privacy.html) says it in
 plain words. Found a security problem? Report it privately, as the
-[security policy](https://github.com/Toilal/cc-ghostty/blob/main/SECURITY.md) says.
+[security policy](https://github.com/Toilal/cc-tty/blob/main/SECURITY.md) says.
 
 ## License
 
-[MIT](https://github.com/Toilal/cc-ghostty/blob/main/LICENSE)
+[MIT](https://github.com/Toilal/cc-tty/blob/main/LICENSE)

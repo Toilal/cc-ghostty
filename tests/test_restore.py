@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import claude, procs, registry, restore, runs
-from cc_ghostty.cli import main
+from cc_tty import claude, procs, registry, restore, runs
+from cc_tty.cli import main
 from tests.conftest import write_account, write_transcript
 
 DEAD_PID = 2**22 + 1
@@ -369,7 +369,7 @@ def test_a_session_started_long_ago_and_lost_yesterday_outlives_the_session_star
 ):
     import io
 
-    from cc_ghostty.commands import hook
+    from cc_tty.commands import hook
 
     now = time.time()
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
@@ -470,8 +470,8 @@ def test_resume_command_selects_account():
     assert "unset CLAUDE_CONFIG_DIR" in restore.resume_command(default)
 
 
-ALIVE = {"ghostty_pid": os.getpid(), "ghostty_start": procs.proc_start(os.getpid())}
-CRASHED = {"ghostty_pid": DEAD_PID, "ghostty_start": "1"}
+ALIVE = {"terminal_pid": os.getpid(), "terminal_start": procs.proc_start(os.getpid())}
+CRASHED = {"terminal_pid": DEAD_PID, "terminal_start": "1"}
 
 
 def _signalled(home, session_id, ended_ago, ghostty):
@@ -508,7 +508,7 @@ def test_a_fresh_signalled_end_waits_out_a_shutdown(isolated_home):
 def test_a_command_tab_closed_in_a_running_ghostty(isolated_home):
     record = runs.create("command", isolated_home, "npm run dev", "dev")
     record.ended_at, record.end_reason = time.time() - 60, runs.INTERRUPTED
-    record.ghostty_pid, record.ghostty_start = ALIVE.values()
+    record.terminal_pid, record.terminal_start = ALIVE.values()
     record.save()
 
     runs.settle_closed_tabs()
@@ -664,7 +664,7 @@ def _killed_in_tab(session_id, surface, **kwargs):
         started_at=time.time() - 60,
         ended_at=time.time(),
         end_reason="other",
-        ghostty_surface_id=surface,
+        terminal_id=surface,
         terminal="ghostty",
         **kwargs,
     )
@@ -702,7 +702,7 @@ def test_a_recorded_surface_is_the_session_s_tab_only_under_ghostty_s_name(
         "/repo",
         ended_at=time.time(),
         end_reason="other",
-        ghostty_surface_id="0x1",
+        terminal_id="0x1",
         terminal=terminal,
     )
 
@@ -711,10 +711,10 @@ def test_a_recorded_surface_is_the_session_s_tab_only_under_ghostty_s_name(
     assert candidate.surface == surface
 
 
-def test_a_tab_cc_ghostty_opened_is_restored_once(isolated_home):
+def test_a_tab_cc_tty_opened_is_restored_once(isolated_home):
     record = runs.create("command", "/repo", "claude --resume s-1", "op")
     record.pid, record.ended_at, record.end_reason = 1, time.time(), runs.INTERRUPTED
-    record.ghostty_surface_id = "0x1"
+    record.terminal_id = "0x1"
     record.save()
     _killed_in_tab("s-1", "0x1")
     _dead_record(
@@ -722,7 +722,7 @@ def test_a_tab_cc_ghostty_opened_is_restored_once(isolated_home):
         "/repo",
         ended_at=time.time(),
         end_reason="other",
-        ghostty_surface_id="0x1",
+        terminal_id="0x1",
     )
 
     found = restore.merge(restore.from_runs(0), restore.from_registry(0))
@@ -834,14 +834,14 @@ def test_of_two_tabs_that_ran_one_session_the_last_interrupted_is_restored(
     assert candidate.run_id == last.run_id
 
 
-def test_restore_reopens_the_moved_conversation_in_the_tab_cc_ghostty_opened(
+def test_restore_reopens_the_moved_conversation_in_the_tab_cc_tty_opened(
     isolated_home,
 ):
-    from cc_ghostty.commands import restore as restore_command
+    from cc_tty.commands import restore as restore_command
 
     record = runs.create("claude", "/repo", "claude", "api", session_id="tab")
     record.pid, record.ended_at, record.end_reason = 1, time.time(), runs.INTERRUPTED
-    record.ghostty_surface_id = "0x1"
+    record.terminal_id = "0x1"
     record.save()
     _killed_in_tab("tab", "0x1", parked_into="job")
     _dead_record("job", "/repo", ended_at=time.time(), end_reason="other")
@@ -861,7 +861,7 @@ def _prompted_tab(**fields):
         "claude", "/repo", "claude --name api", "api", prompt="Fix the login"
     )
     record.pid, record.ended_at, record.end_reason = 1, time.time(), runs.INTERRUPTED
-    record.ghostty_surface_id = "0x1"
+    record.terminal_id = "0x1"
     for name, value in fields.items():
         setattr(record, name, value)
     record.save()
@@ -871,7 +871,7 @@ def _prompted_tab(**fields):
 def test_a_tab_interrupted_before_its_session_started_is_restored_with_its_prompt(
     isolated_home,
 ):
-    from cc_ghostty.commands import restore as restore_command
+    from cc_tty.commands import restore as restore_command
 
     record = _prompted_tab()
 
@@ -889,7 +889,7 @@ def test_a_tab_interrupted_before_its_session_started_is_restored_with_its_promp
 def test_a_tab_whose_session_never_took_its_prompt_is_restored_with_it_once(
     isolated_home,
 ):
-    from cc_ghostty.commands import restore as restore_command
+    from cc_tty.commands import restore as restore_command
 
     record = _prompted_tab(session_id="s-1", config_dir="/cfg/work")
     _killed_in_tab("s-1", "0x1", config_dir="/cfg/work")
@@ -903,7 +903,7 @@ def test_a_tab_whose_session_never_took_its_prompt_is_restored_with_it_once(
 
 
 def test_a_tab_whose_session_took_its_prompt_resumes_that_session(isolated_home):
-    from cc_ghostty.commands import restore as restore_command
+    from cc_tty.commands import restore as restore_command
 
     record = _prompted_tab(session_id="s-1", prompt=None)
 

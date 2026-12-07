@@ -28,7 +28,7 @@ played by `fake_claude.py`, which registers like Claude Code and paints its term
 in a color the test picks: screenshots then show which session is where. Each test
 gets a Ghostty of its own, with its own home and state directory: they pass alone
 and in any order (the Linux job runs them a second time, last to first:
-`CC_GHOSTTY_IT_REVERSE=1`).
+`CC_TTY_IT_REVERSE=1`).
 
 They run in CI against the latest Ghostty release (workflow `integration`, on every
 push, pull request and nightly):
@@ -45,7 +45,7 @@ Screenshots and Ghostty's log are uploaded as artifacts of each run. Locally (Li
 with Ghostty, Xvfb and `at-spi2-core` installed:
 
 ```sh
-CC_GHOSTTY_INTEGRATION=1 XDG_RUNTIME_DIR="$(mktemp -d)" dbus-run-session -- uv run pytest tests/integration
+CC_TTY_INTEGRATION=1 XDG_RUNTIME_DIR="$(mktemp -d)" dbus-run-session -- uv run pytest tests/integration
 ```
 
 `dbus-run-session` gives the tests a private session bus, so they never reach the
@@ -64,21 +64,21 @@ Link the clone's `plugin/` folder into the `skills/` folder of your Claude confi
 (`~/.claude`, or `$CLAUDE_CONFIG_DIR` if you set it):
 
 ```sh
-ln -s "$PWD/plugin" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cc-ghostty"
-claude plugin list    # shows ghostty@skills-dir, Status: ✔ loaded
+ln -s "$PWD/plugin" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cc-tty"
+claude plugin list    # shows cc-tty@skills-dir, Status: ✔ loaded
 ```
 
 Claude Code loads a plugin found there straight from the folder, with no copy into its
-plugin cache, as `ghostty@skills-dir`, hooks and mod included:
+plugin cache, as `cc-tty@skills-dir`, hooks and mod included:
 
-- Python changes apply at the next call: hooks and the mod run `scripts/cc-ghostty` from
+- Python changes apply at the next call: hooks and the mod run `scripts/cc-tty` from
   the clone;
 - the mod (`hooks/register.ts` and the modules it imports) reloads when you save it;
 - `hooks/hooks.json`, `skills/` and `plugin.json` changes apply to new sessions (or
   after `/reload-plugins`).
 
 Uninstall a `/plugin install`ed copy first so the two don't both run. To remove the
-dev install, delete the link: `rm "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cc-ghostty"`.
+dev install, delete the link: `rm "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/cc-tty"`.
 
 ## Branches and releases
 
@@ -111,7 +111,7 @@ The merge pushes `main`, which runs the CI, then five jobs, with
 1. `release` computes the next version from the Conventional Commits since the last
    tag (`fix` → patch, `feat` → minor, `!` or `BREAKING CHANGE` → major; still `0.x`
    for now), and stops there when nothing is releasable; it writes it to
-   `pyproject.toml`, `plugin/src/cc_ghostty/__init__.py` and `plugin/.claude-plugin/plugin.json`,
+   `pyproject.toml`, `plugin/src/cc_tty/__init__.py` and `plugin/.claude-plugin/plugin.json`,
    updates `CHANGELOG.md` and `uv.lock`, commits `chore(release): release vX.Y.Z` and
    tags `vX.Y.Z`, then pushes commit and tag in one atomic push over SSH with the
    `RELEASE_DEPLOY_KEY` deploy key (secret of the `pypi` environment, limited to
@@ -119,7 +119,7 @@ The merge pushes `main`, which runs the CI, then five jobs, with
 2. `package` builds the package from the tag, in a job that holds no secret and no
    right but to read the repository (the build fetches its backend unpinned);
 3. `publish` uploads the files `package` built to
-   [PyPI](https://pypi.org/project/cc-ghostty/) (Trusted Publishing, skipping the files
+   [PyPI](https://pypi.org/project/cc-tty/) (Trusted Publishing, skipping the files
    PyPI already has), and creates the GitHub release with its notes and files;
 4. `merge-back` merges `main` back into `develop`, whether `publish` succeeded or not.
 5. `site`, once `publish` is done, renders the tag's documents into
@@ -136,8 +136,8 @@ branch) installs the plugin's folder from `main` (a `git-subdir` source): users 
 releases, never `develop`, and only `plugin/`. The
 plugin's version matters to Claude Code too: it caches an installed plugin by the
 `version` of `plugin.json`, so users only get a change once a release bumps it. They
-then update with `/plugin marketplace update cc-ghostty` and
-`/plugin update ghostty@cc-ghostty` (or turn on the marketplace's auto-update).
+then update with `/plugin marketplace update cc-tty` and
+`/plugin update cc-tty@cc-tty` (or turn on the marketplace's auto-update).
 
 What each page describes:
 

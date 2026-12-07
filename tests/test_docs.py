@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty.cli import WAITING_ACTIONS, build_parser
+from cc_tty.cli import WAITING_ACTIONS, build_parser
 
 ROOT = Path(__file__).parent.parent
 PLUGIN = ROOT / "plugin"
@@ -32,7 +32,7 @@ def _commands() -> dict[str, argparse.ArgumentParser]:
 
 
 def _internal_commands() -> set[str]:
-    """The commands `cc-ghostty --help` leaves out of its list."""
+    """The commands `cc-tty --help` leaves out of its list."""
     sub = _subcommands()
     return set(sub.choices) - {listed.dest for listed in sub._choices_actions}
 
@@ -47,7 +47,7 @@ USERS, INTERNAL = CLI.split("\n## Internal\n", 1)
 
 def _documents(command: str, word: str) -> bool:
     return any(
-        (f"cc-ghostty {command} " in line or f"`{command} " in line)
+        (f"cc-tty {command} " in line or f"`{command} " in line)
         and re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", line)
         for line in _logical_lines(CLI)
     )
@@ -78,7 +78,7 @@ def test_every_environment_variable_is_in_the_configuration_page() -> None:
     found = {
         name
         for path in (PLUGIN / "src").rglob("*.py")
-        for name in re.findall(r"CC_GHOSTTY_[A-Z_]+", path.read_text())
+        for name in re.findall(r"CC_TTY_[A-Z_]+", path.read_text())
     }
 
     assert found
@@ -93,7 +93,7 @@ def test_every_command_is_with_the_user_s_or_in_the_internal_section() -> None:
         if (
             f"\n- `{name}`" not in INTERNAL
             if name in internal
-            else f"cc-ghostty {name}" not in USERS
+            else f"cc-tty {name}" not in USERS
         )
     ]
 
@@ -109,7 +109,7 @@ def test_every_waiting_action_is_with_the_user_s_or_in_the_internal_section() ->
         choice
         for choice in action.choices
         if (
-            f"cc-ghostty waiting {choice}" not in USERS
+            f"cc-tty waiting {choice}" not in USERS
             if choice in WAITING_ACTIONS
             else f"`waiting {choice}" not in INTERNAL
         )
@@ -141,7 +141,7 @@ def test_every_option_of_the_commands_meant_for_users_is_in_the_cli_reference() 
 
 
 REPOSITORY_LINK = re.compile(
-    r"https://github\.com/Toilal/cc-ghostty/blob/([^/]+)/([^)\s#\"]+)"
+    r"https://github\.com/Toilal/cc-tty/blob/([^/]+)/([^)\s#\"]+)"
 )
 RELATIVE_LINK = re.compile(r"\]\((?!https?:|mailto:|#)([^)\s#]+)(?:#([^)\s]+))?\)")
 
@@ -194,7 +194,7 @@ def _source_text() -> str:
     message split over two lines reads whole."""
     paths = [
         *(PLUGIN / "src").rglob("*.py"),
-        PLUGIN / "scripts" / "cc-ghostty",
+        PLUGIN / "scripts" / "cc-tty",
     ]
     text = "\n".join(path.read_text() for path in paths)
     return re.sub(r"\"\s*\n\s*f?\"", "", text)
@@ -246,7 +246,7 @@ def _label(node: ast.expr, labels: dict[str, str]) -> str:
 
 def _doctor_problem_labels() -> set[str]:
     """The labels of the checks `doctor` may report as `warn` or `FAIL`."""
-    tree = ast.parse((ROOT / "plugin/src/cc_ghostty/commands/doctor.py").read_text())
+    tree = ast.parse((ROOT / "plugin/src/cc_tty/commands/doctor.py").read_text())
     found = set()
     for function in ast.walk(tree):
         if not isinstance(function, ast.FunctionDef):
@@ -316,7 +316,7 @@ def test_the_contributor_guide_names_every_module_of_the_cli_and_the_mod() -> No
         parser.get_default("handler").partition(":")[0].rsplit(".", 1)[-1]
         for parser in _commands().values()
     }
-    package = PLUGIN / "src" / "cc_ghostty"
+    package = PLUGIN / "src" / "cc_tty"
     modules = [
         path.relative_to(package).as_posix()
         for path in package.rglob("*.py")

@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import state
-from cc_ghostty.ghostty import linux as ghostty
-from cc_ghostty.sessions import Session
+from cc_tty import state
+from cc_tty.sessions import Session
+from cc_tty.terminals.ghostty import linux as ghostty
 from tests.modes import mode, open_to_others, umask
 
 

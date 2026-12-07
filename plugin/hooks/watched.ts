@@ -233,7 +233,7 @@ function watchedSimple(command: readonly string[], then: readonly (readonly stri
 }
 
 /** Whether a command line runs a command that keeps running, is watched or needs a
- * human. `rules.never` wins over `rules.also`, which wins over what cc-ghostty knows. */
+ * human. `rules.never` wins over `rules.also`, which wins over what cc-tty knows. */
 export function watched(command: string, rules: WatchRules = { also: [], never: [] }): boolean {
   let lines: Word[][][]
   try {

@@ -1,4 +1,4 @@
-"""On macOS, cc-ghostty leaves Ghostty closed when it is not running, but for the
+"""On macOS, cc-tty leaves Ghostty closed when it is not running, but for the
 tabs it opens (see conftest.py)."""
 
 from __future__ import annotations
@@ -7,8 +7,9 @@ import time
 
 import pytest
 
-from cc_ghostty.ghostty import Unsupported, macos
-from cc_ghostty.sessions import Session
+from cc_tty.sessions import Session
+from cc_tty.terminals import Unsupported
+from cc_tty.terminals.ghostty import macos
 from tests.integration.conftest import (
     MACOS,
     Ghostty,

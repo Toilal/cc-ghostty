@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import locks, state
+from cc_tty import locks, state
 from tests.modes import mode, open_to_others, umask
 
 
@@ -272,7 +272,7 @@ def test_a_file_added_to_is_created_for_its_owner_and_keeps_its_content() -> Non
 def test_a_lock_and_the_directory_made_for_it_are_for_their_owner_only(
     tmp_path: Path,
 ) -> None:
-    path = tmp_path / "state" / "cc-ghostty" / "open-tab.lock"
+    path = tmp_path / "state" / "cc-tty" / "open-tab.lock"
 
     with umask(0o002), locks.exclusive(path, 0):
         pass
