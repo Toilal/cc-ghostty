@@ -11,7 +11,7 @@ const IN_GHOSTTY = { GHOSTTY_SURFACE_ID: '0x2a' }
 async function started(
   $: Engine,
   on: On,
-  setup: Setup & { source?: 'startup' | 'resume' } = {},
+  setup: Setup & { source?: 'startup' | 'resume' | null } = {},
 ): Promise<World & { tools: string[] }> {
   const w = world(on, { answers: ['Keep working here'], ...setup })
   const tools: string[] = []
@@ -22,7 +22,8 @@ async function started(
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('classic.SessionStart', () => ({}))
   await $.session.start({ cwd: WEB, surface: 'terminal', isInteractive: true })
-  await $.classic.SessionStart({ source: setup.source ?? 'startup' })
+  // null: another plugin keeps the event from this one.
+  if (setup.source !== null) await $.classic.SessionStart({ source: setup.source ?? 'startup' })
   await w.clock.advance(1000)
   return { ...w, tools }
 }
@@ -82,6 +83,13 @@ test('a resumed session keeps its name: no auto-name process, no /rename', async
 
   expect(w.ran.map(args => args[0])).not.toContain('auto-name')
   expect(w.commands).toEqual([])
+})
+
+test('a new session is named even when another plugin keeps classic.SessionStart from this one', async ($, on) => {
+  const w = await started($, on, { source: null })
+
+  expect(w.ran.map(args => args[0])).toContain('auto-name')
+  expect(w.commands).toEqual(['rename'])
 })
 
 test('auto_name off: no auto-name process, no /rename', { options: { auto_name: false } }, async ($, on) => {
