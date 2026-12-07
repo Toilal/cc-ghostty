@@ -25,7 +25,14 @@ def new_tab_record(args: argparse.Namespace) -> runs.RunRecord | None:
     # A dry run records nothing: no tab will run it.
     save = not args.dry_run
     if args.run:
-        return runs.create("command", directory, args.run, args.name, save=save)
+        return runs.create(
+            "command",
+            directory,
+            args.run,
+            args.name,
+            save=save,
+            account=delegate.pinned_account(directory),
+        )
     name = args.name or delegate.session_name_for(directory)
     return runs.create(
         "claude",
@@ -134,7 +141,18 @@ def plan_panes(
         names.append(name)
         resolved.append((spec.command, name, direction, beside))
     return [
-        PanePlan(runs.create("command", cwd, command, name, save=save), side, at)
+        PanePlan(
+            runs.create(
+                "command",
+                cwd,
+                command,
+                name,
+                save=save,
+                account=delegate.pinned_account(Path(cwd)),
+            ),
+            side,
+            at,
+        )
         for command, name, side, at in resolved
     ]
 

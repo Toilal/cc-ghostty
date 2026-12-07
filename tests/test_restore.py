@@ -45,7 +45,7 @@ def test_from_registry_keeps_killed_sessions_only(isolated_home):
     assert [(c.session_id, c.title) for c in candidates] == [("killed", "api")]
 
 
-@pytest.mark.parametrize("reason", ["resume", "clear", "logout", "a_later_reason"])
+@pytest.mark.parametrize("reason", ["resume", "clear", "a_later_reason"])
 def test_a_session_left_for_any_reason_but_a_signal_is_not_restored(
     isolated_home, reason
 ):
@@ -495,6 +495,16 @@ def test_a_tab_closed_in_a_running_ghostty_is_not_restored(isolated_home):
     assert [c.session_id for c in restore.from_registry(since=0)] == ["crashed"]
     closed = restore.from_registry(since=0, closed=True)
     assert [c.session_id for c in closed] == ["closed-tab"]
+
+
+@pytest.mark.parametrize("reason", ["prompt_input_exit", "logout"])
+def test_a_session_exited_on_purpose_is_restored_on_request_only(isolated_home, reason):
+    write_transcript(isolated_home / ".claude", "exited", "/repo", mtime=time.time())
+    _dead_record("exited", "/repo", ended_at=time.time() - 60, end_reason=reason)
+
+    assert restore.from_registry(since=0) == []
+    closed = restore.from_registry(since=0, closed=True)
+    assert [c.session_id for c in closed] == ["exited"]
 
 
 def test_a_fresh_signalled_end_waits_out_a_shutdown(isolated_home):

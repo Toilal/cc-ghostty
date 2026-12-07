@@ -28,7 +28,7 @@
     "same_account": {
       "type": "boolean",
       "title": "Open new sessions on this session's account",
-      "description": "On: the Claude sessions cc-tty opens (tabs, windows, panes, hand-overs) start on the account of the session opening them. Off: on the account a new terminal would start claude on in their directory (with claude-switch, the directory's). Restored sessions always reopen on their own account.",
+      "description": "On: the Claude sessions and commands cc-tty opens (tabs, windows, panes, hand-overs) start on the account of the session opening them. Off: on the account a new terminal would start claude on in their directory (with claude-switch, the directory's). Restored sessions always reopen on their own account.",
       "default": false
     },
     "notify": {

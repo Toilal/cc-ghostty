@@ -314,7 +314,7 @@ def run(args: argparse.Namespace) -> int:
         print(f"cc-tty: {error}", file=sys.stderr)
     argv, relayed = command_argv(shell, record.command_line)
     child = subprocess.Popen(
-        argv, env={**os.environ, **runs.command_env(record), **relayed}
+        argv, env={**runs.command_env(record, os.environ), **relayed}
     )
     started.append(child)
 

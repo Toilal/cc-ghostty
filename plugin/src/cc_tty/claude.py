@@ -36,14 +36,16 @@ def executable() -> str:
     return shutil.which("claude") or "claude"
 
 
+# Stops claude-switch's wrapper from picking an account from the cwd.
+RUN_DEFAULT_ENV = "CLAUDE_ACC_RUN_DEFAULT"
+
+
 def account_env(config_dir: str | None) -> str:
     """Shell commands pinning the next `claude` to the account of `config_dir`, the
     default one (~/.claude) when None."""
     if config_dir:
         return f"export CLAUDE_CONFIG_DIR={shlex.quote(config_dir)}"
-    # CLAUDE_ACC_RUN_DEFAULT stops claude-switch's wrapper from picking an account
-    # from the cwd.
-    return "unset CLAUDE_CONFIG_DIR; export CLAUDE_ACC_RUN_DEFAULT=1"
+    return f"unset CLAUDE_CONFIG_DIR; export {RUN_DEFAULT_ENV}=1"
 
 
 def _object(value: object) -> dict[str, Any]:

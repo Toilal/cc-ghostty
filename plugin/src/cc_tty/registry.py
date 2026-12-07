@@ -24,7 +24,10 @@ from cc_tty import __version__, claude, procs, state
 SIGNALLED = "other"
 CLOSED = "closed"
 TAB_CLOSED = "tab-closed"
-CLOSED_END_REASONS = frozenset({CLOSED, TAB_CLOSED})
+# Restorable on request (`--closed`): the session left with its tab, not for another
+# conversation in it (`clear`, `resume`). Closing a tab can end it as
+# `prompt_input_exit`, the reason of `/exit` and Ctrl+D.
+CLOSED_END_REASONS = frozenset({CLOSED, TAB_CLOSED, "prompt_input_exit", "logout"})
 # Ghostty must outlive a signalled end by this much for it to count as a closed tab: a
 # shutdown signals Claude and Ghostty at about the same time.
 SETTLE_DELAY_SECONDS = 10.0

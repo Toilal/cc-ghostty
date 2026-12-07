@@ -54,20 +54,26 @@ def claude_command(directory: Path, name: str | None = None) -> str:
     """The shell command starting a new Claude session in `directory`, to which
     the tab's record adds the session's first prompt (`RunRecord.command_line`).
 
-    It starts on the account a new terminal there would pick (an account switcher's
-    shell hook, direnv: see `accounts`), unless `keeps_account()` pins it to this
-    process's account.
+    It starts on the account `pinned_account` gives.
     """
     args = [claude.executable()]
     if name:
         args += ["--name", name]
     command = shlex.join(args)
+    account = pinned_account(directory)
+    if account is None:
+        return command
+    return f"{claude.account_env(account or None)} && {command}"
+
+
+def pinned_account(directory: Path) -> str | None:
+    """The Claude config dir a session or command cc-tty starts in `directory` runs
+    on: this process's when `keeps_account()` ("" for the default account), else
+    the one a new terminal there would pick (an account switcher's shell hook,
+    direnv: see `accounts`); None pins none."""
     if keeps_account():
-        account = claude.account_env(os.environ.get("CLAUDE_CONFIG_DIR"))
-        return f"{account} && {command}"
-    if found := accounts.new_terminal_config_dir(directory):
-        return f"{claude.account_env(found)} && {command}"
-    return command
+        return os.environ.get("CLAUDE_CONFIG_DIR") or ""
+    return accounts.new_terminal_config_dir(directory)
 
 
 def keeps_account() -> bool:

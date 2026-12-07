@@ -38,7 +38,9 @@ is sending a task to the Claude session of the repository it is about.
   `restore` check it again. Quitting Ghostty, a reboot or a kill take Ghostty down
   too, so their sessions stay interrupted. `--closed` brings back the closed ones
   instead: the last tab or window closed (closed within two minutes of each other),
-  or every one with `--all`.
+  or every one with `--all`. It counts as closed a session left with `/exit`, Ctrl+D
+  or a logout too (a closed tab can end it that way), never one that went on with
+  another conversation in its tab (`/clear`, `/resume`).
 - By default, only the **last batch** is restored: the sessions interrupted within two
   minutes of the most recent one, i.e. what a single crash took down.
 - A power loss, a freeze or SIGKILL records no end. Such sessions and tabs are dated
@@ -362,9 +364,11 @@ So cc-tty asks: `direnv exec <dir>` prints `CLAUDE_CONFIG_DIR` when direnv is
 installed, and, when it sets none, your `$SHELL` started interactively in the
 directory (`-i`, so its startup files run) prints it. The tab's command pins what
 they said (none: `claude` starts as is, on the default account, which
-also covers switchers that swap the default account's credentials). With
-claude-switch installed, tabs also run its `claude` wrapper rather than the binary
-first on `PATH`. Switchers that only start Claude through their own command (`ccs`,
+also covers switchers that swap the default account's credentials). A command
+cc-tty runs in a tab or pane (`--run`, `run_in_terminal`, a dev server's pane) gets
+the same account as its `CLAUDE_CONFIG_DIR`, so a `claude` it starts, or that you type
+in the tab afterwards, runs on it. With claude-switch installed, tabs also run its
+`claude` wrapper rather than the binary first on `PATH`. Switchers that only start Claude through their own command (`ccs`,
 `mcc run`, an alias) have nothing to tell a new terminal: use the option below.
 
 The plugin option **Open new sessions on this
