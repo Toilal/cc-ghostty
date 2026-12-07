@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.13.0 (2026-12-07)
+
+### Features
+
+- Doctor compares the cc-tty on the PATH to the plugin's version
+  ([`9cd3a1a`](https://github.com/Toilal/cc-tty/commit/9cd3a1acfa2e2e4a65e8ffdbfa47ced1f0319003))
+
+
 ## v0.12.0 (2026-12-07)
 
 ### Bug Fixes
