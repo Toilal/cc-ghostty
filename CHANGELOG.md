@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v0.14.0 (2026-12-07)
+
+### Bug Fixes
+
+- A command tab runs on the account a new Claude session there would, not the terminal's default
+  ([`af78540`](https://github.com/Toilal/cc-tty/commit/af785406ff18ea4b1d132e78cae9a9afae65897d))
+
+### Features
+
+- Restore --closed reopens a session left with /exit, Ctrl+D or a logout, as a closed tab can end it
+  ([`51ac3e6`](https://github.com/Toilal/cc-tty/commit/51ac3e6dbf02882bc070954e638d29a10027f688))
+
+
 ## v0.13.0 (2026-12-07)
 
 ### Features
