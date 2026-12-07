@@ -16,7 +16,8 @@ What works on Ghostty 1.4 GTK, and the traps around it:
 So filling a new window takes a bootstrap script run as the window's first tab: it
 opens each sibling tab in its own window and lets it show long enough to start.
 And a pane running a command takes a config file Ghostty includes
-(`config-file = ?<state dir>/ghostty-pane.conf`, added once by `cc-tty setup`):
+(`config-file = ?<state dir>/ghostty-pane.conf`, added by `setup`, which the
+session-start hook runs):
 for the split's instant it sets `command` to a dispatcher script that runs the
 pending pane once. A split killed midway leaves that `command` in place: the
 dispatcher then gives every new terminal a login shell, until the session-start
@@ -389,6 +390,16 @@ class LinuxBackend:
         absent = [c for c in ("ghostty", "gdbus") if shutil.which(c) is None]
         return f"{' and '.join(absent)} not found" if absent else None
 
+    def setup(self) -> list[str]:
+        done = []
+        if repair_pane_config():
+            done.append(
+                f"Emptied the `command` an interrupted split left in {pane_config()}."
+            )
+        if not pane_config_included():
+            done.append(f"Added `{include_line()}` to {include_pane_config()}.")
+        return done
+
     def _new_tab(self, command: str, beside: str | None) -> None:
         into = [f"--surface-id={beside}"] if beside else []
         _run(
@@ -427,8 +438,7 @@ class LinuxBackend:
         if not pane_config_included():
             raise Unsupported(
                 "Ghostty on Linux opens panes running a command through a config "
-                "file it includes: run `cc-tty setup` once, then reload "
-                "Ghostty's config or restart it"
+                "file it includes: run `cc-tty setup` once"
             )
         with _pane_lock():
             surface = beside.surface_id if beside else _caller_surface()

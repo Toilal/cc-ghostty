@@ -47,6 +47,10 @@ class Backend(Protocol):
         """What keeps the terminal from being driven from here (`gdbus not found`), None
         when nothing does."""
 
+    def setup(self) -> list[str]:
+        """Prepare the terminal for cc-tty, safe to repeat: what it changed, a line
+        each, nothing when it was ready."""
+
     def open_tabs(self, commands: Sequence[str], target: Target) -> None:
         """Open one tab per shell command, in a new window or the focused one, each
         after the focused tab."""

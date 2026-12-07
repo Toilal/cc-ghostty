@@ -185,8 +185,9 @@ cc-tty split up --dry-run         # ... above it; print the command only
 cc-tty split down --run "docker compose logs -f" --name logs   # a command
 ```
 
-On Linux, `split` needs `cc-tty setup` once: it adds one `config-file` include
-line to Ghostty's config. See [how it works](how-it-works.md#linux).
+On Linux, `split` needs one `config-file` include line in Ghostty's config, which
+`setup` adds: the plugin runs it as each session starts in Ghostty. See
+[how it works](how-it-works.md#linux).
 
 ## Restoring
 
@@ -309,9 +310,11 @@ kept raw.
 cc-tty setup          # Linux: let split open panes (one include line in Ghostty's config)
 ```
 
-Then reload Ghostty's config (Ctrl+Shift+, by default) or restart Ghostty, as
-`setup` says. `setup` also empties the `command` an interrupted split left in the
-pane config. On macOS there is nothing to set up.
+`setup` prepares the terminal for cc-tty, safe to run again; the plugin's
+session-start hook runs it in every session started in Ghostty, so you rarely need
+it. On Linux, it adds the include line (`split` reloads Ghostty's config itself: no
+restart) and empties the `command` an interrupted split left in the pane config. On
+macOS there is nothing to set up.
 
 ## In Claude Code
 

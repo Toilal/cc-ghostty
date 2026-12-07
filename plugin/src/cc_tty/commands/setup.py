@@ -1,24 +1,15 @@
 from __future__ import annotations
 
 import argparse
-import sys
+
+from cc_tty import terminals
 
 
 def run(args: argparse.Namespace) -> int:
     del args
-    if sys.platform == "darwin":
-        print("Nothing to set up on macOS: cc-tty drives Ghostty through AppleScript.")
-        return 0
-    from cc_tty.terminals.ghostty import linux
-
-    if linux.repair_pane_config():
-        print(
-            f"Emptied the `command` an interrupted split left in {linux.pane_config()}."
-        )
-    if linux.pane_config_included():
-        print(f"Ghostty already includes {linux.pane_config()}.")
-        return 0
-    changed = linux.include_pane_config()
-    print(f"Added `{linux.include_line()}` to {changed}.")
-    print("Restart Ghostty (or reload its config) for `cc-tty split` to work.")
+    done = terminals.backend().setup()
+    for line in done:
+        print(line)
+    if not done:
+        print("Nothing to set up: the terminal is ready for cc-tty.")
     return 0

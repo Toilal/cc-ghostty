@@ -48,10 +48,12 @@ def run(args: argparse.Namespace) -> int:
             if registry.is_interactive_session():
                 restore.settle()
                 _snapshot_soon(START_SNAPSHOT_INTERVAL)
-            if sys.platform != "darwin":
-                from cc_tty.terminals.ghostty import linux
+            # Only from the terminal itself: its config is not written for a user who
+            # runs Claude elsewhere.
+            if attention.in_supported_terminal():
+                from cc_tty import terminals
 
-                linux.repair_pane_config()
+                terminals.backend().setup()
         elif args.event == "session-end":
             ended = registry.record_end(hook_input)
             if session_id:

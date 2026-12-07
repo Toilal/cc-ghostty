@@ -20,8 +20,8 @@ Summarize: what is fine in one line, then each `warn` or `FAIL` with what to do:
   Automation for the terminal in System Settings > Privacy & Security, keep
   `macos-applescript` enabled.
 - `panes (split)` warning (Linux): offer to run `cc-tty setup`, which adds one
-  `config-file` include line to Ghostty's config, then to reload Ghostty's config
-  (Ctrl+Shift+, by default) or restart Ghostty, as `setup` says.
+  `config-file` include line to Ghostty's config (a session started in Ghostty runs
+  it too).
 - `pane config` warning (Linux): a split left its command in cc-tty's pane
   config. Unless a split is under way, offer to run `cc-tty setup`, which empties
   it.

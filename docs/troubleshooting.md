@@ -42,7 +42,7 @@ Every line `doctor` marks `warn` or `FAIL`. It exits 1 on a `FAIL` only.
 | `accessibility bus` (Linux) | `not checked: Ghostty is not on D-Bus` | see the line above | fix the line above |
 | `accessibility bus` (Linux) | `Ghostty's windows unreadable` | the accessibility bus does not answer: no tab order, no automatic switch, `split` and `restore` cannot tell the active window among several | install `at-spi2-core` (there on every desktop) |
 | `accessibility bus` (Linux) | `the accessibility bus's socket is gone` | another accessibility bus, started for another session bus in the same runtime directory (`dbus-run-session`, a nested desktop, a second login), took your desktop's socket path and removed the file as it stopped: no application started since can reach your desktop's accessibility bus | log out and back in |
-| `panes (split)` (Linux) | ``run `cc-tty setup` once`` | Ghostty's config does not include cc-tty's pane config, through which a pane runs a command | `cc-tty setup` (or `/cc-tty:doctor`, which offers it), then reload Ghostty's config (Ctrl+Shift+,) or restart Ghostty |
+| `panes (split)` (Linux) | ``run `cc-tty setup` once`` | Ghostty's config does not include cc-tty's pane config, through which a pane runs a command; a session started in Ghostty adds it | start a Claude session in Ghostty, or run `cc-tty setup` (`/cc-tty:doctor` offers it) |
 | `pane config` (Linux) | ``holds a split's `command` `` | a split was killed midway, or one is under way: new terminals start the pane dispatcher's login shell, not your config's `command` | unless a split is under way, `cc-tty setup` empties it (a new session's start does it too) |
 | `Ghostty.app` (macOS) | `not found in /Applications or ~/Applications` | Ghostty is not installed in `/Applications` or `~/Applications` | install Ghostty 1.3 or newer there |
 | `Ghostty.app` (macOS) | `(AppleScript needs 1.3+)` | Ghostty is older than 1.3 | update Ghostty |
@@ -73,7 +73,7 @@ What `cc-tty` (or Claude, running it) prints when it cannot do what it was asked
 | Message | Cause | Fix |
 | --- | --- | --- |
 | `the terminal cannot be driven here` | Linux: `ghostty` or `gdbus` not found; macOS: `osascript` or Ghostty.app not found. `open-tab`, `open-tabs` and `split` open nothing, `restore` prints the commands | install what the message names |
-| ``run `cc-tty setup` once, then reload Ghostty's config or restart it`` (Linux) | `split` needs cc-tty's pane config included in Ghostty's config | `cc-tty setup` (or `/cc-tty:doctor`, which offers it), then reload Ghostty's config (Ctrl+Shift+,) or restart Ghostty |
+| ``run `cc-tty setup` once`` (Linux) | `split` needs cc-tty's pane config included in Ghostty's config, which a session started in Ghostty adds | `cc-tty setup` (or `/cc-tty:doctor`, which offers it), then split again |
 | `cannot tell which Ghostty window is active: the accessibility bus does not answer` (Linux) | several Ghostty windows, and the accessibility bus does not answer | install `at-spi2-core` (there on every desktop); `doctor`'s `accessibility bus` line tells when it answers |
 | `the accessibility bus's socket is gone` (Linux) | `split` or `restore` among several Ghostty windows, and the accessibility bus's socket was removed (see `doctor`'s `accessibility bus` line) | log out and back in |
 | `no Ghostty window is active` (Linux) | no Ghostty window has the focus | click into a Ghostty window, then ask again |

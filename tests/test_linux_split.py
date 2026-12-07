@@ -32,7 +32,7 @@ def test_setup_includes_the_pane_config_once(
     assert lines.count(linux.include_line()) == 1
     assert linux.pane_config_included()
     assert linux.pane_config().exists()
-    assert "already includes" in capsys.readouterr().out
+    assert "Nothing to set up" in capsys.readouterr().out
 
 
 def test_setup_prefers_config_ghostty(isolated_home: Path) -> None:

@@ -540,10 +540,41 @@ def _hook_input(monkeypatch: pytest.MonkeyPatch, cwd: Path) -> None:
     monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(hook_input)))
 
 
+def _in_ghostty(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GHOSTTY_SURFACE_ID", "0x10")
+    monkeypatch.setenv("TERM_PROGRAM", "ghostty")
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="Linux's pane config")
+def test_the_session_start_hook_includes_the_pane_config_in_ghostty(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    _in_ghostty(monkeypatch)
+    _hook_input(monkeypatch, isolated_home)
+
+    assert main(["hook", "session-start"]) == 0
+
+    assert linux.pane_config_included()
+    assert linux.pane_config().read_text() == linux.PANE_CONFIG_IDLE
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="Linux's pane config")
+def test_the_session_start_hook_leaves_ghosttys_config_alone_elsewhere(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path
+) -> None:
+    monkeypatch.setenv("TERM_PROGRAM", "vscode")
+    _hook_input(monkeypatch, isolated_home)
+
+    assert main(["hook", "session-start"]) == 0
+
+    assert not any(p.exists() for p in linux.ghostty_config_files())
+
+
 @pytest.mark.skipif(sys.platform == "darwin", reason="Linux's pane config")
 def test_the_session_start_hook_repairs_the_pane_config(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path
 ) -> None:
+    _in_ghostty(monkeypatch)
     linux.include_pane_config()
     linux.pane_config().write_text(f"{linux.PANE_CONFIG_IDLE}command = /bin/sh x\n")
     monkeypatch.setattr(linux, "terminal_pid", lambda: None)
@@ -561,6 +592,7 @@ def test_the_session_start_hook_survives_a_failed_repair(
     def broken() -> bool:
         raise OSError("read-only file system")
 
+    _in_ghostty(monkeypatch)
     monkeypatch.setattr(linux, "repair_pane_config", broken)
     _hook_input(monkeypatch, isolated_home)
 

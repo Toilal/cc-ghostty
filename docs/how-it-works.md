@@ -611,7 +611,8 @@ Ghostty on Linux has no AppleScript; verified on Ghostty 1.4 (GTK):
 - A session's tab is found through the `GHOSTTY_SURFACE_ID` of its process
   (`/proc/<pid>/environ`); `focus` presents that surface.
 - The D-Bus `split-*` actions of a window take no command: a new pane runs the
-  `command` of Ghostty's config. So `cc-tty setup` adds, once, an include of a file
+  `command` of Ghostty's config. So `cc-tty setup`, which the `SessionStart` hook
+  runs in a session started in Ghostty, adds, once, an include of a file
   cc-tty owns (`config-file = ?~/.local/state/cc-tty/ghostty-pane.conf`). For
   a split, cc-tty writes the session's command to a pending script
   (`pane-pending.sh`, with a deadline), points `command` at a dispatcher

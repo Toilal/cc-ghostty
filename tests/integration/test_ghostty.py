@@ -189,6 +189,11 @@ def test_split_opens_a_pane_beside_the_focused_one(ghostty: Ghostty) -> None:
     ghostty.paint("right", "#2040c0")
     ghostty.cli("open-tab", str(ghostty.repo("left")))
     ghostty.started("left")
+    # A session started in Ghostty sets it up, while it runs, as Claude Code's
+    # session-start hook does: the split needs no restart of Ghostty.
+    in_ghostty = {"TERM_PROGRAM": "ghostty", "GHOSTTY_SURFACE_ID": "0x1"}
+    payload = {"session_id": "setup-check", "cwd": str(ghostty.repo("left"))}
+    ghostty.cli("hook", "session-start", env=in_ghostty, stdin=json.dumps(payload))
 
     ghostty.cli("split", "right", str(ghostty.repo("right")))
 

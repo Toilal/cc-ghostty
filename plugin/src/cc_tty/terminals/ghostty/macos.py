@@ -335,6 +335,9 @@ class MacOSBackend:
             return "Ghostty.app not found in " + " or ".join(map(str, APP_PATHS))
         return None
 
+    def setup(self) -> list[str]:
+        return []
+
     def open_tabs(self, commands: Sequence[str], target: Target) -> None:
         osascript(OPEN_TABS, target, *(_shell_command(c) for c in commands))
 

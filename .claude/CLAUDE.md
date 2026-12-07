@@ -381,8 +381,11 @@ Ghostty:
   `/org/gnome/Mutter/IdleMonitor/Core` (ms, keyboard and mouse, Wayland too). A tty's
   atime is no substitute: the kernel updates it at most every few seconds.
 - D-Bus `reload-config` re-reads included files, and the next `split-*` runs the new
-  `command` (through `/bin/sh -c`). AT-SPI lists Ghostty's windows (frames, with an
-  ACTIVE state) in the order of the `window/N` objects, and their tabs in order.
+  `command` (through `/bin/sh -c`). It also takes a `config-file` line added to the
+  main config while Ghostty runs: `setup` needs no restart (the split integration
+  test adds it through the `SessionStart` hook, then splits). AT-SPI lists
+  Ghostty's windows (frames, with an ACTIVE state) in the order of the `window/N`
+  objects, and their tabs in order.
 
 Claude Code:
 

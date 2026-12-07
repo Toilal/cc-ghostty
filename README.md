@@ -38,9 +38,9 @@ In Claude Code:
 
 That's it: sessions started from now on are remembered (sessions already running can
 still be found after a crash: *"restore my sessions"* falls back to scanning
-transcripts). Then run `/cc-tty:doctor` once: it checks your setup and, on Linux,
-offers the one-line Ghostty config panes need. You get the latest release (`main`);
-GitHub shows `develop`, where the next one is prepared.
+transcripts). On Linux, the first session started in Ghostty adds the one line of
+Ghostty config panes need; `/cc-tty:doctor` checks your setup. You get the latest
+release (`main`); GitHub shows `develop`, where the next one is prepared.
 
 **After installing:** run `/reload-plugins` in the session you installed from, or
 start a new one; sessions you start from then on load the plugin. In Ghostty, a new
@@ -92,7 +92,7 @@ uv tool upgrade cc-tty                    # or: pipx upgrade cc-tty
    cc-tty`.
 2. `uv tool uninstall cc-tty` (or `pipx uninstall cc-tty`), if you installed
    the CLI.
-3. On Linux, if you ran `cc-tty setup`: delete these two lines from Ghostty's
+3. On Linux: delete these two lines, which cc-tty added, from Ghostty's
    config (`~/.config/ghostty/config.ghostty` or `~/.config/ghostty/config`, under
    `$XDG_CONFIG_HOME` when set):
 

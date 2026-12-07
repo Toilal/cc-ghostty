@@ -70,10 +70,17 @@ class Ghostty:
         assert self.restart is not None
         self.pid = self.restart()
 
-    def cli(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    def cli(
+        self,
+        *args: str,
+        check: bool = True,
+        env: dict[str, str] | None = None,
+        stdin: str = "",
+    ) -> subprocess.CompletedProcess[str]:
         done = subprocess.run(
             [sys.executable, "-m", "cc_tty", *args],
-            env=self.env,
+            env={**self.env, **(env or {})},
+            input=stdin,
             capture_output=True,
             text=True,
             timeout=60,
@@ -283,9 +290,6 @@ def _linux_desktop() -> Iterator[dict[str, str]]:
 def _linux_ghostty(desktop: dict[str, str], tmp: Path, test: str) -> Iterator[Ghostty]:
     home, out, env = _test_env(desktop, tmp)
     _write_ghostty_config(home / ".config")
-    subprocess.run(
-        [sys.executable, "-m", "cc_tty", "setup"], env=env, check=True, timeout=30
-    )
 
     log = (out / "ghostty.log").open("w")
     running: list[subprocess.Popen[bytes]] = []

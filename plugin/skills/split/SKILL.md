@@ -40,9 +40,8 @@ so panes of several projects tell apart: `--name api-server`, `--name web-tests`
 - "the terminal cannot be driven here: …": nothing opened. Tell the user what is missing,
   and offer the command to run by hand (the same call with `--dry-run` prints it).
 
-- On Linux, an error ending "run `cc-tty setup` once, then reload Ghostty's config
-  or restart it":
+- On Linux, an error ending "run `cc-tty setup` once" (a session started in
+  Ghostty runs it; this one did not, or Ghostty's config could not be written):
   offer to run `cc-tty setup` (it adds one include line to Ghostty's config), then
-  to reload Ghostty's config (Ctrl+Shift+, by default) or restart Ghostty, as `setup`
-  says, and to open the command in a new tab meanwhile (tab skill).
+  split again.
 - Panes are remembered like tabs: a crash does not lose them (restore skill).

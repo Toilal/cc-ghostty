@@ -57,7 +57,9 @@ nothing anywhere.
   (id, directory, `CLAUDE_CONFIG_DIR`, Claude's pid, Ghostty tab) and how it ended. When
   the watcher does not run, the first two also start a background snapshot of
   Ghostty's windows and tab titles: at most every 3 seconds as a session starts,
-  every 20 seconds after a turn. A hook never fails a session: errors are swallowed.
+  every 20 seconds after a turn. In a session started in Ghostty, `SessionStart`
+  also runs `cc-tty setup` (on Linux, the include line below). A hook never fails a
+  session: errors are swallowed.
 - **The mod** (`hooks/register.ts` and the modules it imports, loaded by
   `hooks/hooks.json`):
   - names each new session you start yourself after its repository, by running
@@ -157,8 +159,9 @@ nothing anywhere.
   pausing the automatic switches, `doctor`), [listed
   here](https://github.com/Toilal/cc-tty/blob/main/docs/how-it-works.md#commands-claude-runs-without-asking);
   every other one meets Claude Code's permission prompt.
-  `cc-tty setup` (offered by `/cc-tty:doctor`, on Linux) adds one `config-file`
-  include line to Ghostty's config, so panes can run a command.
+  On Linux, a session starting in Ghostty runs `cc-tty setup`, which adds one
+  `config-file` include line to Ghostty's config (once), so panes can run a
+  command.
 
 No data is collected: the
 [privacy policy](https://toilal.github.io/cc-tty/docs/privacy.html) says it in

@@ -53,7 +53,8 @@ a new tab is that tab's first prompt.
 
 Uninstall the plugin (`/plugin uninstall cc-tty@cc-tty`) and delete the state
 directory: nothing else is left behind, except the one `config-file` line
-`cc-tty setup` may have added to Ghostty's configuration, which the README's
+cc-tty adds to Ghostty's configuration on Linux, at the first session started in
+Ghostty, which the README's
 [uninstall steps](https://github.com/Toilal/cc-tty/blob/main/README.md#install)
 tell how to remove.
 
