@@ -662,6 +662,12 @@ def _titles(argv: list[str], env: dict[str, str], lines: list[str]) -> list[str]
                     out += os.read(master, 4096)
                 except OSError:
                     return
+        # The rest of the prompt, drawn after the marker.
+        while select.select([master], [], [], 0.2)[0]:
+            try:
+                out += os.read(master, 4096)
+            except OSError:
+                return
 
     prompts(1)
     for count, line in enumerate(lines, start=2):
