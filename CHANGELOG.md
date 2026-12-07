@@ -2,6 +2,26 @@
 
 <!-- version list -->
 
+## v0.11.2 (2026-12-07)
+
+### Bug Fixes
+
+- A Claude session sees no prompt or reply of another account's sessions
+  ([`9d5c5b2`](https://github.com/Toilal/cc-ghostty/commit/9d5c5b2476d23c74c94c87c866e2c79d2e8668f1))
+
+- Only a plugin run from a checkout reloads at a file's request
+  ([`ee3906f`](https://github.com/Toilal/cc-ghostty/commit/ee3906fd462735531ba07b54229ba48c319a53de))
+
+- Tell a resumed session from Claude Code's start, not from its messages
+  ([`ce16734`](https://github.com/Toilal/cc-ghostty/commit/ce167348852a08ad09becd7875ba237a3d0960a1))
+
+- The mod reads the prompt box once as it loads, never polling it
+  ([`c4cadf5`](https://github.com/Toilal/cc-ghostty/commit/c4cadf5878668cefdf42aad9d5b85af62b453f0f))
+
+- The tool descriptions tie their use to the user's choice
+  ([`c2206bc`](https://github.com/Toilal/cc-ghostty/commit/c2206bc9b4975e0b431a0b459c32cae3422f2e96))
+
+
 ## v0.11.1 (2026-12-06)
 
 ### Bug Fixes
