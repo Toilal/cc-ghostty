@@ -69,6 +69,8 @@ class SessionRecord:
     parked_into: str | None = None
     # When its process went, for one found gone with no end recorded.
     lost_at: float | None = None
+    # The SessionStart `source`: `startup` for a new conversation, `resume`…
+    start_source: str | None = None
     other: dict[str, Any] = field(default_factory=dict, repr=False)
 
     @property
@@ -255,6 +257,7 @@ def record_start(hook_input: dict[str, Any]) -> SessionRecord | None:
         terminal_start=terminal[1] if terminal else None,
         plugin_options=plugin_options(),
         plugin_version=__version__,
+        start_source=hook_input.get("source"),
     )
     record.save()
     if record.config_dir:

@@ -52,9 +52,11 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   hooks keep their state in (passed next to `$`; no module-level state) and
   registers the hooks, the work done by the modules below. It names each
   new session after its repository (`/rename` through `$.command.run`, from a
-  `$.clock.after` timer since the start hook may not run commands), once both
-  `session.start` (interactive) and `classic.SessionStart` (`source` `startup`, not
-  resumed) are heard, unless it runs in a tab cc-tty opened (`CC_TTY_RUN_ID`),
+  `$.clock.after` timer since the start hook may not run commands), once
+  `session.start` (interactive) is heard, unless `classic.SessionStart` told it
+  resumed or forked a conversation (an organization's plugin may keep that event
+  from this one: `auto-name` then reads the `source` the `SessionStart` command hook
+  recorded), or it runs in a tab cc-tty opened (`CC_TTY_RUN_ID`),
   or `auto_name` is off; the `hand_over`
   tool, plus a `tool.call` guard asking before
   Edit/Write/NotebookEdit/Bash touch another repository or `run_in_terminal` runs in

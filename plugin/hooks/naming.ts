@@ -13,10 +13,15 @@ async function suggestedName($: EngineInterface): Promise<string> {
   return (await cli($, ['auto-name'])).trim()
 }
 
+/** Whether the session's start told it resumed or forked a conversation. */
+function resumed(s: Session): boolean {
+  return s.startSource !== undefined && s.startSource !== 'startup'
+}
+
 /** Runs `/rename` as soon as the session takes commands (not while it starts). */
 async function rename($: EngineInterface, s: Session, naming: Promise<string>, attempt = 0): Promise<void> {
   const name = await naming
-  if (!name) return
+  if (!name || resumed(s)) return
   try {
     s.autoRenames.add(name)
     await $.command.run({ command: 'rename', args: name })
@@ -30,17 +35,21 @@ async function rename($: EngineInterface, s: Session, naming: Promise<string>, a
 /** Names the session as early as possible: the name is worked out while the session
  * starts, and `/rename` runs the moment the session takes commands. */
 function nameAfterRepository($: EngineInterface, s: Session): void {
-  const naming = suggestedName($).catch(() => '')
-  $.clock.after(0, () => void rename($, s, naming))
+  $.clock.after(0, () => {
+    if (resumed(s)) return
+    void rename($, s, suggestedName($).catch(() => ''))
+  })
 }
 
-/** Notes what the session's start told; once both halves are in, names an
- * interactive session started afresh after its repository. One resumed or forked
- * starts with a conversation, whose name (or lack of one) is the user's. */
+/** Names an interactive session after its repository as it starts, unless it
+ * resumed or forked a conversation, whose name (or lack of one) is the user's.
+ * `classic.SessionStart` tells which when it arrives first; an organization's
+ * plugin may keep it from this one, and `auto-name` then reads it from the
+ * session's record (the `SessionStart` command hook's). */
 export function noteStart($: EngineInterface, s: Session, heard: { interactive?: boolean; source?: string }): void {
   if (heard.interactive !== undefined) s.startedInteractive = heard.interactive
   if (heard.source !== undefined) s.startSource = heard.source
-  if (s.namingDecided || s.startedInteractive === undefined || s.startSource === undefined) return
+  if (s.namingDecided || s.startedInteractive === undefined) return
   s.namingDecided = true
-  if (s.startedInteractive && s.startSource === 'startup') nameAfterRepository($, s)
+  if (s.startedInteractive && !resumed(s)) nameAfterRepository($, s)
 }

@@ -248,6 +248,21 @@ def test_auto_name_leaves_a_session_in_a_tab_cc_tty_opened(
     assert suggested_name() is None
 
 
+@pytest.mark.parametrize(("source", "named"), [("startup", True), ("resume", False)])
+def test_auto_name_follows_how_the_start_hook_recorded_the_session(
+    monkeypatch: pytest.MonkeyPatch, isolated_home: Path, source: str, named: bool
+) -> None:
+    from cc_tty.commands.auto_name import suggested_name
+
+    repo = _make_repo(isolated_home / "api")
+    _write_live_session(isolated_home / ".claude", "me", repo)
+    monkeypatch.setattr(procs, "find_claude_pid", os.getpid)
+    monkeypatch.setattr(registry, "is_interactive_session", lambda: True)
+    registry.record_start({"session_id": "me", "cwd": str(repo), "source": source})
+
+    assert suggested_name() == ("api" if named else None)
+
+
 @pytest.mark.parametrize(
     ("surface_id", "term_program", "inside"),
     [("0x1a", "vscode", False), (None, "ghostty", True), ("0x1a", None, True)],
