@@ -332,14 +332,16 @@ cc-tty doctor --full  <span class="c"># ... home paths and emails unmasked</span
 [ok  ] mod                4 of 4 report their state
 [ok  ] tabs               4 of 4 sessions matched a tab
 [ok  ] versions           0.8.0, as the running sessions' plugin
+[ok  ] CLI                ~/.local/bin/cc-tty, version 0.8.0, as this one
 </code></pre>
 <p><code>doctor</code> checks, read-only: Ghostty (its version, D-Bus and the accessibility bus on
 Linux, Ghostty.app and AppleScript on macOS), the pane include, which <code>claude</code> new
 tabs run and its version, the Claude accounts, the hook records, the idle time
 <code>auto_switch</code> needs, whether the watcher runs and at which version, whether the mod
 reports the sessions' states, how many sessions it matched to a Ghostty tab by their
-title (naming the others), and whether the running sessions' plugin is this
-cc-tty's version. It exits 1 on a <code>FAIL</code> only. Each warning and failure is in
+title (naming the others), whether the running sessions' plugin is this
+cc-tty's version, and whether the <code>cc-tty</code> on your <code>PATH</code> is too: updating the plugin
+leaves the CLI as it was. It exits 1 on a <code>FAIL</code> only. Each warning and failure is in
 <a href="troubleshooting.html#what-doctor-reports">troubleshooting</a>.</p>
 <p><code>doctor</code> and <code>waiting log</code> print what an issue needs: by default, the home directory
 shows as <code>~</code>, an email as <code>j…@e….com</code>, a <code>login@host</code> terminal title as <code>…@…</code>, so
@@ -418,7 +420,7 @@ prints the last one);</li>
 <code>waiting start --order ORDER --session SESSION --auto-switch SETTING --delay SECONDS</code>, <code>waiting where</code>.</li>
 </ul>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/cli.md"><code>docs/cli.md</code></a>, as of v0.12.0.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/cli.md"><code>docs/cli.md</code></a>, as of v0.13.0.</p>
       </article>
     </main>
 

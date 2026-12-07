@@ -363,6 +363,12 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 <td>sessions run another version of the plugin than the CLI you ran</td>
 <td><code>/reload-plugins</code> in them, or update the CLI (<code>uv tool upgrade cc-tty</code>)</td>
 </tr>
+<tr>
+<td><code>CLI</code></td>
+<td><code>is version …, this one …</code></td>
+<td>the <code>cc-tty</code> on your <code>PATH</code> is not the plugin's version: updating one leaves the other as it was</td>
+<td>the fix it names: <code>uv tool upgrade cc-tty</code> (or <code>pipx upgrade cc-tty</code>) for an older CLI, <code>claude plugin update cc-tty@cc-tty</code> for an older plugin</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -497,7 +503,7 @@ paused?&quot;, &quot;what did the watcher decide?&quot;): the plugin's skills ru
 <code>cc-tty waiting log</code>. For a security problem, follow the
 <a href="https://github.com/Toilal/cc-tty/blob/main/SECURITY.md">security policy</a> instead.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/troubleshooting.md"><code>docs/troubleshooting.md</code></a>, as of v0.12.0.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/troubleshooting.md"><code>docs/troubleshooting.md</code></a>, as of v0.13.0.</p>
       </article>
     </main>
 
