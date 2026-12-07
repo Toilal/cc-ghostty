@@ -49,4 +49,6 @@ Summarize: what is fine in one line, then each `warn` or `FAIL` with what to do:
   automatic switch, no restoring tabs in their windows.
 - `versions` warning: sessions run another plugin version than this cc-tty;
   `/reload-plugins` in them, or update the CLI (`uv tool upgrade cc-tty`).
+- `CLI` warning: the `cc-tty` on the PATH is another version than the plugin's;
+  offer the fix it names (`uv tool upgrade cc-tty`, or updating the plugin).
 - A login shell finding another `claude`: informational, new tabs run the one shown.

@@ -292,6 +292,7 @@ cc-tty doctor --full  # ... home paths and emails unmasked
 [ok  ] mod                4 of 4 report their state
 [ok  ] tabs               4 of 4 sessions matched a tab
 [ok  ] versions           0.8.0, as the running sessions' plugin
+[ok  ] CLI                ~/.local/bin/cc-tty, version 0.8.0, as this one
 ```
 
 `doctor` checks, read-only: Ghostty (its version, D-Bus and the accessibility bus on
@@ -299,8 +300,9 @@ Linux, Ghostty.app and AppleScript on macOS), the pane include, which `claude` n
 tabs run and its version, the Claude accounts, the hook records, the idle time
 `auto_switch` needs, whether the watcher runs and at which version, whether the mod
 reports the sessions' states, how many sessions it matched to a Ghostty tab by their
-title (naming the others), and whether the running sessions' plugin is this
-cc-tty's version. It exits 1 on a `FAIL` only. Each warning and failure is in
+title (naming the others), whether the running sessions' plugin is this
+cc-tty's version, and whether the `cc-tty` on your `PATH` is too: updating the plugin
+leaves the CLI as it was. It exits 1 on a `FAIL` only. Each warning and failure is in
 [troubleshooting](troubleshooting.md#what-doctor-reports).
 
 `doctor` and `waiting log` print what an issue needs: by default, the home directory
