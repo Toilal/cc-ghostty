@@ -1,12 +1,16 @@
 # Command line reference
 
-The plugin runs `scripts/cc-ghostty` from its own folder. To use the CLI from a shell,
-install it with `uv tool install cc-ghostty` (or `pipx install cc-ghostty`). Each
-command has `--help`; `cc-ghostty --version` prints the version. Without the CLI on
+The plugin runs `scripts/cc-tty` from its own folder. To use the CLI from a shell,
+install it with `uv tool install cc-tty` (or `pipx install cc-tty`). Each
+command has `--help`; `cc-tty --version` prints the version. Without the CLI on
 your `PATH`, ask Claude: the plugin's skills run these commands for you
 ([In Claude Code](#in-claude-code)).
 
-The commands below come in the order of `cc-ghostty --help`. A session is named by
+The commands cover every Claude account at once (work and personal side by side,
+each its own `CLAUDE_CONFIG_DIR`): each session is listed, opened and restored under
+its own account.
+
+The commands below come in the order of `cc-tty --help`. A session is named by
 its name (as `ps` shows it), its id or an id prefix; a command tab by its name, with
 or without its `▶ `.
 
@@ -15,9 +19,9 @@ or without its `▶ `.
 ### `ps`
 
 ```sh
-cc-ghostty ps                         # running sessions and command tabs
-cc-ghostty ps --repo /work/api --json # only one repository's, as JSON
-cc-ghostty ps --account example.com   # only one Claude account's (email match)
+cc-tty ps                         # running sessions and command tabs
+cc-tty ps --repo /work/api --json # only one repository's, as JSON
+cc-tty ps --account example.com   # only one Claude account's (email match)
 ```
 
 ```
@@ -36,8 +40,8 @@ repository, and the directory inside it.
 ### `focus`
 
 ```sh
-cc-ghostty focus api2                 # bring a session's tab to the front (name or id)
-cc-ghostty focus api-server           # ... or a command tab's
+cc-tty focus api2                 # bring a session's tab to the front (name or id)
+cc-tty focus api-server           # ... or a command tab's
 ```
 
 ### `waiting`
@@ -46,21 +50,21 @@ The sessions waiting for you, the band's walks and the automatic switches
 ([the band](band.md)).
 
 ```sh
-cc-ghostty waiting                    # paused or not, the watcher, the queue
-cc-ghostty waiting status             # ... the same
-cc-ghostty waiting pause 2h           # no automatic switch for two hours
-cc-ghostty waiting pause              # ... for an hour; 30 (minutes), 90s, 30m, 2h, 1d
-cc-ghostty waiting resume             # switch again, ending either pause
-cc-ghostty waiting back               # to the session before in the band's list
-cc-ghostty waiting forward api        # to the session after api
-cc-ghostty waiting forward --pause    # ... and pause the switches, as a walk does
-cc-ghostty waiting log                # what the watcher decided lately, and why
-cc-ghostty waiting log --full         # ... home paths and terminal titles unmasked
-cc-ghostty waiting reload             # every session with the band reloads its plugins (development install)
+cc-tty waiting                    # paused or not, the watcher, the queue
+cc-tty waiting status             # ... the same
+cc-tty waiting pause 2h           # no automatic switch for two hours
+cc-tty waiting pause              # ... for an hour; 30 (minutes), 90s, 30m, 2h, 1d
+cc-tty waiting resume             # switch again, ending either pause
+cc-tty waiting back               # to the session before in the band's list
+cc-tty waiting forward api        # to the session after api
+cc-tty waiting forward --pause    # ... and pause the switches, as a walk does
+cc-tty waiting log                # what the watcher decided lately, and why
+cc-tty waiting log --full         # ... home paths and terminal titles unmasked
+cc-tty waiting reload             # every session with the band reloads its plugins (development install)
 ```
 
 ```
-$ cc-ghostty waiting
+$ cc-tty waiting
 Paused until 10:42: you walked the band yourself (`waiting resume` to switch again now).
 Watching.
   web: waits for your answer since 10:29
@@ -85,7 +89,7 @@ last step.
 ### `next`
 
 ```sh
-cc-ghostty next                       # the session waiting longest: a question first
+cc-tty next                       # the session waiting longest: a question first
 ```
 
 `next` brings to the front the tab of the session that has waited longest for an
@@ -97,39 +101,39 @@ command.
 ### `close`
 
 ```sh
-cc-ghostty close api2                 # close its tab; not offered by restore afterwards
-cc-ghostty close api2 --keep-shell    # stop Claude only, keep the tab and its shell
+cc-tty close api2                 # close its tab; not offered by restore afterwards
+cc-tty close api2 --keep-shell    # stop Claude only, keep the tab and its shell
 ```
 
 ## Opening tabs and panes
 
-Every tab and pane cc-ghostty opens, Claude or command, is remembered and restored
+Every tab and pane cc-tty opens, Claude or command, is remembered and restored
 after a crash; a command that ended by itself (or with Ctrl-C) is not restarted.
 `--run` runs a shell command instead of Claude; `--name` names the session, or the
 tab (`▶ logs`), which `ps`, `focus` and `close` then know it by.
 
-Where Ghostty cannot be driven (Linux: no `ghostty` or `gdbus`; macOS: no `osascript`
-or Ghostty.app), `open-tab`, `open-tabs` and `split` open nothing and record nothing:
+Where the terminal cannot be driven (Ghostty on Linux: no `ghostty` or `gdbus`; on macOS:
+no `osascript` or Ghostty.app), `open-tab`, `open-tabs` and `split` open nothing and record nothing:
 they exit 1 with one line on stderr naming what is missing. `--dry-run` prints the
-commands they would run, Ghostty or not.
+commands they would run, terminal or not.
 
 ### `open-tab`
 
 ```sh
-cc-ghostty open-tab /work/api --prompt "fix the login test"   # new tab, session "api"
-cc-ghostty open-tab /work/api --name api-review      # ... named api-review
-cc-ghostty open-tab /work/api --dry-run              # print the tab's command only
-cc-ghostty open-tab /work/api --run "npm run dev"    # a tab running a command
-cc-ghostty open-tab /work/api --window               # ... in a new window
+cc-tty open-tab /work/api --prompt "fix the login test"   # new tab, session "api"
+cc-tty open-tab /work/api --name api-review      # ... named api-review
+cc-tty open-tab /work/api --dry-run              # print the tab's command only
+cc-tty open-tab /work/api --run "npm run dev"    # a tab running a command
+cc-tty open-tab /work/api --window               # ... in a new window
 ```
 
 With panes, `open-tab` returns once the tab and all its panes are open:
 
 ```sh
-cc-ghostty open-tab /work/api --pane-run "npm run dev" --pane-name api-server
-cc-ghostty open-tab /work/api --pane-run "npm run dev" --pane-name api-server \
+cc-tty open-tab /work/api --pane-run "npm run dev" --pane-name api-server
+cc-tty open-tab /work/api --pane-run "npm run dev" --pane-name api-server \
   --pane-run "npm test -- --watch" --pane-name api-tests --pane-direction down
-cc-ghostty open-tab /work/api --pane-run "npm run dev" --pane-direction left \
+cc-tty open-tab /work/api --pane-run "npm run dev" --pane-direction left \
   --pane-beside tab --pane-run "npm test -- --watch" --pane-direction right
 ```
 
@@ -141,7 +145,7 @@ previous pane's: right (`--pane-direction`), beside the previous pane
 name.
 
 ```sh
-cc-ghostty open-tab /work/api --prompt "…" --handed-over-by <session id>
+cc-tty open-tab /work/api --prompt "…" --handed-over-by <session id>
 ```
 
 `--handed-over-by` names the session that hands the task over: the one the new
@@ -150,8 +154,8 @@ session's `report_back` delivers to. The mod passes it for a hand-over.
 ### `open-tabs`
 
 ```sh
-cc-ghostty open-tabs plan.json             # several tabs from a JSON plan (- for stdin)
-cc-ghostty open-tabs plan.json --dry-run   # print the commands only
+cc-tty open-tabs plan.json             # several tabs from a JSON plan (- for stdin)
+cc-tty open-tabs plan.json --dry-run   # print the commands only
 ```
 
 A plan is a list of tabs, or `{"window": true, "tabs": [...]}` to open them in a new
@@ -172,21 +176,22 @@ A tab takes `dir` (default `.`), and optionally `name`, `prompt` or `run`, as
 plan is checked before anything opens. Each tab opens complete with its panes before
 the next, and the focus comes back to the terminal that ran `open-tabs` once all is
 open. Each split halves the terminal it splits; after the last pane of a tab,
-cc-ghostty evens its panes out on macOS (AppleScript `perform action
+cc-tty evens its panes out on macOS (AppleScript `perform action
 "equalize_splits"`). Ghostty's D-Bus offers no such action on Linux.
 
 ### `split`
 
 ```sh
-cc-ghostty split right /work/api      # a new session in a pane right of this one
-cc-ghostty split down                 # ... below it, in the current directory
-cc-ghostty split left /work/web --prompt "review the diff"   # left, with a first prompt
-cc-ghostty split up --dry-run         # ... above it; print the command only
-cc-ghostty split down --run "docker compose logs -f" --name logs   # a command
+cc-tty split right /work/api      # a new session in a pane right of this one
+cc-tty split down                 # ... below it, in the current directory
+cc-tty split left /work/web --prompt "review the diff"   # left, with a first prompt
+cc-tty split up --dry-run         # ... above it; print the command only
+cc-tty split down --run "docker compose logs -f" --name logs   # a command
 ```
 
-On Linux, `split` needs `cc-ghostty setup` once: it adds one `config-file` include
-line to Ghostty's config. See [how it works](how-it-works.md#linux).
+On Linux, `split` needs one `config-file` include line in Ghostty's config, which
+`setup` adds: the plugin runs it as each session starts in Ghostty. See
+[how it works](how-it-works.md#linux).
 
 ## Restoring
 
@@ -197,22 +202,22 @@ counts as interrupted and for `--scan`.
 ### `list`
 
 ```sh
-cc-ghostty list                       # interrupted sessions of the last batch
-cc-ghostty list --all                 # every interrupted session of the last 24 hours
-cc-ghostty list --since 168           # the last batch of the week
-cc-ghostty list --repo . --all        # every interrupted session of this repository
-cc-ghostty list --account example.com # only sessions of a Claude account (email match)
-cc-ghostty list --closed              # the last tab or window closed on purpose
-cc-ghostty list --closed --all        # every tab closed on purpose in the last 24 hours
-cc-ghostty list --scan                # sessions started before the plugin was installed
-cc-ghostty list --scan --config-dir /work/.claude-work   # also scan this config dir
-cc-ghostty list --summary             # where each stopped: last activity, prompt, reply
-cc-ghostty list --no-summary          # never where each stopped
-cc-ghostty list --json                # as JSON
+cc-tty list                       # interrupted sessions of the last batch
+cc-tty list --all                 # every interrupted session of the last 24 hours
+cc-tty list --since 168           # the last batch of the week
+cc-tty list --repo . --all        # every interrupted session of this repository
+cc-tty list --account example.com # only sessions of a Claude account (email match)
+cc-tty list --closed              # the last tab or window closed on purpose
+cc-tty list --closed --all        # every tab closed on purpose in the last 24 hours
+cc-tty list --scan                # sessions started before the plugin was installed
+cc-tty list --scan --config-dir /work/.claude-work   # also scan this config dir
+cc-tty list --summary             # where each stopped: last activity, prompt, reply
+cc-tty list --no-summary          # never where each stopped
+cc-tty list --json                # as JSON
 ```
 
 ```
-$ cc-ghostty list --summary
+$ cc-tty list --summary
 2026-12-05 18:47  3f2a9c1e-5b7d-4e21-9a0c-2d6f8e1b4c37  user@example.com  api  /work/api
     last active: 2026-12-05 18:47 (15 h ago)
     asked: add a retry to the upload client
@@ -232,20 +237,20 @@ the sessions of another account than its own (`CLAUDE_CONFIG_DIR`).
 ### `restore`
 
 ```sh
-cc-ghostty restore                    # reopen the last batch as tabs, in their windows
-cc-ghostty restore api web            # only the sessions named api and web
-cc-ghostty restore --repo /work/api   # only that repository's (worktrees included): its last batch
-cc-ghostty restore --account example.com   # only sessions of a Claude account
-cc-ghostty restore --all              # every interrupted session of the last 24 hours
-cc-ghostty restore --since 72 --all   # ... of the last 72 hours
-cc-ghostty restore --closed           # reopen the last tab or window closed on purpose
-cc-ghostty restore --scan --summary   # from transcripts, telling where each stopped
-cc-ghostty restore --scan --config-dir /work/.claude-work
-cc-ghostty restore --no-summary       # never where each stopped
-cc-ghostty restore --target current-window  # all in the current window
-cc-ghostty restore --target new-window      # all in new windows
-cc-ghostty restore --target print     # print the commands to run them in tabs yourself
-cc-ghostty restore --dry-run          # print the commands only
+cc-tty restore                    # reopen the last batch as tabs, in their windows
+cc-tty restore api web            # only the sessions named api and web
+cc-tty restore --repo /work/api   # only that repository's (worktrees included): its last batch
+cc-tty restore --account example.com   # only sessions of a Claude account
+cc-tty restore --all              # every interrupted session of the last 24 hours
+cc-tty restore --since 72 --all   # ... of the last 72 hours
+cc-tty restore --closed           # reopen the last tab or window closed on purpose
+cc-tty restore --scan --summary   # from transcripts, telling where each stopped
+cc-tty restore --scan --config-dir /work/.claude-work
+cc-tty restore --no-summary       # never where each stopped
+cc-tty restore --target current-window  # all in the current window
+cc-tty restore --target new-window      # all in new windows
+cc-tty restore --target print     # print the commands to run them in tabs yourself
+cc-tty restore --dry-run          # print the commands only
 ```
 
 Sessions named on the command line (the name `list` shows, a command tab's with or
@@ -257,9 +262,9 @@ the same title both match; an id tells them apart.
 
 `--config-dir` (repeatable) adds a Claude config dir to scan with `--scan`, besides
 `~/.claude`, the current `CLAUDE_CONFIG_DIR`, claude-switch's accounts and
-`CC_GHOSTTY_CONFIG_DIRS` ([configuration](configuration.md#environment-variables)).
-Where Ghostty cannot be driven (Linux: no `ghostty` or `gdbus`; macOS: no
-`osascript` or Ghostty.app), `restore` prints the commands as `--target print` does; from another terminal, with
+`CC_TTY_CONFIG_DIRS` ([configuration](configuration.md#environment-variables)).
+Where the terminal cannot be driven (Ghostty on Linux: no `ghostty` or `gdbus`; on macOS:
+no `osascript` or Ghostty.app), `restore` prints the commands as `--target print` does; from another terminal, with
 Ghostty installed, it opens Ghostty windows.
 
 ## Checking the setup
@@ -267,8 +272,8 @@ Ghostty installed, it opens Ghostty windows.
 ### `doctor`
 
 ```sh
-cc-ghostty doctor         # Ghostty, Claude Code, accounts, the watcher and the mod
-cc-ghostty doctor --full  # ... home paths and emails unmasked
+cc-tty doctor         # the terminal, Claude Code, accounts, the watcher and the mod
+cc-tty doctor --full  # ... home paths and emails unmasked
 ```
 
 ```
@@ -276,12 +281,12 @@ cc-ghostty doctor --full  # ... home paths and emails unmasked
 [ok  ] gdbus              /usr/bin/gdbus
 [ok  ] Ghostty on D-Bus   com.mitchellh.ghostty
 [ok  ] accessibility bus  2 Ghostty window(s)
-[ok  ] panes (split)      Ghostty includes cc-ghostty's pane config
-[ok  ] inside Ghostty     yes
+[ok  ] panes (split)      Ghostty includes cc-tty's pane config
+[ok  ] inside a supported terminal     yes
 [ok  ] claude             ~/.local/bin/claude
 [ok  ] Claude Code        2.1.337
 [ok  ] config ~/.claude   u…@e….com, 4 running session(s)
-[ok  ] hook records       37 under ~/.local/state/cc-ghostty/sessions, last start 2026-12-06 09:12
+[ok  ] hook records       37 under ~/.local/state/cc-tty/sessions, last start 2026-12-06 09:12
 [ok  ] idle time          idle for 0 s
 [ok  ] watcher            running, version 0.8.0
 [ok  ] mod                4 of 4 report their state
@@ -295,7 +300,7 @@ tabs run and its version, the Claude accounts, the hook records, the idle time
 `auto_switch` needs, whether the watcher runs and at which version, whether the mod
 reports the sessions' states, how many sessions it matched to a Ghostty tab by their
 title (naming the others), and whether the running sessions' plugin is this
-cc-ghostty's version. It exits 1 on a `FAIL` only. Each warning and failure is in
+cc-tty's version. It exits 1 on a `FAIL` only. Each warning and failure is in
 [troubleshooting](troubleshooting.md#what-doctor-reports).
 
 `doctor` and `waiting log` print what an issue needs: by default, the home directory
@@ -306,17 +311,19 @@ kept raw.
 ### `setup`
 
 ```sh
-cc-ghostty setup          # Linux: let split open panes (one include line in Ghostty's config)
+cc-tty setup          # Linux: let split open panes (one include line in Ghostty's config)
 ```
 
-Then reload Ghostty's config (Ctrl+Shift+, by default) or restart Ghostty, as
-`setup` says. `setup` also empties the `command` an interrupted split left in the
-pane config. On macOS there is nothing to set up.
+`setup` prepares the terminal for cc-tty, safe to run again; the plugin's
+session-start hook runs it in every session started in Ghostty, so you rarely need
+it. On Linux, it adds the include line (`split` reloads Ghostty's config itself: no
+restart) and empties the `command` an interrupted split left in the pane config. On
+macOS there is nothing to set up.
 
 ## In Claude Code
 
 The plugin's skills turn plain requests into these commands; each is also a slash
-command (`/ghostty:<skill> [arguments]`).
+command (`/cc-tty:<skill> [arguments]`).
 
 | Skill | Asked as | Runs |
 | --- | --- | --- |
@@ -324,12 +331,12 @@ command (`/ghostty:<skill> [arguments]`).
 | `tab` | "open project `<project>` in a new tab", "new window for web", "run npm run dev in a tab" | `open-tab`, `--window` for a window (finds the project's directory) |
 | `split` | "run the app in a pane on the right", "run the tests below" | `split --run` (works out the project's run command) |
 | `sessions` | "what's running in my tabs", "go to the api tab", "which session waits for me?", "pause the automatic switches", "close the dev server" | `ps`, `focus`, `next`, `waiting`, `close` |
-| `doctor` | "cc-ghostty doesn't work", "set up panes" | `doctor`, `setup` |
+| `doctor` | "cc-tty doesn't work", "set up panes" | `doctor`, `setup` |
 
 ## Internal
 
 The plugin's own commands, run by its hooks, its mod and the launcher of its tabs.
-`cc-ghostty --help` leaves them out (each keeps its own `--help`), and they may change
+`cc-tty --help` leaves them out (each keeps its own `--help`), and they may change
 in any release: do not build on them.
 
 - `hook`: the plugin's hooks (`hook session-start`, `hook stop`, `hook session-end`);
@@ -342,8 +349,8 @@ in any release: do not build on them.
 - `watch`: the watcher behind the band, started by the mod (`watch --wait SECONDS`
   to wait for a running one to step down);
 - `auto-name`: the name the mod gives a new session (`auto-name --directory DIR`);
-- `exec-run`: the launcher of a tab cc-ghostty opened (`exec-run RUN_ID`);
-- `settle`: recording the tabs closed in a running Ghostty, run as a tab ends;
+- `exec-run`: the launcher of a tab cc-tty opened (`exec-run RUN_ID`);
+- `settle`: recording the tabs closed in a running terminal, run as a tab ends;
 - `snapshot`: the hooks recording where each session's tab is (`snapshot --show`
   prints the last one);
 - the mod's band, actions `waiting --help` leaves out too: `waiting cancel WHY`,

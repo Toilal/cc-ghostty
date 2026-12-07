@@ -36,8 +36,8 @@ from markdown_it.renderer import RendererProtocol
 from markdown_it.token import Token
 from markdown_it.utils import EnvType, OptionsDict
 
-SITE = "https://toilal.github.io/cc-ghostty/"
-REPOSITORY = "https://github.com/Toilal/cc-ghostty"
+SITE = "https://toilal.github.io/cc-tty/"
+REPOSITORY = "https://github.com/Toilal/cc-tty"
 BRANCH = "main"
 
 
@@ -63,42 +63,42 @@ DOCUMENTS = (
         "docs/configuration.md",
         "docs/configuration.html",
         "Configuration",
-        "Every cc-ghostty plugin option and environment variable, and the directory "
+        "Every cc-tty plugin option and environment variable, and the directory "
         "it keeps its state in.",
     ),
     Document(
         "docs/troubleshooting.md",
         "docs/troubleshooting.html",
         "Troubleshooting",
-        "cc-ghostty troubleshooting: symptoms, causes and fixes for the band, tabs "
+        "cc-tty troubleshooting: symptoms, causes and fixes for the band, tabs "
         "and panes, the automatic switches and restore.",
     ),
     Document(
         "docs/how-it-works.md",
         "docs/how-it-works.html",
         "How it works",
-        "How cc-ghostty works: what counts as an interrupted session, naming, the "
+        "How cc-tty works: what counts as an interrupted session, naming, the "
         "band and its watcher, the hand-over, driving Ghostty on Linux and macOS.",
     ),
     Document(
         "docs/cli.md",
         "docs/cli.html",
         "Command line reference",
-        "Every cc-ghostty command and option: list, focus and close sessions, open "
+        "Every cc-tty command and option: list, focus and close sessions, open "
         "tabs and panes, restore them after a crash, check the setup.",
     ),
     Document(
         "docs/privacy.md",
         "docs/privacy.html",
         "Privacy",
-        "cc-ghostty collects no data and makes no network request: what it reads and "
+        "cc-tty collects no data and makes no network request: what it reads and "
         "stores on your machine, for how long, and how to delete it.",
     ),
     Document(
         "CHANGELOG.md",
         "docs/changelog.html",
         "Changelog",
-        "What changed in each release of cc-ghostty.",
+        "What changed in each release of cc-tty.",
     ),
 )
 

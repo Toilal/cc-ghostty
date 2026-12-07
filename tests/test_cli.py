@@ -11,8 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from cc_ghostty import layout, registry, runs, state
-from cc_ghostty.cli import build_parser, main
+from cc_tty import layout, registry, runs, state
+from cc_tty.cli import build_parser, main
 from tests.conftest import real_snapshot_soon, write_transcript
 from tests.modes import open_to_others, umask
 
@@ -175,13 +175,13 @@ def test_an_unknown_name_reopens_nothing(
 ) -> None:
     _interrupted(isolated_home, "s-api", "api", 10)
     monkeypatch.setattr(
-        "cc_ghostty.ghostty.backend", lambda: pytest.fail("Ghostty reached")
+        "cc_tty.terminals.backend", lambda: pytest.fail("Ghostty reached")
     )
 
     assert main(["restore", "api", "nope"]) == 1
 
     assert capsys.readouterr().err.strip() == (
-        "cc-ghostty: no interrupted session named or with id 'nope' in the last "
+        "cc-tty: no interrupted session named or with id 'nope' in the last "
         "24 hours (try --since, --closed or --scan)"
     )
     assert runs.all_records() == []
@@ -356,13 +356,13 @@ def test_an_internal_command_still_runs_and_has_its_own_help(
     name: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
     args = build_parser().parse_args([name, *INTERNAL_COMMANDS[name]])
-    assert args.handler == f"cc_ghostty.commands.{name.replace('-', '_')}:run"
+    assert args.handler == f"cc_tty.commands.{name.replace('-', '_')}:run"
 
     with pytest.raises(SystemExit) as shown:
         main([name, "--help"])
 
     assert shown.value.code == 0
-    assert f"usage: cc-ghostty {name} " in capsys.readouterr().out
+    assert f"usage: cc-tty {name} " in capsys.readouterr().out
 
 
 @pytest.mark.usefixtures("plain_help")
@@ -384,4 +384,4 @@ def test_an_internal_waiting_action_still_parses(action: str) -> None:
     )
 
     assert args.action == action
-    assert args.handler == "cc_ghostty.commands.waiting:run"
+    assert args.handler == "cc_tty.commands.waiting:run"

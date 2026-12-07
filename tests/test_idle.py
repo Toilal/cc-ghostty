@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from cc_ghostty import idle, procs
+from cc_tty import idle, procs
 
 T0 = 1_000_000.0
 

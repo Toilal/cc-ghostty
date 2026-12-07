@@ -55,7 +55,7 @@ export type Session = {
   pickedToAnswer: boolean
   settling: Timer | undefined
   /** When this session's mod started, and whether it asked for its reload: a reload
-   * asked for after (`cc-ghostty waiting reload`) reloads it. */
+   * asked for after (`cc-tty waiting reload`) reloads it. */
   startedAt: number
   reloading: boolean
   /** The names `/rename` was run with by this mod, whose answer it hides. */

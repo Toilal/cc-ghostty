@@ -1,4 +1,4 @@
-/* The band's side of the watcher (`cc-ghostty waiting`): its files followed, the
+/* The band's side of the watcher (`cc-tty waiting`): its files followed, the
  * switches it announces, the walks the user takes. */
 
 import { atom, read, update } from 'claude-code'
@@ -35,8 +35,8 @@ export async function noteKeystroke($: EngineInterface, s: Session, o: Options):
 
 // Each file that reads or writes a state value names it itself: the engine's scan
 // lists a module's state from references written in the file using them.
-const ANNOUNCED = atom({ plugin: 'ghostty', key: 'announced' } as const, null as Announced | null)
-const TRAIL = atom({ plugin: 'ghostty', key: 'trail' } as const, null as Walked | null)
+const ANNOUNCED = atom({ plugin: 'cc-tty', key: 'announced' } as const, null as Announced | null)
+const TRAIL = atom({ plugin: 'cc-tty', key: 'trail' } as const, null as Walked | null)
 
 type PendingFile = {
   from_session: string
@@ -252,7 +252,7 @@ export async function tellWatcher($: EngineInterface, o: Options): Promise<void>
 /** Follows the watcher for the band from now on, starting it if needed: its files
  * looked at again and again, as often as `followWatcher` says. */
 /** Whether the plugin runs from a checkout (a dev install), not from Claude Code's
- * plugin cache: only then does `cc-ghostty waiting reload` reload it. */
+ * plugin cache: only then does `cc-tty waiting reload` reload it. */
 export function loadedFromCheckout(root: string): boolean {
   return !root.replace(/\\/g, '/').includes('/plugins/cache/')
 }

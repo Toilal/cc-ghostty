@@ -1,0 +1,80 @@
+"""Hand a task over to another Claude session, in a new or an existing Ghostty tab."""
+
+from __future__ import annotations
+
+import os
+import shlex
+from collections.abc import Iterable
+from dataclasses import dataclass
+from itertools import count
+from pathlib import Path
+
+from cc_tty import accounts, claude, procs, registry, repos, sessions
+
+
+@dataclass
+class Route:
+    root: str | None
+    sessions: list[sessions.Session]
+    temporary: bool = False
+    # Where a new session on the repository starts (`repos.session_directory`).
+    directory: str | None = None
+
+
+def route(path: str) -> Route:
+    """The repository holding `path` and the other sessions running in it."""
+    root = repos.repo_root(path)
+    if root is None:
+        return Route(root=None, sessions=[])
+    own_pid = procs.find_claude_pid()
+    found = [s for s in sessions.live() if s.repo == str(root) and s.pid != own_pid]
+    directory = repos.session_directory(path) or root
+    return Route(
+        root=str(root),
+        sessions=found,
+        temporary=repos.is_temporary(directory),
+        directory=str(directory),
+    )
+
+
+def unique_session_name(base: str, taken: Iterable[str | None]) -> str:
+    """`base`, or `base2`, `base3`… when a running session already has that name."""
+    names = set(taken)
+    if base not in names:
+        return base
+    return next(f"{base}{n}" for n in count(2) if f"{base}{n}" not in names)
+
+
+def session_name_for(directory: Path) -> str:
+    name = repos.name_for(directory)
+    return unique_session_name(name, (s.name for s in sessions.live()))
+
+
+def claude_command(directory: Path, name: str | None = None) -> str:
+    """The shell command starting a new Claude session in `directory`, to which
+    the tab's record adds the session's first prompt (`RunRecord.command_line`).
+
+    It starts on the account a new terminal there would pick (an account switcher's
+    shell hook, direnv: see `accounts`), unless `keeps_account()` pins it to this
+    process's account.
+    """
+    args = [claude.executable()]
+    if name:
+        args += ["--name", name]
+    command = shlex.join(args)
+    if keeps_account():
+        account = claude.account_env(os.environ.get("CLAUDE_CONFIG_DIR"))
+        return f"{account} && {command}"
+    if found := accounts.new_terminal_config_dir(directory):
+        return f"{claude.account_env(found)} && {command}"
+    return command
+
+
+def keeps_account() -> bool:
+    """Whether new sessions start on this process's account: CC_TTY_SAME_ACCOUNT
+    (1 or 0) when set, else the plugin's `same_account` option for this session."""
+    if (forced := os.environ.get("CC_TTY_SAME_ACCOUNT")) is not None:
+        return forced == "1"
+    record = registry.own_record()
+    option = record.plugin_options.get("same_account") if record else None
+    return option in ("true", "1")

@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { API, inGhostty, WATCHED, WEB, routes, tab, world } from './world'
+import { API, inTerminal, WATCHED, WEB, routes, tab, world } from './world'
 import type { Setup } from './world'
 
 const edit = (path: string) => ({ tool: 'Edit', file_path: path, old_string: 'a', new_string: 'b' }) as const
@@ -75,8 +75,8 @@ test('a directory in no repository is routed again after a minute', async ($, on
 test('commands that drive Ghostty keep 60 s', async ($, on) => {
   const w = world(on, { env: IN_GHOSTTY, sessions: [tab('api')], answers: ['Send to an open tab', 'Open a new tab', 'Pane on the right'] })
 
-  await $.tool.call({ tool: 'mcp__ghostty__hand_over', repo_path: API, prompt: 'fix it' })
-  await $.tool.call({ tool: 'mcp__ghostty__hand_over', repo_path: API, prompt: 'fix it', where: 'new-tab' })
+  await $.tool.call({ tool: 'mcp__cc-tty__hand_over', repo_path: API, prompt: 'fix it' })
+  await $.tool.call({ tool: 'mcp__cc-tty__hand_over', repo_path: API, prompt: 'fix it', where: 'new-tab' })
   await $.tool.call({ tool: 'Bash', command: 'npm run dev' })
 
   const timeout = (command: string) => w.timeouts[w.ran.findIndex(args => args[0] === command)]
@@ -106,10 +106,10 @@ test('a surface id with TERM_PROGRAM=ghostty is inside Ghostty', async ($, on) =
 })
 
 test('the band moves keep 60 s', { options: { band: 'above' } }, async ($, on) => {
-  const w = await inGhostty($, on, { files: { 'sessions.json': WATCHED.sessions } })
+  const w = await inTerminal($, on, { files: { 'sessions.json': WATCHED.sessions } })
 
   const ui = await $.ui.mount({
-    plugin: 'ghostty',
+    plugin: 'cc-tty',
     component: 'AbovePrompt',
     props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20, bodyColumns: 100, scroll: { offset: 0, bodyRows: 20 }, view: {} },
     surface: 'terminal',
@@ -124,7 +124,7 @@ test('the band moves keep 60 s', { options: { band: 'above' } }, async ($, on) =
 
 test('a failing `waiting where` leaves the session start alone', async ($, on) => {
   const w = world(on, { env: IN_GHOSTTY, failing: ['waiting'] })
-  on('tool.register', (_, e) => ({ value: { tool: `mcp__ghostty__${e.name}` } }))
+  on('tool.register', (_, e) => ({ value: { tool: `mcp__cc-tty__${e.name}` } }))
   on('session.messages', () => ({ value: [] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
 

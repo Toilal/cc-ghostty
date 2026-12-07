@@ -3,7 +3,7 @@
 
 import type { EngineInterface } from 'claude-code'
 
-const KEPT_HERE = { plugin: 'ghostty', key: 'keptHere' } as const
+const KEPT_HERE = { plugin: 'cc-tty', key: 'keptHere' } as const
 
 /** How long "Keep working here" holds for a repository this session leaves alone. */
 const KEEP_HERE_MS = 60 * 60 * 1000

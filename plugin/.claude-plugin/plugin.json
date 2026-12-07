@@ -1,39 +1,40 @@
 {
-  "name": "ghostty",
+  "name": "cc-tty",
   "version": "0.11.2",
-  "description": "Unofficial, not affiliated with the Ghostty project. Every Claude Code session in Ghostty listed under your prompt, the one waiting for you one key away; tabs, panes and dev servers opened from a prompt; work on another repository handed to its own session; sessions reopened after a crash or a reboot.",
+  "description": "Every Claude Code session in your terminal listed under your prompt, the one waiting for you one key away; tabs, panes and dev servers opened from a prompt; work on another repository handed to its own session; sessions reopened after a crash or a reboot. Ghostty is the reference terminal (unofficial, not affiliated with the Ghostty project).",
   "author": {
     "name": "Toilal",
     "url": "https://github.com/Toilal"
   },
-  "homepage": "https://toilal.github.io/cc-ghostty/",
-  "documentationUrl": "https://toilal.github.io/cc-ghostty/docs/configuration.html",
-  "supportUrl": "https://github.com/Toilal/cc-ghostty/issues",
-  "privacyPolicyUrl": "https://toilal.github.io/cc-ghostty/docs/privacy.html",
-  "repository": "https://github.com/Toilal/cc-ghostty",
+  "homepage": "https://toilal.github.io/cc-tty/",
+  "documentationUrl": "https://toilal.github.io/cc-tty/docs/configuration.html",
+  "supportUrl": "https://github.com/Toilal/cc-tty/issues",
+  "privacyPolicyUrl": "https://toilal.github.io/cc-tty/docs/privacy.html",
+  "repository": "https://github.com/Toilal/cc-tty",
   "license": "MIT",
   "icon": "./icon.png",
   "keywords": [
-    "ghostty",
     "terminal",
+    "tty",
     "tabs",
     "panes",
     "multi-session",
     "session-restore",
-    "notifications"
+    "notifications",
+    "ghostty"
   ],
-  "types": "./types/ghostty.d.ts",
+  "types": "./types/cc-tty.d.ts",
   "userConfig": {
     "same_account": {
       "type": "boolean",
       "title": "Open new sessions on this session's account",
-      "description": "On: the Claude sessions cc-ghostty opens (tabs, windows, panes, hand-overs) start on the account of the session opening them. Off: on the account a new terminal would start claude on in their directory (with claude-switch, the directory's). Restored sessions always reopen on their own account.",
+      "description": "On: the Claude sessions cc-tty opens (tabs, windows, panes, hand-overs) start on the account of the session opening them. Off: on the account a new terminal would start claude on in their directory (with claude-switch, the directory's). Restored sessions always reopen on their own account.",
       "default": false
     },
     "notify": {
       "type": "string",
       "title": "Ring a session's tab when it waits for you",
-      "description": "Rings the bell of a session's terminal when it starts waiting for you, which has Ghostty put a 🔔 in its tab's title and flag its window until you visit it: on a question, a permission or a finished turn (all), on a question or a permission only (questions), or never (off).",
+      "description": "Rings the bell of a session's terminal when it starts waiting for you, which has the terminal flag its tab (Ghostty puts a 🔔 in its title and flags its window until you visit it): on a question, a permission or a finished turn (all), on a question or a permission only (questions), or never (off).",
       "options": [
         "all",
         "questions",
@@ -44,7 +45,7 @@
     "band": {
       "type": "string",
       "title": "Where the band of your sessions shows",
-      "description": "Once another Claude session is open in Ghostty, a band lists them all: a dot per session in its state's color (orange a question, green a finished turn, red at work), the sessions before and after this one, the questions waiting, how many sessions are at work, and the countdown of an automatic switch; the keyboard option's keys walk it. hint: at the right end of the line under the prompt, keys only. above: on a line of its own above the prompt, with buttons to click. switches: above the prompt, only around automatic switches (auto_switch on): during a countdown, and for 30 seconds in the session a switch brought you to, until you type.",
+      "description": "Once another Claude session is open in the terminal, a band lists them all: a dot per session in its state's color (orange a question, green a finished turn, red at work), the sessions before and after this one, the questions waiting, how many sessions are at work, and the countdown of an automatic switch; the keyboard option's keys walk it. hint: at the right end of the line under the prompt, keys only. above: on a line of its own above the prompt, with buttons to click. switches: above the prompt, only around automatic switches (auto_switch on): during a countdown, and for 30 seconds in the session a switch brought you to, until you type.",
       "options": [
         "hint",
         "above",
@@ -70,7 +71,7 @@
     "order": {
       "type": "string",
       "title": "The order of the sessions in the band",
-      "description": "How the band lists the sessions, hence which ones come before and after: as Ghostty's tabs, window by window, a tab's panes together (tabs); questions first, then finished turns, each the longest waiting first, then the sessions at work (waiting); by start, the oldest first (oldest) or the newest first (newest).",
+      "description": "How the band lists the sessions, hence which ones come before and after: as the terminal's tabs, window by window, a tab's panes together (tabs); questions first, then finished turns, each the longest waiting first, then the sessions at work (waiting); by start, the oldest first (oldest) or the newest first (newest).",
       "options": [
         "tabs",
         "waiting",
@@ -82,7 +83,7 @@
     "auto_switch": {
       "type": "string",
       "title": "Take you to the sessions waiting for you, once you are idle",
-      "description": "Once you have touched neither keyboard nor mouse for auto_switch_delay seconds, on a Claude session in Ghostty that is not asking you a question or a permission, the band counts down 5 seconds, then cc-ghostty brings the next session waiting for you to the front; any input, or a draft in the prompt box, calls the switch off. Which sessions: questions and permissions first, then finished turns (all), questions and permissions only (questions), none (off). One switch per idle spell; a switch you do nothing after for 30 seconds is undone, and once none is left you are brought back where you were.",
+      "description": "Once you have touched neither keyboard nor mouse for auto_switch_delay seconds, on a Claude session in the terminal that is not asking you a question or a permission, the band counts down 5 seconds, then cc-tty brings the next session waiting for you to the front; any input, or a draft in the prompt box, calls the switch off. Which sessions: questions and permissions first, then finished turns (all), questions and permissions only (questions), none (off). One switch per idle spell; a switch you do nothing after for 30 seconds is undone, and once none is left you are brought back where you were.",
       "options": [
         "off",
         "questions",
@@ -99,10 +100,10 @@
     "hand_over": {
       "type": "string",
       "title": "Work on another repository",
-      "description": "When Claude is about to change another repository than its session's (an edit, a commit, an install), or you ask for work there: ask whether to send it to the Claude tab open on that repository, a new tab, or keep working here (ask); ask only in sessions running in Ghostty (ghostty); never ask, the work stays in the session, as without the plugin (here). Keep working here silences the question for one repository until an hour passes without touching it.",
+      "description": "When Claude is about to change another repository than its session's (an edit, a commit, an install), or you ask for work there: ask whether to send it to the Claude tab open on that repository, a new tab, or keep working here (ask); ask only in sessions running in a terminal cc-tty supports, Ghostty (terminal); never ask, the work stays in the session, as without the plugin (here). Keep working here silences the question for one repository until an hour passes without touching it.",
       "options": [
         "ask",
-        "ghostty",
+        "terminal",
         "here"
       ],
       "default": "ask"
@@ -110,13 +111,13 @@
     "auto_name": {
       "type": "boolean",
       "title": "Name each new session after its repository",
-      "description": "On: a new interactive session you start is renamed after its repository (else its directory), numbered when the name is taken (api, api2…). Resumed sessions, and those cc-ghostty opens, keep their own name. Off: sessions keep Claude Code's default name. CC_GHOSTTY_AUTO_NAME=0 in the environment turns it off too.",
+      "description": "On: a new interactive session you start is renamed after its repository (else its directory), numbered when the name is taken (api, api2…). Resumed sessions, and those cc-tty opens, keep their own name. Off: sessions keep Claude Code's default name. CC_TTY_AUTO_NAME=0 in the environment turns it off too.",
       "default": true
     },
     "run_commands": {
       "type": "string",
       "title": "Where commands you watch or answer run",
-      "description": "Commands Claude starts that keep running, that you would watch or that need you (a dev server, logs, a login): ask where each time (ask); let Claude run them in this session, as without the plugin (here); or, without asking, in a pane beside this session (pane-right, pane-down, pane-left, pane-up) or a new tab (tab), where you watch and answer them while Claude goes on without their output. Outside Ghostty they always run here.",
+      "description": "Commands Claude starts that keep running, that you would watch or that need you (a dev server, logs, a login): ask where each time (ask); let Claude run them in this session, as without the plugin (here); or, without asking, in a pane beside this session (pane-right, pane-down, pane-left, pane-up) or a new tab (tab), where you watch and answer them while Claude goes on without their output. Outside a terminal cc-tty supports (Ghostty), they always run here.",
       "options": [
         "ask",
         "here",
@@ -132,14 +133,14 @@
       "type": "string",
       "multiple": true,
       "title": "More commands run_commands handles",
-      "description": "Commands run_commands handles beside those cc-ghostty knows, each given by its first words (just serve, make run): a command starting with them, after VAR=value, env, sudo, uv run, npx and the like, is offered a pane or a tab. just serve covers just serve --port 3, not just serve-docs.",
+      "description": "Commands run_commands handles beside those cc-tty knows, each given by its first words (just serve, make run): a command starting with them, after VAR=value, env, sudo, uv run, npx and the like, is offered a pane or a tab. just serve covers just serve --port 3, not just serve-docs.",
       "default": []
     },
     "run_commands_never": {
       "type": "string",
       "multiple": true,
       "title": "Commands run_commands leaves alone",
-      "description": "Commands Claude always runs in its session, as without the plugin, each given by its first words (ssh, npm run dev); they win over run_commands_also and over the commands cc-ghostty knows.",
+      "description": "Commands Claude always runs in its session, as without the plugin, each given by its first words (ssh, npm run dev); they win over run_commands_also and over the commands cc-tty knows.",
       "default": []
     }
   },

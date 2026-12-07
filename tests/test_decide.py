@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import attention, sessions
-from cc_ghostty.waiting import files, roster, watcher
-from cc_ghostty.waiting.watcher import Decision, Seen, decide
+from cc_tty import attention, sessions
+from cc_tty.waiting import files, roster, watcher
+from cc_tty.waiting.watcher import Decision, Seen, decide
 
 T0 = 1_000_000.0
 DELAY = 8.0
@@ -30,8 +30,8 @@ def _session(name: str) -> sessions.Session:
         account=None,
         config_dir=None,
         repo=None,
-        ghostty_surface_id="1a",
-        in_ghostty=True,
+        terminal_id="1a",
+        in_supported_terminal=True,
     )
 
 

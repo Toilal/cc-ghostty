@@ -1,6 +1,6 @@
-"""cc-ghostty against a real Ghostty (see conftest.py).
+"""cc-tty against a real Ghostty (see conftest.py).
 
-Run: `CC_GHOSTTY_INTEGRATION=1 dbus-run-session -- uv run pytest tests/integration`.
+Run: `CC_TTY_INTEGRATION=1 dbus-run-session -- uv run pytest tests/integration`.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import attention, registry
+from cc_tty import attention, registry
 from tests.integration.conftest import LINUX, Ghostty, color_share, wait_for
 
 MIN_SHARE = 0.05
@@ -38,7 +38,7 @@ def test_open_tab_starts_a_named_session_in_the_repository(ghostty: Ghostty) -> 
     assert started["argv"] == ["--name", "alpha", "--", "- say hi"]
     assert os.path.realpath(started["cwd"]) == os.path.realpath(repo)
     if LINUX:
-        assert started["ghostty_surface_id"]
+        assert started["terminal_id"]
     assert wait_for(
         lambda: _visible(ghostty, "open-tab", "#d03070") > MIN_SHARE,
         15,
@@ -56,7 +56,7 @@ def test_a_second_session_on_the_same_repository_is_numbered(ghostty: Ghostty) -
     assert ghostty.started("beta2")["argv"] == ["--name", "beta2"]
     listed = json.loads(ghostty.cli("ps", "--repo", str(repo), "--json").stdout)
     assert sorted(s["name"] for s in listed) == ["beta", "beta2"]
-    assert all(s["in_ghostty"] for s in listed)
+    assert all(s["in_supported_terminal"] for s in listed)
 
 
 def test_focus_brings_a_session_to_the_front(ghostty: Ghostty) -> None:
@@ -153,8 +153,8 @@ def test_tabs_open_in_the_callers_window_while_the_focus_moves(
     plan = json.dumps([{"dir": str(ghostty.repo(name))} for name in near])
 
     opening = subprocess.Popen(
-        [sys.executable, "-m", "cc_ghostty", "open-tabs", "-"],
-        env={**ghostty.env, "GHOSTTY_SURFACE_ID": home["ghostty_surface_id"]},
+        [sys.executable, "-m", "cc_tty", "open-tabs", "-"],
+        env={**ghostty.env, "GHOSTTY_SURFACE_ID": home["terminal_id"]},
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -189,6 +189,11 @@ def test_split_opens_a_pane_beside_the_focused_one(ghostty: Ghostty) -> None:
     ghostty.paint("right", "#2040c0")
     ghostty.cli("open-tab", str(ghostty.repo("left")))
     ghostty.started("left")
+    # A session started in Ghostty sets it up, while it runs, as Claude Code's
+    # session-start hook does: the split needs no restart of Ghostty.
+    in_ghostty = {"TERM_PROGRAM": "ghostty", "GHOSTTY_SURFACE_ID": "0x1"}
+    payload = {"session_id": "setup-check", "cwd": str(ghostty.repo("left"))}
+    ghostty.cli("hook", "session-start", env=in_ghostty, stdin=json.dumps(payload))
 
     ghostty.cli("split", "right", str(ghostty.repo("right")))
 
@@ -202,7 +207,7 @@ def test_split_opens_a_pane_beside_the_focused_one(ghostty: Ghostty) -> None:
 
 
 def _records(ghostty: Ghostty) -> list[dict[str, Any]]:
-    runs_dir = Path(ghostty.env["XDG_STATE_HOME"]) / "cc-ghostty" / "runs"
+    runs_dir = Path(ghostty.env["XDG_STATE_HOME"]) / "cc-tty" / "runs"
     return [json.loads(p.read_text()) for p in runs_dir.glob("*.json")]
 
 
@@ -228,7 +233,7 @@ def _restore_report(
     ]
     for record in sorted(_records(ghostty), key=lambda r: r.get("created_at") or 0):
         lines.append(f"run record: {json.dumps(record, sort_keys=True)}")
-    rejected = Path(ghostty.env["XDG_STATE_HOME"]) / "cc-ghostty" / "rejected.log"
+    rejected = Path(ghostty.env["XDG_STATE_HOME"]) / "cc-tty" / "rejected.log"
     if rejected.exists():
         lines.append(f"rejected.log: {rejected.read_text()}")
     return "\n".join(lines)
@@ -251,7 +256,7 @@ def test_restore_puts_tabs_back_in_their_order(
     ), snapshot
 
     # No hook records these sessions (as on an account whose Claude Code does not
-    # run cc-ghostty): the tabs' own records do.
+    # run cc-tty): the tabs' own records do.
     wait_for(
         lambda: _claude_tabs(ghostty, ids), 15, "the tabs to follow their sessions"
     )

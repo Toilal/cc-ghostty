@@ -8,7 +8,7 @@ import uuid
 
 import pytest
 
-from cc_ghostty import __version__, procs, registry, state
+from cc_tty import __version__, procs, registry, state
 
 
 def test_record_start_records_the_plugin_version(monkeypatch):
@@ -100,7 +100,7 @@ def test_record_start_captures_session_context(monkeypatch, tmp_path):
     assert saved == record
     assert saved.config_dir == str(tmp_path / "work")
     assert saved.claude_pid == os.getpid()
-    assert saved.ghostty_surface_id == "0xabc"
+    assert saved.terminal_id == "0xabc"
     assert saved.running
 
 
@@ -203,7 +203,7 @@ def test_a_conversation_still_in_the_background_stays_noted_as_parked(
 
 
 def test_a_turn_of_a_session_never_parked_reads_no_entry_of_claude(monkeypatch):
-    from cc_ghostty import claude
+    from cc_tty import claude
 
     registry.SessionRecord(session_id="s1", cwd="/repo").save()
     monkeypatch.setattr(claude, "live_sessions", lambda dirs: pytest.fail("read"))
@@ -225,7 +225,7 @@ def test_a_session_start_indexes_its_config_dir_once(monkeypatch):
 
 
 def test_two_sessions_starting_at_once_both_index_their_config_dir(monkeypatch):
-    from cc_ghostty import locks
+    from cc_tty import locks
 
     monkeypatch.setattr(locks, "time", time)
     registry._index_config_dirs("/cfg/first")
@@ -292,7 +292,10 @@ def test_two_interleaved_saves_of_one_record_both_succeed(monkeypatch):
 
 
 def test_concurrent_settles_never_raise():
-    alive = {"ghostty_pid": os.getpid(), "ghostty_start": procs.proc_start(os.getpid())}
+    alive = {
+        "terminal_pid": os.getpid(),
+        "terminal_start": procs.proc_start(os.getpid()),
+    }
     for n in range(4):
         registry.SessionRecord(
             session_id=f"s{n}",

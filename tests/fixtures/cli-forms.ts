@@ -1,4 +1,4 @@
-// Every cc-ghostty command line the mod and hooks/hooks.json run. What follows
+// Every cc-tty command line the mod and hooks/hooks.json run. What follows
 // `export default` is JSON: tests/test_contract.py reads it too. A `<word>` stands
 // for any text, or for each of the values listed for it; the `optional` groups of a
 // form may come anywhere after its command.

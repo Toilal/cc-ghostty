@@ -13,14 +13,14 @@ export const RUN_TARGETS: readonly RunTarget[] = ['ask', 'here', 'tab', 'pane-ri
 
 /** Whether the cross-repository question is asked (the `hand_over` option): always,
  * in Ghostty only, or never. */
-export const HAND_OVER_MODES = ['ask', 'ghostty', 'here'] as const
+export const HAND_OVER_MODES = ['ask', 'terminal', 'here'] as const
 
 /** Which keys walk the band (the `keyboard` option): the arrows or the keypad's
  * keys, with Ctrl, Shift or Alt, or the keypad's alone. */
 export const KEYBOARDS = ['ctrl-arrow', 'shift-arrow', 'alt-arrow', 'pad', 'ctrl-pad', 'shift-pad', 'alt-pad'] as const
 export type Keyboard = (typeof KEYBOARDS)[number]
 
-/** How the band lists the sessions (`cc-ghostty waiting`'s `order`). */
+/** How the band lists the sessions (`cc-tty waiting`'s `order`). */
 export const ORDERS = ['tabs', 'waiting', 'oldest', 'newest'] as const
 export const BANDS = ['hint', 'above', 'switches'] as const
 export const DEFAULT_AUTO_SWITCH_DELAY = 3

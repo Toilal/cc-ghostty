@@ -1,5 +1,5 @@
 /* The session's attention (working, waiting for its user, done), recorded for
- * `cc-ghostty ps`, `next` and the band's queue. */
+ * `cc-tty ps`, `next` and the band's queue. */
 
 import type { EngineInterface, SessionState } from 'claude-code'
 import { cli } from './cli'
@@ -12,7 +12,7 @@ export type Attention = 'working' | 'waiting' | 'done'
 const covers = (setting: Setting, state: Attention) =>
   state === 'waiting' ? setting !== 'off' : state === 'done' && setting === 'all'
 
-/** Records whether the session works or waits for its user (`cc-ghostty ps`,
+/** Records whether the session works or waits for its user (`cc-tty ps`,
  * `next`, the band's queue), ringing its tab when it starts waiting as `notify`
  * says. Never awaited: the conversation goes on whatever becomes of it. One
  * `signal` process at a time, each writing the session's record: run together, the

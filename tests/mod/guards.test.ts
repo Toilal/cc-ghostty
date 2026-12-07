@@ -12,7 +12,7 @@ test('an edit in another repository handed over to a new tab is denied', async (
 
   const r = await $.tool.call(EDIT)
 
-  expect(r.deny).toStartWith(`cc-ghostty: the user handed the work on ${API} over to a new Ghostty tab`)
+  expect(r.deny).toStartWith(`cc-tty: the user handed the work on ${API} over to a new terminal tab`)
   expect(opened(w)).toHaveLength(1)
   expect(opened(w)[0]?.slice(0, 2)).toEqual(['open-tab', API])
   expect(opened(w)[0]?.[2]).toContain(`not typed here by the user):\n\nContinue this in ${API}.\n\n`)
@@ -143,7 +143,7 @@ test('with two other repositories, the second handed over, the call is denied an
 
   const r = await $.tool.call(bash(`touch ${API}/a.txt ${DOCS}/b.txt`))
 
-  expect(r.deny).toStartWith(`cc-ghostty: the user handed the work on ${DOCS} over to a new Ghostty tab on ${DOCS}`)
+  expect(r.deny).toStartWith(`cc-tty: the user handed the work on ${DOCS} over to a new terminal tab on ${DOCS}`)
   expect(opened(w).map(c => c.slice(0, 2))).toEqual([['open-tab', DOCS]])
   expect(w.passed).toEqual([])
 })
@@ -204,7 +204,7 @@ test('a command that keeps running, sent to a pane on the right, is denied here'
   const r = await $.tool.call(bash('npm run dev'))
 
   expect(r.isError).toBe(true)
-  expect(r.text).toContain('cc-ghostty: the user started this command in a Ghostty pane on the right')
+  expect(r.text).toContain('cc-tty: the user started this command in a terminal pane on the right')
   expect(opened(w)).toEqual([['split', 'right', WEB, '--run=npm run dev']])
   expect(w.passed).toEqual([])
 })

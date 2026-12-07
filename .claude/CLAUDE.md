@@ -4,11 +4,14 @@ Guidance for Claude Code (and humans) working in this repository.
 
 ## What this is
 
-`cc-ghostty` integrates Claude Code with the Ghostty terminal. It ships as a Claude Code
-plugin (hooks, a mod, five skills that are also slash commands) and as a Python CLI.
+`cc-tty` integrates Claude Code with the terminal its sessions run in, through one
+backend per terminal and platform: Ghostty is the reference terminal (Linux, macOS),
+the backend interface (`terminals/`) open to others, Windows included. It ships as a
+Claude Code plugin named `cc-tty` (hooks, a mod, five skills that are also slash
+commands: `/cc-tty:…`, tools `mcp__cc-tty__…`) and as a Python CLI (PyPI `cc-tty`).
 Features:
 
-- the band: every session in Ghostty listed under each prompt, a dot per session in
+- the band: every session in the terminal listed under each prompt, a dot per session in
   its state's color, walked with keys (the session before or after, the questions
   waiting, the sessions at work);
 - the bell: a session that waits for its user rings its tab;
@@ -20,7 +23,7 @@ Features:
 - tabs, windows and panes from one request (`open-tab`, `open-tabs`, `split`), and
   `run_in_terminal`: a command that keeps running or needs the user offered a pane or
   a tab;
-- remember Claude sessions and the tabs cc-ghostty opens, and reopen the ones a crash
+- remember Claude sessions and the tabs cc-tty opens, and reopen the ones a crash
   or a kill interrupted, in their windows and tab order, each on its own account.
 
 `README.md` is the user-facing pitch (also the PyPI page: absolute links only), the site
@@ -41,7 +44,7 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
     reads and stores, which the directory's review reads (the root `README.md`
     links to it).
 - `hooks/hooks.json` — `SessionStart` / `Stop` / `SessionEnd` call
-  `scripts/cc-ghostty hook …` (the first two also snapshot the layout, detached, when the
+  `scripts/cc-tty hook …` (the first two also snapshot the layout, detached, when the
   watcher does not run), and
   `modules` loads the mod `hooks/register.ts`.
 - `hooks/register.ts` — the mod (Claude Code function hooks, TypeScript), whose
@@ -51,17 +54,17 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   new session after its repository (`/rename` through `$.command.run`, from a
   `$.clock.after` timer since the start hook may not run commands), once both
   `session.start` (interactive) and `classic.SessionStart` (`source` `startup`, not
-  resumed) are heard, unless it runs in a tab cc-ghostty opened (`CC_GHOSTTY_RUN_ID`),
+  resumed) are heard, unless it runs in a tab cc-tty opened (`CC_TTY_RUN_ID`),
   or `auto_name` is off; the `hand_over`
   tool, plus a `tool.call` guard asking before
   Edit/Write/NotebookEdit/Bash touch another repository or `run_in_terminal` runs in
   one ("Keep working here" is kept
-  per repository in `$.state`, whose contract is `types/ghostty.d.ts`, until an hour
+  per repository in `$.state`, whose contract is `types/cc-tty.d.ts`, until an hour
   without touching it), both left out as the `hand_over` option says (`here`, or
-  `ghostty` outside Ghostty), and the `report_back` tool a session that got a task calls to
+  `terminal` outside a supported terminal), and the `report_back` tool a session that got a task calls to
   keep the one that handed it over posted (progress, decision needed, done), delivering
   only to a session remembered as having handed it one (a task the plugin's own send
-  delivered, `session.receive`, for a day; `CC_GHOSTTY_HANDED_OVER_BY`); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
+  delivered, `session.receive`, for a day; `CC_TTY_HANDED_OVER_BY`); the `run_in_terminal` tool and a `Bash` guard offering a pane or tab for commands that
   keep running or need a human, the tool's command meeting first what Bash's would:
   Claude Code's verdict on it (`$.tool.check`, at the tool's `tool.check`), then the
   hooks set on Bash, through a `Bash` call of the mod's own that runs nothing
@@ -69,7 +72,7 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   (working, waiting, done), which rings the tab and feeds the queue of sessions waiting, and
   draws the band of the sessions (`AbovePrompt`, or `SessionMode` with `band` `hint`) from `waiting/sessions.json`, `trail.json` and `pending.json`. What Claude must know to use the tools lives in their
   descriptions: an organization's plugin may keep a person's plugins out of the system
-  prompt (`prompt.compose`). It delegates all machine work to `scripts/cc-ghostty`
+  prompt (`prompt.compose`). It delegates all machine work to `scripts/cc-tty`
   (`route`, `open-tab`, `split`, `focus`, `signal`) through `$.process.run`.
 - The mod's modules, imported from `register.ts` (`hooks.json` names the entry
   only). Pure ones, importing only types and each other: `shell.ts` (the Bash
@@ -80,7 +83,7 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   command line starts something that keeps running, is watched or needs a human,
   with `run_commands_also`/`run_commands_never`), `options.ts`, `keys.ts` (the
   walking keys and their names), `band-model.ts` (what the band shows, one model
-  for both bands). The others take `$`: `cli.ts` (`cc-ghostty` runs, routes,
+  for both bands). The others take `$`: `cli.ts` (`cc-tty` runs, routes,
   paths), `session.ts`, `signal.ts`, `ask.ts`, `kept-here.ts`, `hand-over.ts`
   (`hand_over`, `report_back`, the cross-repository guard), `run.ts`
   (`run_in_terminal` and the `Bash` guard), `naming.ts`, `watcher.ts` (the
@@ -88,8 +91,8 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   or in the hint line).
 - `skills/` — the skills Claude picks from plain requests (`restore`, `tab`
   (and windows), `split`, `sessions`, `doctor`), also slash commands. Each tells how to run
-  `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty …`, unquoted so their `allowed-tools`
-  rules match: `Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty ps:*)` for a command
+  `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-tty …`, unquoted so their `allowed-tools`
+  rules match: `Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-tty ps:*)` for a command
   with any arguments, the same without `:*` for one exact command line (`… list
   --all`). Only command lines that open, close or start nothing in Ghostty are
   pre-approved, each named in `tests/test_skills.py`, which also parses every command
@@ -97,10 +100,10 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   option changes, update the skills that mention it. Descriptions stay under 250
   characters, without `<` or `>` (`tests/test_skills.py`): Claude Code lists every
   plugin's skills within one budget, dropping descriptions once it is spent.
-- `scripts/cc-ghostty` — entry point used by the plugin; puts `src/` on `sys.path`, so the
+- `scripts/cc-tty` — entry point used by the plugin; puts `src/` on `sys.path`, so the
   plugin runs without installing the package.
-- `src/cc_ghostty/`
-  - `state.py` — the state directory (`~/.local/state/cc-ghostty/`) and its files:
+- `src/cc_tty/`
+  - `state.py` — the state directory (`~/.local/state/cc-tty/`) and its files:
     atomic writes (a unique temporary name, then a replace), read-modify-writes
     under the directory's lock (`update`), unreadable content noted in
     `rejected.log`. Write state files through it.
@@ -136,10 +139,10 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   - `dbus.py` — D-Bus calls over one kept connection per bus, standard library only
     (string arguments, any reply): the idle time and the accessibility tree the
     watcher asks every second, without a `gdbus` or PyGObject.
-  - `runs.py` — records of every tab cc-ghostty opens (Claude or `--run` command),
+  - `runs.py` — records of every tab cc-tty opens (Claude or `--run` command),
     run through `commands/exec_run.py`, the launcher that follows the tab's process
     and Claude session and records how it ended.
-  - `selfcmd.py` — argv to run cc-ghostty itself in another process (`python -I`).
+  - `selfcmd.py` — argv to run cc-tty itself in another process (`python -I`).
   - `redact.py` — home paths, emails and `login@host` titles masked out of what
     `doctor` and `waiting log` print.
   - `locks.py` — exclusive file locks given up at a deadline (the split and tab
@@ -147,7 +150,9 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   - `layout.py` — snapshots of windows and tab order (taken by the watcher as it reads
     the tabs, else in the background by the `SessionStart` and `Stop` hooks), and the
     grouping `restore` follows.
-  - `ghostty/` — one backend per platform behind `ghostty.backend()`: `linux.py`
+  - `terminals/` — the `Backend` interface and `terminals.backend()`, which picks one
+    per terminal and platform at run time; Ghostty's, the reference, in
+    `terminals/ghostty/`: `linux.py`
     (`+new-tab`, D-Bus, the new-window bootstrap script, splits through an included
     config), `macos.py` (AppleScript via `osascript`, values passed as `on run argv`
     arguments), `a11y.py` (windows and tabs from the accessibility tree, over the
@@ -162,7 +167,7 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   - `repos.py` — repository root of a path, linked worktrees mapped to their main repo,
     those of a bare repository to its directory.
   - `procs.py` — process helpers, `/proc` on Linux and `ps` (C locale, UTC) on macOS:
-    whether a process draws in Ghostty (`in_ghostty`: `TERM_PROGRAM` first), pid
+    whether a process draws in Ghostty (`in_supported_terminal`: `TERM_PROGRAM` first), pid
     liveness with start time, environment variables, a tab's processes, Claude's pid,
     the boot time (`sysctl` on macOS).
   - `cli.py` — argparse: every command and its options, each pointing at its handler.
@@ -170,7 +175,7 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
     helpers several share: `_pick.py` (one session or command tab by name or id),
     `_selection.py` (the interrupted sessions a `list` or `restore` picks, and where
     each stopped).
-- `types/ghostty.d.ts` — the contract of the mod's `$.state` values. (The last entry of
+- `types/cc-tty.d.ts` — the contract of the mod's `$.state` values. (The last entry of
   `plugin/`.)
 - `.github/` — the workflows (`ci.yml`, `integration.yml`) and their scripts:
   `gate.py` (the one check `main` requires), `commit_range.py` (the commits
@@ -199,9 +204,9 @@ The mod's API types are written by Claude Code into `plugin/.claude-plugin/types
 type-checks the mod (and, in `tests/mod/run`, its tests) against them (there is no `tsconfig.json`). It
 reports a type error as a warning, and any warning is a failure: the CI runs it with
 `--strict`.
-Dev install: symlink the repo's `plugin/` to `<claude config dir>/skills/cc-ghostty`; Claude Code
-loads it as `ghostty@skills-dir` (the name comes from `plugin.json`, not from the link's name) and reloads it on save.
-`cc-ghostty waiting reload` has every session with the band run `/reload-plugins`, a
+Dev install: symlink the repo's `plugin/` to `<claude config dir>/skills/cc-tty`; Claude Code
+loads it as `cc-tty@skills-dir` (the name comes from `plugin.json`, not from the link's name) and reloads it on save.
+`cc-tty waiting reload` has every session with the band run `/reload-plugins`, a
 plugin loaded from a checkout only (not from `plugins/cache/`);
 the watcher restarts itself on new code.
 
@@ -229,7 +234,7 @@ in CI): python-semantic-release derives versions and the changelog from them.
   python-semantic-release is locked in `uv.lock` (group `release`), every action
   pinned to a commit. Never edit versions or `CHANGELOG.md` by hand.
 - `gh-pages` is an orphan branch holding the static site
-  (https://toilal.github.io/cc-ghostty/, GitHub Pages from the branch, no build) and the
+  (https://toilal.github.io/cc-tty/, GitHub Pages from the branch, no build) and the
   demo video the README shows; edit it in a worktree (`.claude/worktrees/gh-pages`).
   Its `docs/` (a page per document: `docs/band.md`, `cli.md`, `configuration.md`,
   `troubleshooting.md`, `how-it-works.md` and `CHANGELOG.md`) is written by
@@ -257,12 +262,12 @@ and is named in the Internal section of `docs/cli.md`; any other is documented t
 with the user's. `cli.py` imports
 nothing of the package but `__version__`: a command's module is imported only when it
 runs (hooks run `hook` on every session start and end), so keep its imports to what
-it needs and never import `cc_ghostty.commands` from library modules.
+it needs and never import `cc_tty.commands` from library modules.
 
 ## Constraints
 
 - **Standard library only** at runtime (`dependencies = []`): the plugin's hooks run
-  `scripts/cc-ghostty` with the system `python3`, with no install step. Python ≥ 3.9, the
+  `scripts/cc-tty` with the system `python3`, with no install step. Python ≥ 3.9, the
   `python3` macOS ships: every module starts with `from __future__ import annotations`
   (ruff adds it), and no 3.10+ API (`zip(strict=)`, `match`…); the CI runs the tests
   on 3.9.
@@ -271,14 +276,14 @@ it needs and never import `cc_ghostty.commands` from library modules.
 - **Tests never touch the real machine**: the autouse `isolated_home` fixture points
   `HOME`, `XDG_STATE_HOME` and `XDG_RUNTIME_DIR` at `tmp_path` and clears the
   Claude/Ghostty env vars. Never
-  spawn Ghostty in tests; test `ghostty.bootstrap_script()` output instead. It also
+  spawn Ghostty in tests; test `linux.bootstrap_script()` output instead. It also
   stubs `procs.environ_var` (the test process runs in a real tab) and
   `claude.executable`; never send real signals (patch `os.kill`). The autouse
   `no_stray_process` fixture fails a unit test that runs `ghostty`, `gdbus` or
   `osascript` (itself, or through a program it starts: stubs come first on `PATH`),
   starts a detached process, forks, signals a process it did not start, or
   starts any program (`ps` aside) without `@pytest.mark.spawns`.
-- Integration tests (`tests/integration/`, opt-in with `CC_GHOSTTY_INTEGRATION=1`, see
+- Integration tests (`tests/integration/`, opt-in with `CC_TTY_INTEGRATION=1`, see
   `docs/development.md`) drive a real Ghostty, latest release only. Locally, only under
   `XDG_RUNTIME_DIR="$(mktemp -d)" dbus-run-session` on Linux; never point them at the
   user's desktop Ghostty. Without the runtime directory of its own, the private bus's
@@ -287,9 +292,11 @@ it needs and never import `cc_ghostty.commands` from library modules.
 - mypy is strict on `plugin/src/`, for Linux and `--platform darwin`; vermin holds `plugin/src/`
   and `plugin/scripts/` to Python 3.9, older than mypy checks for. ruff (line length 88)
   formats and lints everything.
-- **Linux and macOS are both supported**: platform code goes in `ghostty/` or behind
-  `procs.LINUX`; tests must pass on both (CI runs macOS too) and never call
-  `osascript`, `gdbus` or `ghostty` (patch `ghostty.backend` or `subprocess.run`).
+- **Linux and macOS are both supported**: terminal and platform code goes in
+  `terminals/` (Ghostty's in `terminals/ghostty/`) or behind `procs.LINUX`; generic
+  code names the terminal, not Ghostty (`terminal_id`, `in_supported_terminal`); tests
+  must pass on both (CI runs macOS too) and never call `osascript`, `gdbus` or
+  `ghostty` (patch `terminals.backend` or `subprocess.run`).
 - The mod must never block work by failing: the guard's `.catch` lets the tool call
   through. What the user answered is another matter: a new tab they chose that fails
   to open, or an answer typed in their own words, refuses the call. `claude plugin validate` requires helpers that take `$` to be top-level
@@ -299,7 +306,7 @@ it needs and never import `cc_ghostty.commands` from library modules.
 - **The mod and the CLI are tested against the same fixtures** (`tests/fixtures/*.ts`,
   JSON after `export default`: a mod test imports only code): the command lines the
   mod and `hooks/hooks.json` run (`cli-forms.ts`), `route`'s output and the watcher's
-  files. `tests/mod/world.ts` refuses a `cc-ghostty` command line that follows no
+  files. `tests/mod/world.ts` refuses a `cc-tty` command line that follows no
   form, `tests/test_contract.py` parses each form and compares what Python writes.
   A command line the mod runs, or a file it reads, changes there first.
 
@@ -374,8 +381,11 @@ Ghostty:
   `/org/gnome/Mutter/IdleMonitor/Core` (ms, keyboard and mouse, Wayland too). A tty's
   atime is no substitute: the kernel updates it at most every few seconds.
 - D-Bus `reload-config` re-reads included files, and the next `split-*` runs the new
-  `command` (through `/bin/sh -c`). AT-SPI lists Ghostty's windows (frames, with an
-  ACTIVE state) in the order of the `window/N` objects, and their tabs in order.
+  `command` (through `/bin/sh -c`). It also takes a `config-file` line added to the
+  main config while Ghostty runs: `setup` needs no restart (the split integration
+  test adds it through the `SessionStart` hook, then splits). AT-SPI lists
+  Ghostty's windows (frames, with an ACTIVE state) in the order of the `window/N`
+  objects, and their tabs in order.
 
 Claude Code:
 
@@ -412,7 +422,7 @@ Claude Code:
   session, as SendMessage does, of its own `CLAUDE_CONFIG_DIR` only: one of another
   config dir is "no live session on this machine has id …". Every session listens on
   `$XDG_RUNTIME_DIR/cc-socks/<pid>.sock`, one folder for every config dir, and a send
-  to `uds:<that path>` (a received `from` address) reaches it: hence `cc-ghostty
+  to `uds:<that path>` (a received `from` address) reaches it: hence `cc-tty
   address`, tried once the id fails (Claude Code 2.1.337). The receiver's
   `session.receive` reads the message with the origin `{ kind: 'peer', plugin }`, the
   plugin's name being the sender's claim, and its text inside an envelope: `Another

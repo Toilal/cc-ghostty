@@ -6,7 +6,7 @@ import type { Engine } from 'claude-code/testing'
 const UNWRITTEN = { value: undefined, version: 0 }
 
 const BAND = {
-  plugin: 'ghostty',
+  plugin: 'cc-tty',
   component: 'AbovePrompt',
   props: {
     hasSurvey: false,
@@ -36,7 +36,7 @@ test('the countdown runs right of the button it switches to, on every surface', 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...BAND, props: { ...BAND.props, bodyColumns: 160 }, surface })
 
-    expect((await ui.find({ type: 'Text', text: /\[ghostty\]/ }))?.text).toBe('[ghostty] ')
+    expect((await ui.find({ type: 'Text', text: /\[cc-tty\]/ }))?.text).toBe('[cc-tty] ')
     expect(await ui.find({ type: 'Button', key: 'forward' })).toBeTruthy()
     expect((await ui.find({ type: 'Text', text: /4s/ }))?.text).toBe(' ⠋ 4s')
     expect((await ui.find({ type: 'Text', text: /web ▶ \(Ctrl →\)/ }))?.props.color).toBe('#DB7758')
@@ -72,7 +72,7 @@ test('the band walks the round back and forth', { options: { band: 'above' } }, 
     expect(await ui.find({ type: 'Button', key: 'back' })).toBeTruthy()
     expect(await ui.find({ type: 'Button', key: 'forward' })).toBeTruthy()
     expect(await ui.find({ type: 'Text', text: /empty prompt/ })).toBeFalsy()
-    expect((await ui.find({ type: 'Text', text: /auto_switch in/ }))?.text).toBe('auto_switch in /plugin, ghostty options')
+    expect((await ui.find({ type: 'Text', text: /auto_switch in/ }))?.text).toBe('auto_switch in /plugin, cc-tty options')
     await ui.unmount()
   }
 })
@@ -166,7 +166,7 @@ test('walked by hand, the band offers to switch again while a session waits', { 
   await ui.unmount()
 })
 
-const MODES = { plugin: 'ghostty', component: 'SessionMode', props: { modes: [] } } as const
+const MODES = { plugin: 'cc-tty', component: 'SessionMode', props: { modes: [] } } as const
 
 test('band hint: the round goes at the right end of the prompt footer, the band away', { options: { band: 'hint' } }, async ($, on) => {
   const trail = { names: ['api', 'web', 'docs'], index: 1, movedAt: 1, byHand: false }

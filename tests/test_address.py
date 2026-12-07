@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import procs, sessions
-from cc_ghostty.cli import main
+from cc_tty import procs, sessions
+from cc_tty.cli import main
 
 
 @pytest.fixture

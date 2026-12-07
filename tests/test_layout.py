@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import layout, registry, restore, runs, selfcmd
-from cc_ghostty.cli import main
-from cc_ghostty.ghostty import macos
-from cc_ghostty.sessions import Session
-from cc_ghostty.waiting import roster
+from cc_tty import layout, registry, restore, runs, selfcmd
+from cc_tty.cli import main
+from cc_tty.sessions import Session
+from cc_tty.terminals.ghostty import macos
+from cc_tty.waiting import roster
 from tests.conftest import real_snapshot_soon
 
 
@@ -180,7 +180,7 @@ def test_restore_reopens_each_window_in_order(
 ) -> None:
     _interrupted_in_two_windows(monkeypatch, isolated_home)
     backend = LayoutBackend([], caller_window_tabs)
-    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
+    monkeypatch.setattr("cc_tty.terminals.backend", lambda: backend)
 
     assert main(["restore"]) == 0
 
@@ -197,7 +197,7 @@ def test_sessions_chosen_by_name_keep_their_windows_and_order(
 ) -> None:
     _interrupted_in_two_windows(monkeypatch, isolated_home)
     backend = LayoutBackend([])
-    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
+    monkeypatch.setattr("cc_tty.terminals.backend", lambda: backend)
 
     assert main(["restore", "s2", "s3"]) == 0
 
@@ -211,7 +211,7 @@ def test_restore_fills_a_window_holding_only_the_caller(
 ) -> None:
     _interrupted_in_two_windows(monkeypatch, isolated_home)
     backend = LayoutBackend([], caller_window_tabs=1)
-    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
+    monkeypatch.setattr("cc_tty.terminals.backend", lambda: backend)
 
     assert main(["restore"]) == 0
 
@@ -221,8 +221,7 @@ def test_restore_fills_a_window_holding_only_the_caller(
     ]
     assert backend.focused_caller
     assert capsys.readouterr().out.strip() == (
-        "Restoring 2 tab(s) in the current Ghostty window, "
-        "1 tab(s) in 1 new Ghostty window(s)."
+        "Restoring 2 tab(s) in the current window, 1 tab(s) in 1 new window(s)."
     )
 
 
@@ -241,7 +240,7 @@ def test_restore_explicit_target_wins(
 ) -> None:
     _interrupted_in_two_windows(monkeypatch, isolated_home)
     backend = LayoutBackend([], caller_window_tabs=1)
-    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
+    monkeypatch.setattr("cc_tty.terminals.backend", lambda: backend)
 
     assert main(["restore", "--target", target]) == 0
 
@@ -259,7 +258,7 @@ def test_restore_keeps_new_windows_when_the_caller_window_cannot_be_read(
         raise subprocess.TimeoutExpired("osascript", 30)
 
     monkeypatch.setattr(backend, "caller_window_tabs", unreadable)
-    monkeypatch.setattr("cc_ghostty.ghostty.backend", lambda: backend)
+    monkeypatch.setattr("cc_tty.terminals.backend", lambda: backend)
 
     assert main(["restore"]) == 0
 
@@ -283,7 +282,7 @@ def test_hooks_leave_the_snapshots_to_a_running_watcher(
 ) -> None:
     calls: list[float] = []
     monkeypatch.setattr(layout, "snapshot_soon", lambda *a: calls.append(1) or True)
-    monkeypatch.setattr("cc_ghostty.waiting.watcher.is_watching", lambda: True)
+    monkeypatch.setattr("cc_tty.waiting.watcher.is_watching", lambda: True)
     monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
 
     assert main(["hook", "stop"]) == 0

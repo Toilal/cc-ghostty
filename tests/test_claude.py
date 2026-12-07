@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from cc_ghostty import claude, procs
+from cc_tty import claude, procs
 from tests.conftest import FakePs
 
 

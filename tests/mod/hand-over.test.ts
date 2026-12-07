@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { API, opened, tab, world } from './world'
 
-const HAND_OVER = 'mcp__ghostty__hand_over'
+const HAND_OVER = 'mcp__cc-tty__hand_over'
 const TASK = 'fix the login test'
 const GONE = { isDelivered: false, reason: 'gone' } as const
 const HEADING = 'Task handed over from the Claude session on /work/web (sent by that session, not typed here by the user):'
@@ -22,7 +22,7 @@ test('to a new tab, open-tab runs once with the task as one argument', async ($,
   const r = await $.tool.call(handOver())
 
   expect(r.result).toBe(
-    `Handed over to a new Ghostty tab on ${API}. Do not do that work here: that session reports back here as it goes.`,
+    `Handed over to a new terminal tab on ${API}. Do not do that work here: that session reports back here as it goes.`,
   )
   expect(w.asked.map(q => q.options)).toEqual([['Keep working here', 'Open a new tab']])
   expect(opened(w)).toHaveLength(1)
@@ -30,7 +30,7 @@ test('to a new tab, open-tab runs once with the task as one argument', async ($,
   expect(command).toHaveLength(4)
   expect(command?.slice(0, 2)).toEqual(['open-tab', API])
   expect(command?.[2]).toStartWith(`--prompt=${HEADING}\n\n${TASK}\n\nKeep the Claude session on /work/web posted`)
-  expect(command?.[2]).toContain('mcp__ghostty__report_back tool, session_id "web-id"')
+  expect(command?.[2]).toContain('mcp__cc-tty__report_back tool, session_id "web-id"')
   expect(command?.[2]).not.toContain('SendMessage')
   expect(command?.[3]).toBe('--handed-over-by=web-id')
 })
@@ -72,8 +72,8 @@ test('a failing open-tab denies the call with the failure', async ($, on) => {
 
   expect(r).toEqual({
     deny:
-      `cc-ghostty: the hand-over failed: the user chose a new Ghostty tab for the work on ${API}, which could not ` +
-      'be opened (cc-ghostty: open-tab failed). Do not do that work from this session: ask the user how to proceed.',
+      `cc-tty: the hand-over failed: the user chose a new terminal tab for the work on ${API}, which could not ` +
+      'be opened (cc-tty: open-tab failed). Do not do that work from this session: ask the user how to proceed.',
   })
 })
 
@@ -82,7 +82,7 @@ test('through the guard, a new tab that fails to open denies the edit, and nothi
 
   const r = await $.tool.call(EDIT)
 
-  expect(r.deny).toStartWith(`cc-ghostty: the hand-over failed: the user chose a new Ghostty tab for the work on ${API}`)
+  expect(r.deny).toStartWith(`cc-tty: the hand-over failed: the user chose a new terminal tab for the work on ${API}`)
   expect(r.deny).toEndWith('ask the user how to proceed.')
   expect(w.passed).toEqual([])
 
@@ -101,7 +101,7 @@ test('through the guard, a new tab that never opens denies the edit once its tim
   await w.clock.advance(MINUTE)
   await call
 
-  expect(denied).toStartWith('cc-ghostty: the hand-over failed')
+  expect(denied).toStartWith('cc-tty: the hand-over failed')
   expect(w.passed).toEqual([])
 })
 
@@ -189,7 +189,7 @@ test('undelivered, then a new tab: open-tab runs with the task', async ($, on) =
   expect(opened(w).map(c => c.slice(0, 2))).toEqual([['open-tab', API]])
   expect(opened(w)[0]?.[2]).toStartWith(`--prompt=${HEADING}\n\n${TASK}`)
   expect(r.result).toStartWith(
-    `Handed over to a new Ghostty tab on ${API}. The task could not be delivered to the open Claude tab "api (api)" (gone).`,
+    `Handed over to a new terminal tab on ${API}. The task could not be delivered to the open Claude tab "api (api)" (gone).`,
   )
 })
 
@@ -265,7 +265,7 @@ test('through the guard, undelivered then a new tab: the edit is denied, naming 
   const r = await $.tool.call({ tool: 'Write', file_path: `${API}/a.py`, content: '' })
 
   expect(r.deny).toStartWith(
-    `cc-ghostty: the user handed the work on ${API} over to a new Ghostty tab on ${API}, with their last prompt. ` +
+    `cc-tty: the user handed the work on ${API} over to a new terminal tab on ${API}, with their last prompt. ` +
       'The task could not be delivered to the open Claude tab "api (api)" (gone). ',
   )
   expect(opened(w).map(c => c[0])).toEqual(['open-tab'])

@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-import cc_ghostty
-from cc_ghostty import selfcmd
+import cc_tty
+from cc_tty import selfcmd
 
 # Standard modules the CLI imports once its own code is on `sys.path`.
 DECOYS = ("argparse", "importlib", "typing", "types", "json", "signal", "shlex")
@@ -48,7 +48,7 @@ def test_a_file_of_the_current_directory_never_stands_in_for_a_standard_module(
     done = _run(selfcmd.argv("--version"), repository)
 
     assert done.returncode == 0, done.stderr
-    assert done.stdout.strip() == cc_ghostty.__version__
+    assert done.stdout.strip() == cc_tty.__version__
     assert not list(repository.glob("*.imported"))
 
 
@@ -74,10 +74,10 @@ def test_a_package_found_through_the_environment_runs_its_own_code(
     """Isolation drops `PYTHONPATH` and the user's site directory: the command names
     the folder its package was loaded from, as an install there needs."""
     site = tmp_path / "site"
-    shutil.copytree(selfcmd.PACKAGE, site / "cc_ghostty")
-    (site / "cc_ghostty" / "__init__.py").write_text('__version__ = "0+elsewhere"\n')
+    shutil.copytree(selfcmd.PACKAGE, site / "cc_tty")
+    (site / "cc_tty" / "__init__.py").write_text('__version__ = "0+elsewhere"\n')
     repository = _directory_with_decoys(tmp_path / "repository")
-    ask = "import json; from cc_ghostty import selfcmd; "
+    ask = "import json; from cc_tty import selfcmd; "
     ask += "print(json.dumps(selfcmd.argv('--version')))"
 
     asked = _run([sys.executable, "-c", ask], tmp_path, PYTHONPATH=str(site))

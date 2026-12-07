@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from cc_ghostty import (
+from cc_tty import (
     claude,
     locks,
     procs,
@@ -26,8 +26,8 @@ from cc_ghostty import (
     sessions,
     state,
 )
-from cc_ghostty.cli import main
-from cc_ghostty.commands import exec_run
+from cc_tty.cli import main
+from cc_tty.commands import exec_run
 from tests.conftest import FakeClock
 
 
@@ -36,8 +36,8 @@ def _exec_run(run_id: str) -> list[str]:
     the test's own stub does not reach the child."""
     code = (
         f"import sys; sys.path.insert(0, {str(selfcmd.SRC)!r}); "
-        "from cc_ghostty import runs; runs.settle_later = lambda: None; "
-        f"from cc_ghostty.cli import main; sys.exit(main(['exec-run', {run_id!r}]))"
+        "from cc_tty import runs; runs.settle_later = lambda: None; "
+        f"from cc_tty.cli import main; sys.exit(main(['exec-run', {run_id!r}]))"
     )
     return [sys.executable, "-I", "-c", code]
 
@@ -77,7 +77,7 @@ def test_a_command_that_exits_ends_deliberately(isolated_home: Path) -> None:
 
 
 @pytest.mark.spawns
-def test_the_command_knows_it_runs_in_a_tab_cc_ghostty_opened(
+def test_the_command_knows_it_runs_in_a_tab_cc_tty_opened(
     isolated_home: Path,
 ) -> None:
     record = runs.create(
@@ -400,7 +400,7 @@ def test_restore_restarts_a_command_tab(
         def caller_window_tabs(self) -> int | None:
             return None
 
-    monkeypatch.setattr("cc_ghostty.ghostty.backend", Backend)
+    monkeypatch.setattr("cc_tty.terminals.backend", Backend)
 
     assert main(["restore"]) == 0
 
@@ -506,13 +506,13 @@ def test_a_tab_gone_with_no_end_then_reopened_stays_interrupted_until_it_starts(
     lost_at = time.time() - 3600
     record = runs.create("command", isolated_home, "npm run dev", "dev")
     record.pid, record.lost_at = DEAD_PID, lost_at
-    record.ghostty_pid, record.ghostty_start = os.getpid(), "1"
+    record.terminal_pid, record.terminal_start = os.getpid(), "1"
 
     record.reopen()
 
     assert record.interrupted
     assert (record.ended_at, record.end_reason) == (lost_at, runs.INTERRUPTED)
-    assert (record.pid, record.lost_at, record.ghostty_pid) == (None, None, None)
+    assert (record.pid, record.lost_at, record.terminal_pid) == (None, None, None)
     assert record.awaited
 
 
@@ -599,11 +599,9 @@ def test_find_prefers_the_tab_still_running_its_command(isolated_home: Path) -> 
 def test_a_command_tab_s_bash_has_the_command_in_its_history(
     isolated_home: Path,
 ) -> None:
-    from cc_ghostty.commands.exec_run import shell_with_history
-
     (isolated_home / ".bash_history").write_text("echo before\n")
     (isolated_home / ".bashrc").write_text("HISTFILE=$HOME/.bash_history\n")
-    argv, env = shell_with_history("/bin/bash", "npm run dev -- --port 3000")
+    argv, env = exec_run.shell_after("/bin/bash", "npm run dev -- --port 3000", "dev")
 
     done = subprocess.run(
         [*argv, "-i"],
@@ -619,24 +617,155 @@ def test_a_command_tab_s_bash_has_the_command_in_its_history(
 
 
 def test_a_command_tab_s_zsh_relays_to_the_user_s_rc_files(isolated_home: Path) -> None:
-    from cc_ghostty.commands import exec_run
-
-    argv, env = exec_run.shell_with_history("/usr/bin/zsh", "make serve")
+    argv, env = exec_run.shell_after("/usr/bin/zsh", "make serve", "serve")
 
     assert argv == ["/usr/bin/zsh"]
-    assert env["CC_GHOSTTY_HISTORY"] == "make serve"
+    assert env["CC_TTY_HISTORY"] == "make serve"
     zdotdir = Path(env["ZDOTDIR"])
     assert (zdotdir / ".zshrc").read_text() == exec_run.ZSHRC
-    assert env["CC_GHOSTTY_ZDOTDIR"] == ""
+    assert env["CC_TTY_ZDOTDIR"] == ""
 
 
 def test_another_shell_is_left_as_is() -> None:
-    from cc_ghostty.commands.exec_run import shell_with_history
+    argv, env = exec_run.shell_after("/bin/dash", "make serve", "serve")
 
-    argv, env = shell_with_history("/usr/bin/fish", "make serve")
+    assert argv == ["/bin/dash"]
+    assert "CC_TTY_HISTORY" not in env
+    assert "CC_TTY_TITLE" not in env
 
-    assert argv == ["/usr/bin/fish"]
-    assert "CC_GHOSTTY_HISTORY" not in env
+
+def test_fish_gets_the_title_once_its_config_is_read() -> None:
+    argv, env = exec_run.shell_after("/usr/bin/fish", "make serve", "serve\x1b]2;x")
+
+    assert argv == ["/usr/bin/fish", "-C", exec_run.FISH_INIT]
+    assert env["CC_TTY_TITLE"] == "serve]2;x"
+
+
+def _titles(argv: list[str], env: dict[str, str], lines: list[str]) -> list[str]:
+    """The titles a shell gives its terminal as `lines` are typed, each once the
+    prompt (`READY`) is back."""
+    import pty
+    import re
+    import select
+
+    master, slave = pty.openpty()
+    shell = subprocess.Popen(argv, env=env, stdin=slave, stdout=slave, stderr=slave)
+    os.close(slave)
+    out = b""
+
+    def prompts(count: int) -> None:
+        nonlocal out
+        deadline = time.monotonic() + 10
+        while out.count(b"READY") < count and time.monotonic() < deadline:
+            if select.select([master], [], [], 0.1)[0]:
+                try:
+                    out += os.read(master, 4096)
+                except OSError:
+                    return
+        # The rest of the prompt, drawn after the marker.
+        while select.select([master], [], [], 0.2)[0]:
+            try:
+                out += os.read(master, 4096)
+            except OSError:
+                return
+
+    prompts(1)
+    for count, line in enumerate(lines, start=2):
+        os.write(master, line.encode() + b"\r")
+        prompts(count)
+    os.write(master, b"exit\r")
+    # Read on until the shell is gone: macOS's small pty buffer, once full, would
+    # block it before it reads `exit`.
+    deadline = time.monotonic() + 10
+    while shell.poll() is None and time.monotonic() < deadline:
+        if select.select([master], [], [], 0.1)[0]:
+            try:
+                if not os.read(master, 4096):
+                    break
+            except OSError:
+                break
+    shell.wait(timeout=10)
+    os.close(master)
+    titles = re.findall(rb"\x1b\][02];([^\x07]*)\x07", out)
+    return [title.decode() for title in titles]
+
+
+def _changes(titles: list[str]) -> list[str]:
+    """The titles one after the other, a title drawn again in a row counted once."""
+    return [t for i, t in enumerate(titles) if i == 0 or t != titles[i - 1]]
+
+
+TYPED = ["make serve", "", "git status --short --branch", "echo done"]
+TITLES = [
+    "■ serve",
+    "▶ serve",
+    "■ serve",
+    "■ serve",
+    "▶ git status --short",
+    "■ serve",
+    "▶ echo done",
+    "■ serve",
+]
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash")
+def test_a_stopped_command_tab_s_bash_keeps_its_title(isolated_home: Path) -> None:
+    # Ubuntu's prompt titles the terminal itself. The marker comes from
+    # PROMPT_COMMAND: bash 3.2's readline (macOS) draws PS1 again at each key typed.
+    (isolated_home / ".bashrc").write_text(
+        "PROMPT_COMMAND='printf READY'\n"
+        "PS1='\\[\\e]0;\\u@\\h: \\w\\a\\]$ '\nmake() { :; }\n"
+    )
+    argv, env = exec_run.shell_after(shutil.which("bash") or "", "make serve", "serve")
+
+    titles = [t for t in _titles(argv, env, TYPED) if "@" not in t]
+
+    assert _changes(titles) == _changes(TITLES)
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash")
+def test_a_debug_trap_of_the_user_s_own_is_left_alone(isolated_home: Path) -> None:
+    (isolated_home / ".bashrc").write_text(
+        "PS1='READY$ '\ntrap 'echo -n' DEBUG\nmake() { :; }\n"
+    )
+    argv, env = exec_run.shell_after(shutil.which("bash") or "", "make serve", "serve")
+
+    assert set(_titles(argv, env, TYPED)) == {"■ serve"}
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(shutil.which("zsh") is None, reason="no zsh")
+def test_a_stopped_command_tab_s_zsh_keeps_its_title(isolated_home: Path) -> None:
+    # A prompt that titles the terminal at each prompt and command, as Oh My Zsh does.
+    (isolated_home / ".zshrc").write_text(
+        "PROMPT='READY%% '\nmake() { :; }\n"
+        "precmd() { print -n $'\\e]2;own\\a' }\n"
+        "preexec() { print -n $'\\e]2;own\\a' }\n"
+    )
+    argv, env = exec_run.shell_after(shutil.which("zsh") or "", "make serve", "serve")
+
+    titles = [t for t in _titles(argv, env, TYPED) if t != "own"]
+
+    assert titles == TITLES
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(shutil.which("fish") is None, reason="no fish")
+def test_a_stopped_command_tab_s_fish_keeps_its_title(isolated_home: Path) -> None:
+    config = isolated_home / ".config" / "fish" / "config.fish"
+    config.parent.mkdir(parents=True)
+    config.write_text(
+        "function fish_prompt; echo -n 'READY> '; end\nfunction make; end\n"
+    )
+    argv, env = exec_run.shell_after(shutil.which("fish") or "", "make serve", "serve")
+
+    titles = _titles(argv, env, TYPED)
+
+    assert titles[-1:] == ["■ serve"]
+    assert "▶ serve" in titles
+    assert "▶ git status --short" in titles
 
 
 BAD_IDS = ["../outside", "nested/inside", "..", ""]
@@ -706,7 +835,7 @@ def test_a_record_naming_another_file_as_its_run_reads_as_absent(
     assert str(path) in state.rejected_log().read_text()
 
 
-def test_the_run_ids_cc_ghostty_gives_name_a_record(isolated_home: Path) -> None:
+def test_the_run_ids_cc_tty_gives_name_a_record(isolated_home: Path) -> None:
     record = runs.create("command", isolated_home, "true")
 
     assert state.is_id(record.run_id)
@@ -850,7 +979,7 @@ def _login_shell(kind: str, directory: Path) -> str:
 def test_a_prompt_reaches_claude_as_one_argument_whatever_the_login_shell(
     monkeypatch: pytest.MonkeyPatch, isolated_home: Path, kind: str
 ) -> None:
-    from cc_ghostty import delegate
+    from cc_tty import delegate
 
     monkeypatch.setattr(claude, "executable", lambda: str(_recorder(isolated_home)))
     line = delegate.claude_command(isolated_home, "it's \\' api")

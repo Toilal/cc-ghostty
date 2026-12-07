@@ -7,20 +7,20 @@ from types import SimpleNamespace
 
 import pytest
 
-from cc_ghostty import (
+from cc_tty import (
     __version__,
     attention,
-    ghostty,
     idle,
     procs,
     registry,
     runs,
     sessions,
+    terminals,
 )
-from cc_ghostty.cli import main
-from cc_ghostty.commands import doctor
-from cc_ghostty.ghostty import a11y, linux, macos
-from cc_ghostty.waiting import files
+from cc_tty.cli import main
+from cc_tty.commands import doctor
+from cc_tty.terminals.ghostty import a11y, linux, macos
+from cc_tty.waiting import files
 from tests.conftest import write_account
 
 EMAIL = "jane.doe@example.com"
@@ -62,11 +62,9 @@ def machine(monkeypatch: pytest.MonkeyPatch) -> Machine:
         linux, "accessible_windows", lambda with_tabs=True: found.windows
     )
     monkeypatch.setattr(a11y, "unreachable", lambda: found.a11y_unreachable)
-    monkeypatch.setattr(ghostty, "backend", linux.LinuxBackend)
+    monkeypatch.setattr(terminals, "backend", linux.LinuxBackend)
     monkeypatch.setattr(idle, "seconds", lambda: found.idle)
-    monkeypatch.setattr(
-        "cc_ghostty.waiting.watcher.is_watching", lambda: found.watching
-    )
+    monkeypatch.setattr("cc_tty.waiting.watcher.is_watching", lambda: found.watching)
     monkeypatch.setattr(sessions, "live", lambda: found.live)
     monkeypatch.setattr(procs, "is_alive", lambda pid, start=None: True)
     return found
@@ -79,7 +77,7 @@ def _check(label: str) -> doctor.Check:
 
 
 def _session(
-    session_id: str, in_ghostty: bool = True, name: str | None = "api"
+    session_id: str, in_supported_terminal: bool = True, name: str | None = "api"
 ) -> sessions.Session:
     return sessions.Session(
         session_id=session_id,
@@ -89,8 +87,8 @@ def _session(
         account=None,
         config_dir=None,
         repo="/work/api",
-        ghostty_surface_id="0x1" if in_ghostty else None,
-        in_ghostty=in_ghostty,
+        terminal_id="0x1" if in_supported_terminal else None,
+        in_supported_terminal=in_supported_terminal,
     )
 
 
@@ -130,7 +128,7 @@ def test_a_config_dir_outside_the_home_is_printed_as_is(
 ) -> None:
     elsewhere = tmp_path / "accounts" / "work"
     elsewhere.mkdir(parents=True)
-    monkeypatch.setenv("CC_GHOSTTY_CONFIG_DIRS", str(elsewhere))
+    monkeypatch.setenv("CC_TTY_CONFIG_DIRS", str(elsewhere))
 
     _, out = _doctor(capsys)
 
@@ -263,21 +261,25 @@ def test_no_idle_time_warns_only_with_auto_switch_on(machine: Machine) -> None:
 
 
 def test_the_watcher(machine: Machine) -> None:
-    files.write_running(files.Running(__version__, "/opt/cc_ghostty", 1, None))
+    files.write_running(files.Running(__version__, "/opt/cc_tty", 1, None))
     assert _check("watcher").status == doctor.OK
     machine.watching = False
     assert _check("watcher").status == doctor.OK
-    machine.live = [_session("s1"), _session("s2"), _session("s3", in_ghostty=False)]
+    machine.live = [
+        _session("s1"),
+        _session("s2"),
+        _session("s3", in_supported_terminal=False),
+    ]
 
     check = _check("watcher")
 
     assert check.status == doctor.WARN
-    assert "not running though 2 session(s) run in Ghostty" in check.detail
-    assert "`cc-ghostty waiting log`" in check.detail
+    assert "not running though 2 session(s) run in the terminal" in check.detail
+    assert "`cc-tty waiting log`" in check.detail
 
 
 def test_the_watcher_s_version_shows(machine: Machine) -> None:
-    files.write_running(files.Running(__version__, "/opt/cc_ghostty", 1, None))
+    files.write_running(files.Running(__version__, "/opt/cc_tty", 1, None))
 
     check = _check("watcher")
 
@@ -290,16 +292,16 @@ def test_the_watcher_s_version_shows(machine: Machine) -> None:
 @pytest.mark.parametrize(
     ("version", "told"),
     [
-        ("0.0.1", "running, version 0.0.1; this cc-ghostty is {}: replaced once"),
-        ("999.0.0", "running, version 999.0.0; this cc-ghostty is {}: the later one"),
-        (None, "does not tell its own (0.8.0 or before); this cc-ghostty is {}: repl"),
+        ("0.0.1", "running, version 0.0.1; this cc-tty is {}: replaced once"),
+        ("999.0.0", "running, version 999.0.0; this cc-tty is {}: the later one"),
+        (None, "does not tell its own (0.8.0 or before); this cc-tty is {}: repl"),
     ],
 )
 def test_a_watcher_of_another_version_warns(
     machine: Machine, version: str | None, told: str
 ) -> None:
     if version is not None:
-        files.write_running(files.Running(version, "/opt/cc_ghostty", 1, None))
+        files.write_running(files.Running(version, "/opt/cc_tty", 1, None))
 
     check = _check("watcher")
 
@@ -348,7 +350,7 @@ def test_sessions_matched_to_their_tabs_are_counted(machine: Machine) -> None:
     machine.live = [
         _session("s1", name="api"),
         _session("s2", name="web"),
-        _session("s3", in_ghostty=False, name="docs"),
+        _session("s3", in_supported_terminal=False, name="docs"),
     ]
     _tabs_shown(machine, "✳ api", "◐ web", "vim")
 
@@ -435,13 +437,13 @@ def test_tabs_that_cannot_be_read_are_not_matched(machine: Machine) -> None:
 def test_tabs_are_not_read_without_a_session_in_ghostty(
     machine: Machine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    machine.live = [_session("s1", in_ghostty=False)]
-    monkeypatch.setattr(ghostty, "backend", lambda: pytest.fail("Ghostty asked"))
+    machine.live = [_session("s1", in_supported_terminal=False)]
+    monkeypatch.setattr(terminals, "backend", lambda: pytest.fail("Ghostty asked"))
 
     check = _check("tabs")
 
     assert check.status == doctor.OK
-    assert check.detail == "no session in Ghostty to match"
+    assert check.detail == "no session in the terminal to match"
 
 
 def test_on_macos_the_tabs_are_read_by_the_script_that_leaves_ghostty_closed(
@@ -455,7 +457,7 @@ def test_on_macos_the_tabs_are_read_by_the_script_that_leaves_ghostty_closed(
         return "1\t✳ api\n1\t◐ web\n2\tvim"
 
     monkeypatch.setattr(macos, "osascript", osascript)
-    monkeypatch.setattr(ghostty, "backend", macos.MacOSBackend)
+    monkeypatch.setattr(terminals, "backend", macos.MacOSBackend)
 
     check = _check("tabs")
 
@@ -475,7 +477,7 @@ def test_sessions_on_another_plugin_version_warn(machine: Machine) -> None:
 
     assert check.status == doctor.WARN
     assert check.detail == (
-        f"this cc-ghostty is {__version__}, 2 session(s) run plugin 0.0.1"
+        f"this cc-tty is {__version__}, 2 session(s) run plugin 0.0.1"
     )
 
 

@@ -1,16 +1,16 @@
 ---
 name: tab
-description: "Open a Ghostty tab or window on a project, running a new Claude session or a command: 'open api in a new tab', 'new window for web', 'run the dev server in a tab', 'each project in its own tab'. For a pane, the split skill."
+description: "Open a terminal tab or window on a project, running a new Claude session or a command: 'open api in a new tab', 'new window for web', 'run the dev server in a tab', 'each project in its own tab'. For a pane, the split skill."
 argument-hint: "[PROJECT_OR_DIRECTORY] [--window] [--prompt TEXT | --run COMMAND] [--name NAME] [--pane-run COMMAND]"
-allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty ps:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty focus:*)"]
+allowed-tools: ["Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-tty ps:*)", "Bash(python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-tty focus:*)"]
 ---
 
 # Open a tab or a window
 
-The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty` (written `cc-ghostty` below).
+The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-tty` (written `cc-tty` below).
 
 ```
-cc-ghostty open-tab [DIRECTORY] [--window] [--prompt TEXT | --run COMMAND] [--name NAME]
+cc-tty open-tab [DIRECTORY] [--window] [--prompt TEXT | --run COMMAND] [--name NAME]
                     [--pane-run COMMAND [--pane-name NAME] [--pane-direction right|down|left|up]
                                         [--pane-beside tab|previous|NAME]]...
 ```
@@ -20,7 +20,7 @@ cc-ghostty open-tab [DIRECTORY] [--window] [--prompt TEXT | --run COMMAND] [--na
 - `--run "COMMAND"`: runs that shell command instead (dev server, logs, tests), in a tab
   titled `▶ NAME`; `--name` names it (default: the command).
 - DIRECTORY defaults to the current directory.
-- `--window`: the same, in the first tab of a new Ghostty window, when the user asks
+- `--window`: the same, in the first tab of a new window, when the user asks
   for a window ("new window for web", "nouvelle fenêtre"); `--pane-run` too, for a
   pane in it.
 - `--pane-run "COMMAND"`: also opens, inside the new tab, a pane running that command.
@@ -40,11 +40,11 @@ on the right"), open every tab complete before the next one:
    `package.json`…), and name it after the repository and its role (`api-server`).
    Do not leave the pane to the new session's `--prompt`: sessions would split in
    their own time, in any order.
-2. Open them all with one plan, in the order given: write the JSON to `cc-ghostty
+2. Open them all with one plan, in the order given: write the JSON to `cc-tty
    open-tabs -` on stdin (a heredoc). Each tab opens, then its panes, before the next.
 
    ```
-   cc-ghostty open-tabs - <<'EOF'
+   cc-tty open-tabs - <<'EOF'
    [
      {"dir": "/abs/path/api", "panes": [{"run": "python3 -m api", "name": "api-server"}]},
      {"dir": "/abs/path/web", "panes": [{"run": "npm run dev", "name": "web-server"},
@@ -63,7 +63,7 @@ on the right"), open every tab complete before the next one:
 
 When the user names a project rather than a path:
 
-1. Check the running sessions first: `cc-ghostty ps --json` (their `repo` and `cwd`).
+1. Check the running sessions first: `cc-tty ps --json` (their `repo` and `cwd`).
 2. Else look where the user keeps their projects: beside the current repository and
    beside each running session's `repo`, in the folders holding them (PARENT below,
    each one once):
@@ -83,10 +83,10 @@ When the user names a project rather than a path:
 
 ## After opening
 
-Say in one line what opened and its name. On `cc-ghostty: Ghostty cannot be driven
+Say in one line what opened and its name. On `cc-tty: the terminal cannot be driven
 here: …`, nothing opened: tell the user what is missing, and offer the command to run
 by hand (the same call with `--dry-run` prints it). If a session already runs on that project
-(`cc-ghostty ps --repo DIRECTORY`), say so and offer `cc-ghostty focus NAME` instead of
+(`cc-tty ps --repo DIRECTORY`), say so and offer `cc-tty focus NAME` instead of
 a second session, unless the user asked for a new one.
 
 Every tab opened this way, a new window's included, is remembered: a crash does not lose it (restore skill), and

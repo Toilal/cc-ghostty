@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "cc-ghostty"
+name = "cc-tty"
 version = "0.11.2"
 description = "Claude Code in Ghostty: every session one key away, one repository per session, restored after a crash"
 readme = "README.md"
@@ -28,14 +28,14 @@ classifiers = [
 dependencies = []
 
 [project.scripts]
-cc-ghostty = "cc_ghostty.cli:main"
+cc-tty = "cc_tty.cli:main"
 
 [project.urls]
-Homepage = "https://toilal.github.io/cc-ghostty/"
-Repository = "https://github.com/Toilal/cc-ghostty"
-Documentation = "https://github.com/Toilal/cc-ghostty/tree/main/docs"
-Changelog = "https://github.com/Toilal/cc-ghostty/blob/main/CHANGELOG.md"
-Issues = "https://github.com/Toilal/cc-ghostty/issues"
+Homepage = "https://toilal.github.io/cc-tty/"
+Repository = "https://github.com/Toilal/cc-tty"
+Documentation = "https://github.com/Toilal/cc-tty/tree/main/docs"
+Changelog = "https://github.com/Toilal/cc-tty/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Toilal/cc-tty/issues"
 
 [dependency-groups]
 lint = [
@@ -68,7 +68,7 @@ site = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["plugin/src/cc_ghostty"]
+packages = ["plugin/src/cc_tty"]
 
 # Ahead of any index from a contributor's own uv config: the lock file resolves
 # against PyPI only.
@@ -77,12 +77,14 @@ name = "pypi"
 url = "https://pypi.org/simple"
 
 [tool.semantic_release]
-# Stay on the 0.x line: without this, the first release is forced to 1.0.0.
+# Stay on the 0.x line: without these, the first release is forced to 1.0.0, and a
+# breaking change jumps to it; on 0.x, it bumps the minor version.
 allow_zero_version = true
+major_on_zero = false
 # Claude Code caches an installed plugin by the version in plugin.json: a release that
 # does not bump it never reaches the users of the plugin.
 version_variables = [
-    "plugin/src/cc_ghostty/__init__.py:__version__",
+    "plugin/src/cc_tty/__init__.py:__version__",
     "plugin/.claude-plugin/plugin.json:version",
 ]
 version_toml = ["pyproject.toml:project.version"]
@@ -155,7 +157,7 @@ markers = [
 ]
 
 [tool.coverage.run]
-source_pkgs = ["cc_ghostty"]
+source_pkgs = ["cc_tty"]
 branch = true
 # Measure the children too: `exec-run` runs in one, and ends in `os.execvpe`.
 patch = ["subprocess", "execv"]

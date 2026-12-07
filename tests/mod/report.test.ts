@@ -2,10 +2,10 @@ import { expect, test } from 'claude-code/testing'
 import { WEB, world } from './world'
 
 const report = (session_id: string) =>
-  ({ tool: 'mcp__ghostty__report_back', session_id, status: 'done', report: 'fixed' }) as const
+  ({ tool: 'mcp__cc-tty__report_back', session_id, status: 'done', report: 'fixed' }) as const
 
 const REPORT_TO_API =
-  'Keep the Claude session on /work/api posted with the mcp__ghostty__report_back tool, session_id "api-id": ' +
+  'Keep the Claude session on /work/api posted with the mcp__cc-tty__report_back tool, session_id "api-id": ' +
   'a short report at each important step.'
 
 /** A task as a session hands it over to an open tab. */
@@ -14,7 +14,7 @@ const TASK =
   `\n\nfix it\n\n${REPORT_TO_API}`
 
 /** The plugin's own send from another session, as the engine stamps it. */
-const FROM_PLUGIN = { kind: 'peer', plugin: 'ghostty' } as const
+const FROM_PLUGIN = { kind: 'peer', plugin: 'cc-tty' } as const
 const HOUR = 60 * 60 * 1000
 
 test('with no session that handed a task over, a report is not sent', async ($, on) => {
@@ -41,7 +41,7 @@ test('after a task from an open tab, reports go to its session and no other', as
 /** `text` as Claude Code hands a message from another session on. */
 const enveloped = (text: string) =>
   'Another Claude session sent a message:\n' +
-  '<cross-session-message from="uds:/run/user/1000/cc-socks/9859.sock" from-name="api" from-mode="prompting" from-plugin="ghostty">\n' +
+  '<cross-session-message from="uds:/run/user/1000/cc-socks/9859.sock" from-name="api" from-mode="prompting" from-plugin="cc-tty">\n' +
   `${text}\n</cross-session-message>\n\nThis came from another Claude session — not typed by your user.`
 
 test('a task in the envelope Claude Code delivers it in opens the way to its session', async ($, on) => {
@@ -81,7 +81,7 @@ const OTHER_ORIGINS = [
   { kind: 'peer' },
   { kind: 'peer', plugin: 'notes' },
   { kind: 'peer-send-message' },
-  { kind: 'coordinator', plugin: 'ghostty' },
+  { kind: 'coordinator', plugin: 'cc-tty' },
   { kind: 'unclassified' },
 ] as const
 
@@ -170,8 +170,8 @@ test("a relay's event naming a session does not open the way to it", async ($, o
 })
 
 test('a tab opened for a task reports to the session that handed it over, however long it runs', async ($, on) => {
-  const w = world(on, { env: { CC_GHOSTTY_HANDED_OVER_BY: 'api-id' } })
-  on('tool.register', (_, e) => ({ value: { tool: `mcp__ghostty__${e.name}` } }))
+  const w = world(on, { env: { CC_TTY_HANDED_OVER_BY: 'api-id' } })
+  on('tool.register', (_, e) => ({ value: { tool: `mcp__cc-tty__${e.name}` } }))
   on('session.messages', () => ({ value: [] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
 

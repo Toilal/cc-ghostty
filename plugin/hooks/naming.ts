@@ -1,4 +1,4 @@
-/* A new session named after its repository (`cc-ghostty auto-name`), through
+/* A new session named after its repository (`cc-tty auto-name`), through
  * `/rename`. */
 
 import type { EngineInterface } from 'claude-code'

@@ -1,52 +1,63 @@
-# <img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/plugin/icon.png" alt="" width="40" align="top"> [cc-ghostty](https://toilal.github.io/cc-ghostty/)
+# <img src="https://raw.githubusercontent.com/Toilal/cc-tty/develop/plugin/icon.png" alt="" width="40" align="top"> [cc-tty](https://toilal.github.io/cc-tty/)
 
-**Your Claude Code sessions, at home in [Ghostty](https://ghostty.org).**
+**Your Claude Code sessions, at home in your terminal.** [Ghostty](https://ghostty.org) is the reference terminal.
 
-[![PyPI](https://img.shields.io/pypi/v/cc-ghostty?cacheSeconds=3600)](https://pypi.org/project/cc-ghostty/)
-[![Python](https://img.shields.io/pypi/pyversions/cc-ghostty?cacheSeconds=3600)](https://pypi.org/project/cc-ghostty/)
-[![CI](https://github.com/Toilal/cc-ghostty/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Toilal/cc-ghostty/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Toilal/cc-ghostty/blob/main/LICENSE)
+[![PyPI](https://img.shields.io/pypi/v/cc-tty?cacheSeconds=3600)](https://pypi.org/project/cc-tty/)
+[![Python](https://img.shields.io/pypi/pyversions/cc-tty?cacheSeconds=3600)](https://pypi.org/project/cc-tty/)
+[![CI](https://github.com/Toilal/cc-tty/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/Toilal/cc-tty/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/Toilal/cc-tty/blob/main/LICENSE)
 
-[![cc-ghostty at work: one prompt opens every tab, a task goes to its repository's session, Ctrl and the arrows walk the sessions](https://toilal.github.io/cc-ghostty/media/cc-ghostty-demo.gif)](https://toilal.github.io/cc-ghostty/)
+[![cc-tty at work: one prompt opens every tab, a task goes to its repository's session, Ctrl and the arrows walk the sessions](https://toilal.github.io/cc-tty/media/cc-tty-demo.gif)](https://toilal.github.io/cc-tty/)
 
 *One prompt opens every tab; a task goes to its repository's session; Ctrl and the
 arrows walk the sessions, follow those at work and answer the one that asks
-([MP4](https://toilal.github.io/cc-ghostty/media/cc-ghostty-demo.mp4)).*
+([MP4](https://toilal.github.io/cc-tty/media/cc-tty-demo.mp4)).*
 
-You run a dozen Claude Code sessions in Ghostty, one per tab, one per repository, all
-at work at once. Which one is asking you something? Which one is done? cc-ghostty
+You run a dozen Claude Code sessions in your terminal, one per tab, one per repository, all
+at work at once. Which one is asking you something? Which one is done? cc-tty
 lists them all under your prompt, a dot each in its state's color, and takes you to
 the one that needs you in one key. Each session stays on its own repository, tabs and
-dev servers open from one prompt, and when Ghostty crashes, they all come back.
+dev servers open from one prompt, and when the terminal crashes, they all come back.
 
 *An unofficial plugin, not affiliated with the Ghostty project.*
+
+## Supported terminals
+
+| Terminal | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| [Ghostty](https://ghostty.org) (the reference) | ✅ 1.4+ (GTK), through D-Bus | ✅ 1.3+, through AppleScript | – |
+
+cc-tty drives the terminal through one backend per terminal and platform. The
+[backend interface](https://github.com/Toilal/cc-tty/blob/main/plugin/src/cc_tty/terminals/__init__.py)
+is open to others (GNOME Terminal, Windows Terminal…), and contributions are welcome.
+Outside a supported terminal, the plugin stays out of the way.
 
 ## Install
 
 In Claude Code:
 
 ```
-/plugin marketplace add Toilal/cc-ghostty
-/plugin install ghostty@cc-ghostty
+/plugin marketplace add Toilal/cc-tty
+/plugin install cc-tty@cc-tty
 ```
 
 That's it: sessions started from now on are remembered (sessions already running can
 still be found after a crash: *"restore my sessions"* falls back to scanning
-transcripts). Then run `/ghostty:doctor` once: it checks your setup and, on Linux,
-offers the one-line Ghostty config panes need. You get the latest release (`main`);
-GitHub shows `develop`, where the next one is prepared.
+transcripts). On Linux, the first session started in Ghostty adds the one line of
+Ghostty config panes need; `/cc-tty:doctor` checks your setup. You get the latest
+release (`main`); GitHub shows `develop`, where the next one is prepared.
 
 **After installing:** run `/reload-plugins` in the session you installed from, or
 start a new one; sessions you start from then on load the plugin. In Ghostty, a new
 session is renamed after its repository as it starts (`api`), and once a second
 session is open there, the band of your sessions shows at the right end of the line
-under the prompt. On macOS, the first time cc-ghostty drives Ghostty (soon after a
+under the prompt. On macOS, the first time cc-tty drives Ghostty (soon after a
 session starts in it), macOS asks to let your terminal control Ghostty: allow it.
 
 For the shell commands too:
 
 ```sh
-uv tool install cc-ghostty    # or: pipx install cc-ghostty
+uv tool install cc-tty    # or: pipx install cc-tty
 ```
 
 **Requirements:** a recent Claude Code (2.1.332+, for the mod: the part of the plugin
@@ -61,42 +72,42 @@ on macOS, the one that comes with the Xcode Command Line Tools is enough), and
 - **macOS:** Ghostty 1.3+, driven through its AppleScript support: macOS asks once to
   let your terminal control Ghostty.
 
-Where Ghostty cannot be driven (not installed, or `gdbus` or `osascript` missing),
-restore prints the commands to run instead of opening tabs; from another terminal,
-it opens Ghostty windows.
+Where the terminal cannot be driven (Ghostty not installed, or `gdbus` or `osascript`
+missing), restore prints the commands to run instead of opening tabs; from another
+terminal, it opens Ghostty windows.
 
 Options (the band, its keys, the automatic switches, where commands run…) are set
-with `/plugin configure ghostty@cc-ghostty`:
-[every option](https://github.com/Toilal/cc-ghostty/blob/main/docs/configuration.md).
+with `/plugin configure cc-tty@cc-tty`:
+[every option](https://github.com/Toilal/cc-tty/blob/main/docs/configuration.md).
 Something off?
-[Troubleshooting](https://github.com/Toilal/cc-ghostty/blob/main/docs/troubleshooting.md).
+[Troubleshooting](https://github.com/Toilal/cc-tty/blob/main/docs/troubleshooting.md).
 
 **Updating:** updates come with releases. From a shell:
 
 ```sh
-claude plugin marketplace update cc-ghostty
-claude plugin update ghostty@cc-ghostty       # then restart Claude Code
-uv tool upgrade cc-ghostty                    # or: pipx upgrade cc-ghostty
+claude plugin marketplace update cc-tty
+claude plugin update cc-tty@cc-tty       # then restart Claude Code
+uv tool upgrade cc-tty                    # or: pipx upgrade cc-tty
 ```
 
 **Uninstalling:**
 
-1. `claude plugin uninstall ghostty@cc-ghostty` (or `/plugin uninstall
-   ghostty@cc-ghostty` in Claude Code), then `claude plugin marketplace remove
-   cc-ghostty`.
-2. `uv tool uninstall cc-ghostty` (or `pipx uninstall cc-ghostty`), if you installed
+1. `claude plugin uninstall cc-tty@cc-tty` (or `/plugin uninstall
+   cc-tty@cc-tty` in Claude Code), then `claude plugin marketplace remove
+   cc-tty`.
+2. `uv tool uninstall cc-tty` (or `pipx uninstall cc-tty`), if you installed
    the CLI.
-3. On Linux, if you ran `cc-ghostty setup`: delete these two lines from Ghostty's
+3. On Linux: delete these two lines, which cc-tty added, from Ghostty's
    config (`~/.config/ghostty/config.ghostty` or `~/.config/ghostty/config`, under
    `$XDG_CONFIG_HOME` when set):
 
    ```
-   # cc-ghostty: lets it open panes running a command (cc-ghostty split)
+   # cc-tty: lets it open panes running a command (cc-tty split)
    config-file = ?<state directory>/ghostty-pane.conf
    ```
 
-4. Delete the state directory: `~/.local/state/cc-ghostty` on Linux,
-   `~/Library/Application Support/cc-ghostty` on macOS, `$XDG_STATE_HOME/cc-ghostty`
+4. Delete the state directory: `~/.local/state/cc-tty` on Linux,
+   `~/Library/Application Support/cc-tty` on macOS, `$XDG_STATE_HOME/cc-tty`
    when `XDG_STATE_HOME` is set. The `?` of the include line makes it optional:
    Ghostty ignores it once the file is gone.
 
@@ -106,7 +117,7 @@ uv tool upgrade cc-ghostty                    # or: pipx upgrade cc-ghostty
 
 > *"Open each project in its own tab, with its dev server in a pane on the right."*
 
-Claude writes the plan, cc-ghostty carries it out one tab at a time, in the window of
+Claude writes the plan, cc-tty carries it out one tab at a time, in the window of
 the session that asked: the tab, then its panes, then the next tab, and brings you
 back to the tab you asked from. Every tab and pane it opens is remembered: a crash
 takes none of them away, dev servers included.
@@ -127,11 +138,12 @@ both. Where a command goes is the plugin's
 question, whether it runs stays Claude Code's: a command it would ask about with Bash
 is asked about first, one it would refuse never starts. Stop a dev server (Ctrl-C) and its
 pane stays, a shell with the command in its history: Up brings it back, to run it
-again (bash and zsh).
+again (bash and zsh). The tab keeps its name, `■ dev server` at the prompt, `▶ dev
+server` once the command runs again.
 
 ### 🧭 One repository, one session
 
-Ask Claude for work in another repository and cc-ghostty steps in before anything is
+Ask Claude for work in another repository and cc-tty steps in before anything is
 touched, offering a hand-over: the task sent to that repository's Claude session.
 
 > This is work on **api**, outside **web**, with this task: … Where should it be done?
@@ -141,19 +153,20 @@ Send the task to the Claude tab already open on that repository and it comes to 
 front, or start a fresh session in a new tab: it keeps the session that sent it posted,
 at each important step and once done. Keep working here and it stops asking about
 that repository until an hour goes by without this session touching it. Your sessions stay focused, and so do their contexts.
-The `hand_over` plugin option asks only in Ghostty (`ghostty`) or never (`here`).
+The `hand_over` plugin option asks only in a supported terminal (`terminal`) or never
+(`here`).
 
 Every new session is named after its repository as it starts (`api`, then `api2`…),
-so the band, tabs, `/resume` and `cc-ghostty ps` tell them apart at a glance. Resumed
+so the band, tabs, `/resume` and `cc-tty ps` tell them apart at a glance. Resumed
 and restored sessions keep their own name; the `auto_name` option turns it off.
 
 ### ⏭️ Walk your sessions
 
-As soon as a second Claude session is open in Ghostty, a band at the right end of the
+As soon as a second Claude session is open in the terminal, a band at the right end of the
 line under the prompt, where Claude Code shows its modes, lists them all, in the order
-of Ghostty's tabs; walking the band is going from session to session with its keys:
+of the terminal's tabs; walking the band is going from session to session with its keys:
 
-<img src="https://raw.githubusercontent.com/Toilal/cc-ghostty/develop/docs/media/band.svg" alt="The band under the prompt: the sessions before and after this one, 3 sessions working, a question from api, a dot per session" width="560">
+<img src="https://raw.githubusercontent.com/Toilal/cc-tty/develop/docs/media/band.svg" alt="The band under the prompt: the sessions before and after this one, 3 sessions working, a question from api, a dot per session" width="560">
 
 Each dot is a session, the disc yours: orange asks you something, red is at work, a
 dotted green ring finished its turn. The questions waiting show in orange, and how
@@ -172,13 +185,13 @@ options pick other keys (`keyboard`: Shift or Alt with the arrows, or the numeri
 keypad), another order (`order`: the sessions waiting for you first, or by start), or
 a band of its own above the prompt, with buttons to click (`band`). Every key and
 option, and the keys Ghostty or GNOME may keep for themselves:
-[the band](https://github.com/Toilal/cc-ghostty/blob/main/docs/band.md).
+[the band](https://github.com/Toilal/cc-tty/blob/main/docs/band.md).
 
 ### 🔔 Know which one needs you
 
 A session that finishes its turn, asks you a question or needs a permission rings its
-Ghostty tab: a 🔔 shows in the tab's title until you visit it, and the window asks for
-attention. No sound unless you turned Ghostty's bell audio on. The `notify` plugin
+tab: in Ghostty, a 🔔 shows in the tab's title until you visit it, and the window asks
+for attention. No sound unless you turned Ghostty's bell audio on. The `notify` plugin
 option chooses what rings: `all` (the default), `questions` (only questions and
 permissions, not finished turns) or `off`.
 
@@ -186,21 +199,21 @@ permissions, not finished turns) or `off`.
 
 Turn on `auto_switch` (`all`, or `questions` for questions and permissions only) and,
 once you stop typing for a few seconds, the band counts down to the next session
-waiting for you, then the watcher (cc-ghostty's one background process, which follows
-your sessions in Ghostty) takes you there; once none is left, back where you were. Any
+waiting for you, then the watcher (cc-tty's one background process, which follows
+your sessions in the terminal) takes you there; once none is left, back where you were. Any
 key calls it off, a draft in the prompt keeps you where you are, and it never leaves
 a session that asks you something. Walking the band yourself pauses the switches
-for 10 minutes after your last step, then they resume by themselves. Not now? `cc-ghostty waiting pause 1h`. It needs
+for 10 minutes after your last step, then they resume by themselves. Not now? `cc-tty waiting pause 1h`. It needs
 GNOME on Linux (or macOS) to tell that you are idle; the details are in
-[the band](https://github.com/Toilal/cc-ghostty/blob/main/docs/band.md#taken-to-them-once-you-are-idle).
+[the band](https://github.com/Toilal/cc-tty/blob/main/docs/band.md#taken-to-them-once-you-are-idle).
 
 ### 🔁 Pick up where you left off: after a crash, the next morning, on Monday
 
 One command reopens every session you had open **in its window, in its tab's place**,
 resumed where it stopped: same conversation, same directory, same Claude account.
 
-- **After a crash or a reboot:** everything Ghostty took down with it, back in seconds.
-- **The next morning, or after the weekend:** quit Ghostty or shut the laptop down in
+- **After a crash or a reboot:** everything the terminal took down with it, back in seconds.
+- **The next morning, or after the weekend:** quit the terminal or shut the laptop down in
   the evening, and the next day the same command brings back yesterday's tabs, telling
   you where each session stopped (your last prompt, Claude's last answer) so you know
   what was next.
@@ -218,13 +231,13 @@ reopens the last tab or window you closed.
 ### 🗂️ All your sessions, one command away
 
 ```sh
-cc-ghostty ps                 # every running session: name, account, state, repository
-cc-ghostty focus api          # jump to its tab
-cc-ghostty next               # jump to the session waiting for you
-cc-ghostty waiting pause 1h   # no automatic switch for an hour
-cc-ghostty close api2         # close its tab for good
-cc-ghostty split right ~/api  # a new session in a pane on the right
-cc-ghostty split down --run "npm run dev"   # or any command: a dev server, logs…
+cc-tty ps                 # every running session: name, account, state, repository
+cc-tty focus api          # jump to its tab
+cc-tty next               # jump to the session waiting for you
+cc-tty waiting pause 1h   # no automatic switch for an hour
+cc-tty close api2         # close its tab for good
+cc-tty split right ~/api  # a new session in a pane on the right
+cc-tty split down --run "npm run dev"   # or any command: a dev server, logs…
 ```
 
 Or just ask Claude: *"open `<project>` in a new tab"*, *"run the app in a pane on the
@@ -241,32 +254,32 @@ opening it.
 
 ## What it runs, reads and stores
 
-Everything stays on your machine: cc-ghostty makes no network request and sends
+Everything stays on your machine: cc-tty makes no network request and sends
 nothing anywhere. Every hook, tool, process, file and signal it uses is listed in
-[the plugin's README](https://github.com/Toilal/cc-ghostty/blob/main/plugin/README.md#what-it-runs-reads-and-stores):
+[the plugin's README](https://github.com/Toilal/cc-tty/blob/main/plugin/README.md#what-it-runs-reads-and-stores):
 what the hooks and the mod do, what the watcher reads, what it stores and for how
 long, the programs it runs and what it changes.
 
 Found a security problem? Report it privately, as the
-[security policy](https://github.com/Toilal/cc-ghostty/blob/main/SECURITY.md) says.
+[security policy](https://github.com/Toilal/cc-tty/blob/main/SECURITY.md) says.
 
 ## Learn more
 
-- [Website](https://toilal.github.io/cc-ghostty/): the demo video and the features at a glance
-- [The band](https://github.com/Toilal/cc-ghostty/blob/main/docs/band.md): every key
+- [Website](https://toilal.github.io/cc-tty/): the demo video and the features at a glance
+- [The band](https://github.com/Toilal/cc-tty/blob/main/docs/band.md): every key
   and option, the automatic switches
-- [Command line reference](https://github.com/Toilal/cc-ghostty/blob/main/docs/cli.md)
-- [Configuration](https://github.com/Toilal/cc-ghostty/blob/main/docs/configuration.md):
+- [Command line reference](https://github.com/Toilal/cc-tty/blob/main/docs/cli.md)
+- [Configuration](https://github.com/Toilal/cc-tty/blob/main/docs/configuration.md):
   every plugin option and environment variable, the state directory
-- [Troubleshooting](https://github.com/Toilal/cc-ghostty/blob/main/docs/troubleshooting.md):
+- [Troubleshooting](https://github.com/Toilal/cc-tty/blob/main/docs/troubleshooting.md):
   symptoms, causes and fixes
-- [How it works](https://github.com/Toilal/cc-ghostty/blob/main/docs/how-it-works.md):
-  what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS
-- [Development](https://github.com/Toilal/cc-ghostty/blob/main/docs/development.md):
+- [How it works](https://github.com/Toilal/cc-tty/blob/main/docs/how-it-works.md):
+  what counts as interrupted, the hand-over, driving the terminal (Ghostty on Linux and macOS)
+- [Development](https://github.com/Toilal/cc-tty/blob/main/docs/development.md):
   setup, running your working copy as the plugin, releases
-- [Privacy](https://toilal.github.io/cc-ghostty/docs/privacy.html): no data collected,
+- [Privacy](https://toilal.github.io/cc-tty/docs/privacy.html): no data collected,
   what stays on your machine and for how long
-- [Changelog](https://github.com/Toilal/cc-ghostty/blob/main/CHANGELOG.md)
+- [Changelog](https://github.com/Toilal/cc-tty/blob/main/CHANGELOG.md)
 
 > **Status:** early. Daily-driven on Linux; macOS support is new: issues and ideas are
 > welcome.

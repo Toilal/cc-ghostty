@@ -10,7 +10,7 @@ export type TabSession = {
   cwd: string
   name: string | null
   account: string | null
-  ghostty_surface_id: string | null
+  terminal_id: string | null
 }
 
 export const API = '/work/api'
@@ -28,7 +28,7 @@ export const tab = (name: string, surface: string | null = '0x1'): TabSession =>
   cwd: API,
   name,
   account: null,
-  ghostty_surface_id: surface,
+  terminal_id: surface,
 })
 
 type Form = { argv: string[]; optional?: string[][] }
@@ -59,13 +59,13 @@ function follows(form: Form, args: string[]): boolean {
   return rest.length === form.argv.length && form.argv.every((word, i) => stands(word, rest[i]))
 }
 
-/** Whether a cc-ghostty command line is one of those the CLI's parser is tested
+/** Whether a cc-tty command line is one of those the CLI's parser is tested
  * with (tests/fixtures/cli-forms.ts). */
 export const isKnownForm = (args: string[]) => (FORMS.forms as Form[]).some(form => follows(form, args))
 
-/** Fails the test that ran a cc-ghostty command line the CLI is not tested with. */
+/** Fails the test that ran a cc-tty command line the CLI is not tested with. */
 export function expectKnownForm(args: string[]): void {
-  expect(isKnownForm(args), `cc-ghostty ${args.join(' ')}: not in tests/fixtures/cli-forms.ts`).toBe(true)
+  expect(isKnownForm(args), `cc-tty ${args.join(' ')}: not in tests/fixtures/cli-forms.ts`).toBe(true)
 }
 
 /** The watcher's files as its Python writers produce them
@@ -79,7 +79,7 @@ export const WATCHED = {
 
 type Answer = string | undefined
 
-/** The machine beneath the mod: what it asks of cc-ghostty, the user's answers, the
+/** The machine beneath the mod: what it asks of cc-tty, the user's answers, the
  * sessions it sends to. */
 export type Setup = {
   /** The Claude sessions open on the other repository. */
@@ -88,11 +88,11 @@ export type Setup = {
   temporary?: boolean
   /** Where a new session on the other repository starts, when not at its root. */
   directory?: string
-  /** cc-ghostty commands exiting 1. */
+  /** cc-tty commands exiting 1. */
   failing?: string[]
-  /** cc-ghostty commands exiting 1 the first time only. */
+  /** cc-tty commands exiting 1 the first time only. */
   failingOnce?: string[]
-  /** cc-ghostty commands that never answer: killed once their timeout passes. */
+  /** cc-tty commands that never answer: killed once their timeout passes. */
   hanging?: string[]
   /** The answers to the questions, in turn; undefined dismisses one. */
   answers?: Answer[]
@@ -109,7 +109,7 @@ export type Setup = {
 }
 
 export type World = {
-  /** The cc-ghostty commands run, without `python3 <root>/scripts/cc-ghostty`. */
+  /** The cc-tty commands run, without `python3 <root>/scripts/cc-tty`. */
   ran: string[][]
   /** The timeout each of them got, in turn. */
   timeouts: (number | undefined)[]
@@ -192,7 +192,7 @@ export function world(on: On, setup: Setup = {}): World {
     timeouts.push(e.init?.timeoutMs)
     if (setup.hanging?.includes(command)) {
       await clock.sleep(e.init?.timeoutMs ?? 30_000)
-      return { deny: `cc-ghostty ${command} timed out` }
+      return { deny: `cc-tty ${command} timed out` }
     }
     const failsOnce = (setup.failingOnce?.includes(command) ?? false) && !failedOnce.has(command)
     if (failsOnce) failedOnce.add(command)
@@ -216,7 +216,7 @@ export function world(on: On, setup: Setup = {}): World {
       value: {
         exitCode: fails ? 1 : 0,
         stdout: fails ? '' : stdout,
-        stderr: fails ? `cc-ghostty: ${args[0]} failed` : '',
+        stderr: fails ? `cc-tty: ${args[0]} failed` : '',
         isStdoutTruncated: false,
         isStderrTruncated: false,
       },
@@ -241,10 +241,10 @@ export function world(on: On, setup: Setup = {}): World {
   return { ran, timeouts, asked, sent, passed, clock, put, written, reads, commands, prompt }
 }
 
-/** A session started in a Ghostty tab, its first look at the watcher's files taken. */
-export async function inGhostty($: Engine, on: On, setup: Setup = {}): Promise<World> {
+/** A session started in a terminal tab, its first look at the watcher's files taken. */
+export async function inTerminal($: Engine, on: On, setup: Setup = {}): Promise<World> {
   const w = world(on, { ...setup, env: { GHOSTTY_SURFACE_ID: '0x2a', ...setup.env } })
-  on('tool.register', (_, e) => ({ value: { tool: `mcp__ghostty__${e.name}` } }))
+  on('tool.register', (_, e) => ({ value: { tool: `mcp__cc-tty__${e.name}` } }))
   on('session.messages', () => ({ value: [] }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: WEB, surface: 'terminal', isInteractive: true })
@@ -252,7 +252,7 @@ export async function inGhostty($: Engine, on: On, setup: Setup = {}): Promise<W
   return w
 }
 
-/** The cc-ghostty commands run but the routes asked. */
+/** The cc-tty commands run but the routes asked. */
 export const opened = (w: World) => w.ran.filter(args => args[0] !== 'route' && args[0] !== 'address')
 
 /** The paths routed, the session's own repository's left out. */

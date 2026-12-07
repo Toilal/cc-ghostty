@@ -11,7 +11,7 @@ import { walk } from './watcher'
 
 /** The orange of the plugin's icon, the band's tag and its marked button. */
 const ACCENT = '#DB7758'
-const TAG = '[ghostty]'
+const TAG = '[cc-tty]'
 const TAG_WIDTH = `${TAG} `.length
 const NOTE_GAP = 2
 
@@ -98,8 +98,8 @@ export function drawAbove(
       ? ['switches paused for 10 min after a walk · ↻ Auto resumes them', 'switches paused']
       : m.why === null
         ? m.typed
-          ? ['in an empty prompt · auto_switch in /plugin, ghostty options', 'in an empty prompt']
-          : ['auto_switch in /plugin, ghostty options']
+          ? ['in an empty prompt · auto_switch in /plugin, cc-tty options', 'in an empty prompt']
+          : ['auto_switch in /plugin, cc-tty options']
         : [`${m.why} · any key stays`, 'any key stays']
   return band(
     notes,

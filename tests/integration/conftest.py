@@ -7,7 +7,7 @@ macOS: the Ghostty app of the machine, driven through AppleScript (CI runners on
 
 Each test gets a Ghostty of its own, started for it and gone with it, and its own
 home and state directory: none sees the tabs or the records of another, in whatever
-order they run (`CC_GHOSTTY_IT_REVERSE=1` runs them last to first).
+order they run (`CC_TTY_IT_REVERSE=1` runs them last to first).
 
 Sessions are played by `fake_claude.py`, found first on PATH as `claude`.
 """
@@ -33,13 +33,11 @@ ROOT = HERE.parent.parent
 PLUGIN = ROOT / "plugin"
 LINUX = sys.platform.startswith("linux")
 MACOS = sys.platform == "darwin"
-ARTIFACTS = Path(
-    os.environ.get("CC_GHOSTTY_IT_ARTIFACTS", ROOT / "integration-artifacts")
-)
+ARTIFACTS = Path(os.environ.get("CC_TTY_IT_ARTIFACTS", ROOT / "integration-artifacts"))
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    if os.environ.get("CC_GHOSTTY_IT_REVERSE"):
+    if os.environ.get("CC_TTY_IT_REVERSE"):
         items.reverse()
 
 
@@ -57,7 +55,7 @@ def wait_for(
 
 @dataclass
 class Ghostty:
-    """The running Ghostty, and the environment cc-ghostty and the sessions share."""
+    """The running Ghostty, and the environment cc-tty and the sessions share."""
 
     home: Path
     out: Path
@@ -72,17 +70,24 @@ class Ghostty:
         assert self.restart is not None
         self.pid = self.restart()
 
-    def cli(self, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    def cli(
+        self,
+        *args: str,
+        check: bool = True,
+        env: dict[str, str] | None = None,
+        stdin: str = "",
+    ) -> subprocess.CompletedProcess[str]:
         done = subprocess.run(
-            [sys.executable, "-m", "cc_ghostty", *args],
-            env=self.env,
+            [sys.executable, "-m", "cc_tty", *args],
+            env={**self.env, **(env or {})},
+            input=stdin,
             capture_output=True,
             text=True,
             timeout=60,
         )
         if check and done.returncode != 0:
             raise AssertionError(
-                f"cc-ghostty {' '.join(args)} failed ({done.returncode}):\n"
+                f"cc-tty {' '.join(args)} failed ({done.returncode}):\n"
                 f"{done.stdout}\n{done.stderr}"
             )
         return done
@@ -106,7 +111,7 @@ class Ghostty:
         return path
 
     def _python(self, code: str) -> Any:
-        """What `code` prints as JSON, run where cc-ghostty runs."""
+        """What `code` prints as JSON, run where cc-tty runs."""
         done = subprocess.run(
             [sys.executable, "-c", f"import json; {code}"],
             env=self.env,
@@ -121,7 +126,7 @@ class Ghostty:
         """Each window's title and tab titles, through AT-SPI (Linux)."""
         return list(
             self._python(
-                "from cc_ghostty.ghostty import a11y; "
+                "from cc_tty.terminals.ghostty import a11y; "
                 f"print(json.dumps(a11y.windows({self.pid})))"
             )
         )
@@ -130,7 +135,7 @@ class Ghostty:
         """Whether a watcher runs on this Ghostty's state directory."""
         return bool(
             self._python(
-                "from cc_ghostty.waiting import watcher; "
+                "from cc_tty.waiting import watcher; "
                 "print(json.dumps(watcher.is_watching()))"
             )
         )
@@ -172,7 +177,7 @@ def color_share(screenshot: Path, color: str) -> float:
 
 def _test_env(desktop: dict[str, str], tmp: Path) -> tuple[Path, Path, dict[str, str]]:
     """A test's home, the directory its sessions report to, and the environment
-    cc-ghostty and they run in."""
+    cc-tty and they run in."""
     home, out, fake_bin = tmp / "home", tmp / "out", tmp / "bin"
     for directory in (home, out, fake_bin):
         directory.mkdir()
@@ -285,9 +290,6 @@ def _linux_desktop() -> Iterator[dict[str, str]]:
 def _linux_ghostty(desktop: dict[str, str], tmp: Path, test: str) -> Iterator[Ghostty]:
     home, out, env = _test_env(desktop, tmp)
     _write_ghostty_config(home / ".config")
-    subprocess.run(
-        [sys.executable, "-m", "cc_ghostty", "setup"], env=env, check=True, timeout=30
-    )
 
     log = (out / "ghostty.log").open("w")
     running: list[subprocess.Popen[bytes]] = []
@@ -400,7 +402,7 @@ def _desktop_env() -> dict[str, str]:
     return {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith(("CLAUDE", "GHOSTTY", "CC_GHOSTTY_CONFIG"))
+        if not k.startswith(("CLAUDE", "GHOSTTY", "CC_TTY_CONFIG"))
     }
 
 

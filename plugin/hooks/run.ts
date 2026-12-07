@@ -1,16 +1,16 @@
-/* Commands that keep running, are watched or need a human, run in a Ghostty pane or
+/* Commands that keep running, are watched or need a human, run in a terminal pane or
  * tab: the run_in_terminal tool, and the Bash guard offering the same. */
 
 import type { EngineInterface } from 'claude-code'
 import { choose, inOwnWords } from './ask'
-import { cli, insideGhostty, resolvePath } from './cli'
+import { cli, inSupportedTerminal, resolvePath } from './cli'
 import type { Options, RunTarget } from './options'
 import { RUN_TARGETS } from './options'
 import type { Session } from './session'
 import { watched } from './watched'
 
 const RUN_TOOL_NAME = 'run_in_terminal'
-export const RUN_TOOL = 'mcp__ghostty__run_in_terminal'
+export const RUN_TOOL = 'mcp__cc-tty__run_in_terminal'
 const PANE_RIGHT = 'Pane on the right'
 const PANE_BELOW = 'Pane below'
 const RUN_NEW_TAB = 'New tab'
@@ -19,7 +19,7 @@ const RUN_IT = 'Run it'
 const DO_NOT_RUN = 'Do not run it'
 
 const RUN_DESCRIPTION = [
-  'Run, in a Ghostty pane or tab, a command that keeps running (a dev server, a watcher, `tail -f`, logs), that the user will want to watch (a long build, a deploy), or that needs a human (a login, a password, a prompt, an interactive tool).',
+  'Run, in a terminal pane or tab, a command that keeps running (a dev server, a watcher, `tail -f`, logs), that the user will want to watch (a long build, a deploy), or that needs a human (a login, a password, a prompt, an interactive tool).',
   'The user installed it for such commands, which Bash would hold up or leave nobody to answer; any other command goes to Bash as usual. Without `where`, it asks the user whether to run it in a pane on the right, a pane below, a new tab, or here; follow their answer.',
   'Whether it starts follows Claude Code\'s permissions for the same command run with Bash, behind a `cd` to `directory` when one is given: the rules and the mode may have the user asked first or refuse it, and the PreToolUse hooks set on Bash see it and may ask or refuse too. A `directory` in another repository asks the user where that work goes, as a change there does.',
   "A command run in a pane or tab is the user's: you cannot read its output, so do not wait for it; ask the user when you need its result.",
@@ -43,15 +43,15 @@ async function pickRunTarget(
     },
     {
       label: PANE_RIGHT,
-      description: 'A Ghostty pane beside this session runs it: you watch it and answer it there, and Claude goes on without its output.',
+      description: 'A terminal pane beside this session runs it: you watch it and answer it there, and Claude goes on without its output.',
     },
     {
       label: PANE_BELOW,
-      description: 'The same, in a Ghostty pane under this session.',
+      description: 'The same, in a terminal pane under this session.',
     },
     {
       label: RUN_NEW_TAB,
-      description: 'A Ghostty tab of its own, named after the command, runs it. Like the panes, it comes back after a crash.',
+      description: 'A terminal tab of its own, named after the command, runs it. Like the panes, it comes back after a crash.',
     },
   ])
   if (label === PANE_RIGHT) return { target: 'pane-right' }
@@ -92,13 +92,13 @@ async function commandVerdict($: EngineInterface, line: string): Promise<Verdict
   if (bash.decision === 'deny') {
     return {
       decision: 'deny',
-      reason: `cc-ghostty: Claude Code refuses \`${line}\` as a Bash call${bash.reason ? `: ${bash.reason}` : '.'}`,
+      reason: `cc-tty: Claude Code refuses \`${line}\` as a Bash call${bash.reason ? `: ${bash.reason}` : '.'}`,
     }
   }
   if (bash.decision === 'allow' && (bash.rule || !(await sandboxed($)))) return { decision: 'allow' }
   return {
     decision: 'ask',
-    reason: `Run \`${line}\` in a Ghostty pane or tab? Claude Code would ask before running it with Bash.`,
+    reason: `Run \`${line}\` in a terminal pane or tab? Claude Code would ask before running it with Bash.`,
   }
 }
 
@@ -110,14 +110,14 @@ async function commandVerdict($: EngineInterface, line: string): Promise<Verdict
 export async function runVerdict($: EngineInterface, own: Verdict, input: unknown): Promise<Verdict> {
   if (own.decision === 'deny') return own
   const { command, directory } = (input ?? {}) as { command?: unknown; directory?: unknown }
-  if (typeof command !== 'string') return { decision: 'deny', reason: 'cc-ghostty: no command given.' }
+  if (typeof command !== 'string') return { decision: 'deny', reason: 'cc-tty: no command given.' }
   const { line } = await bashLine($, command, typeof directory === 'string' ? directory : undefined)
   const bash = await commandVerdict($, line)
   const raised = own.decision === 'ask' && Boolean(own.rule || own.hook || own.setting || own.plugin)
   return raised && bash.decision !== 'deny' ? own : bash
 }
 
-export const CHECK_DESCRIPTION = 'cc-ghostty: checked for a Ghostty pane or tab, not run here'
+export const CHECK_DESCRIPTION = 'cc-tty: checked for a terminal pane or tab, not run here'
 
 /** Whether a Bash call is the one run_in_terminal makes of its command, which runs
  * nothing: `name` is this plugin's, `origin` who made the call. The description
@@ -160,7 +160,7 @@ export async function checkedVerdict(
   const { label, words } = await choose(
     $,
     s,
-    `A ${beneath.hook} hook asks before \`${line}\` runs in a Ghostty pane or tab${why}. Run it?`,
+    `A ${beneath.hook} hook asks before \`${line}\` runs in a terminal pane or tab${why}. Run it?`,
     'Command',
     [
       { label: RUN_IT, description: 'The command starts in the pane or tab.' },
@@ -185,15 +185,15 @@ async function place(
   command: string,
   name?: string,
 ): Promise<string> {
-  // One argument each: a value starting with a dash is no option to cc-ghostty's parser.
+  // One argument each: a value starting with a dash is no option to cc-tty's parser.
   const named = name ? [`--name=${name}`] : []
   if (target === 'tab') {
     await cli($, ['open-tab', dir, `--run=${command}`, ...named])
-    return 'a new Ghostty tab'
+    return 'a new terminal tab'
   }
   const side = target.slice('pane-'.length) as keyof typeof PANE_SIDES
   await cli($, ['split', side, dir, `--run=${command}`, ...named])
-  return `a Ghostty pane ${PANE_SIDES[side]}`
+  return `a terminal pane ${PANE_SIDES[side]}`
 }
 
 export async function registerRunTool($: EngineInterface): Promise<void> {
@@ -234,7 +234,7 @@ export async function serveRunInTerminal(
   o: Options,
   input: RunInput,
 ): Promise<{ result: string } | { deny: string }> {
-  if (!(await insideGhostty($))) return { result: 'This session does not run in Ghostty: run the command with Bash.' }
+  if (!(await inSupportedTerminal($))) return { result: 'This session does not run in a terminal cc-tty supports: run the command with Bash.' }
   const said = RUN_TARGETS.find(t => t === input.where)
   const { target, words }: { target: RunTarget; words?: string } =
     said && said !== 'ask' ? { target: said } : await pickRunTarget($, s, o, input.command)
@@ -246,13 +246,13 @@ export async function serveRunInTerminal(
   }
   const checked = await $.tool.call({ tool: 'Bash', command: line, description: CHECK_DESCRIPTION })
   if (checked.deny !== undefined) {
-    return { deny: `cc-ghostty: \`${input.command}\` was not started, refused as a Bash call: ${checked.deny}` }
+    return { deny: `cc-tty: \`${input.command}\` was not started, refused as a Bash call: ${checked.deny}` }
   }
   const allowed = checkedLine(s, checked.result)
   if (allowed === undefined) {
     return {
       deny:
-        `cc-ghostty: \`${input.command}\` was not started in a pane or tab: the hooks set on Bash ` +
+        `cc-tty: \`${input.command}\` was not started in a pane or tab: the hooks set on Bash ` +
         'could not be asked about it. Ask the user how to proceed.',
     }
   }
@@ -275,7 +275,7 @@ export async function bashInTerminal(
   if (o.runTarget === 'here' || typeof command !== 'string' || s.runHere.has(command) || !watched(command, o.runRules)) {
     return undefined
   }
-  if (!(await insideGhostty($)) || (await sandboxed($))) return undefined
+  if (!(await inSupportedTerminal($)) || (await sandboxed($))) return undefined
   const { target, words } = await pickRunTarget($, s, o, command)
   if (words !== undefined) return inOwnWords(`where \`${command}\` should run`, words)
   if (target === 'here' || target === 'ask') {
@@ -283,5 +283,5 @@ export async function bashInTerminal(
     return undefined
   }
   const went = await place($, target, await $.session.cwd(), command)
-  return `cc-ghostty: the user started this command in ${went} and watches it there. Do not run it here, and do not wait for it.`
+  return `cc-tty: the user started this command in ${went} and watches it there. Do not run it here, and do not wait for it.`
 }
