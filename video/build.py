@@ -468,6 +468,16 @@ def clear_row(clear: dict, width: int, source: str) -> str:
     return graph + f"[c{len(phases)}]"
 
 
+def wipes(found: list[dict]) -> str:
+    """Filters painting each box with its background while it shows."""
+    return "".join(
+        f"drawbox=x={x0}:y={y0}:w={x1 - x0}:h={y1 - y0}:color={f['background']}"
+        f":t=fill:enable='between(t,{f['from']},{f['until']})',"
+        for f in found
+        for x0, y0, x1, y1 in [f["box"]]
+    )
+
+
 def edit_recording(recording: Path, cap: dict, layout: Layout, out: Path) -> float:
     """The recording cut, sped up, cleaned (personal text and the /clear row
     hidden) and its last frame held."""
@@ -478,6 +488,7 @@ def edit_recording(recording: Path, cap: dict, layout: Layout, out: Path) -> flo
     )
     graph, source = redaction(boxes, (w, h))
     graph += clear_row(cap["clear_row"], w, source) if "clear_row" in cap else source
+    graph += wipes(cap.get("wipes", []))
     graph += (
         f"crop={w - left - right}:{h - top - bottom}:{left}:{top},fps={FPS},format=gbrp"
     )

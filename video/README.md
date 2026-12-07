@@ -76,6 +76,7 @@ Its keys, which a take recorded by hand needs written by hand (`measure.py` and
 | `crop` | pixels cut on each side (one number, or `left, top, right, bottom`): the shadow, the window's light edge and corners |
 | `clear_row` | a `/clear` to hide: where the conversation ends (`content_bottom`, above the input box) and, for each scroll position (`phases`: `from`, `until`), the row's top and the top of the conversation below it; remove the key when there is none |
 | `redact` | personal text to blur wherever it shows (paths, user and account names): `cell` is a character's `width, height`; each template gives its length (`chars`), what it is (`what`, never the text itself: it would land in the repository) and where it shows once (`at` a time, top-left `x`, `y` of its first character). `redact.py` finds every occurrence, frame by frame (cached in `out/redact.json`) |
+| `wipes` | the usage warning, which no setting hides: each stretch it shows (`from`, `until`), the row it takes (`box`) and the `background` it is painted with; found by `plan.py` |
 | `blur` | `x, y, width, height` to blur for the whole take, e.g. an account email in Claude's status line; optional |
 | `segments` | `start, end, speed`: 1 when cc-tty acts (prompt, new tab, new pane), 4 to 6 while waiting |
 | `captions` | when each caption on the right starts |

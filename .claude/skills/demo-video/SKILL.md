@@ -59,7 +59,9 @@ ffmpeg's decimals) through `uv run --with pillow --with numpy python`.
    user name, account name or email. The demo's HOME exists for that. Check the
    frames (step 4).
 5. **Nothing but the demo shows**: no notification, no usage warning, no tip, no
-   example prompt, no resize overlay (see "What the take relies on").
+   example prompt, no resize overlay (see "What the take relies on"). The usage
+   warning alone is painted over by the edit (`wipes`); everything else must stay
+   out of the take.
 6. **Commit and push only when the user asks.** Deliver to the worktrees (step 5),
    then report.
 
@@ -84,10 +86,13 @@ The demo runs on the claude-switch profile `cc-tty-demo` (`--profile`).
 `claude-acc add cc-tty-demo` or `claude-acc login cc-tty-demo`, which only
 the user can run (suggest `! claude-acc login cc-tty-demo`).
 
-Record when the account's limits are fresh: past most of a weekly or 5-hour limit,
-Claude Code writes "You've used N% of your … limit" in the prompt's footer, and no
-setting hides it (it comes from the API's rate-limit headers). The line says when
-the limit resets.
+Past most of a weekly or 5-hour limit, Claude Code writes "You've used N% of your
+… limit" in the prompt's footer, and no setting hides it (it comes from the API's
+rate-limit headers). It takes the row above the prompt box, the effort hint's,
+which stays empty once it is gone: `plan.py` finds it on the frames (amber, across
+the session) and `build.py` paints that row with the background while it shows
+(`wipes`). It may flash for a tenth of a second in a session: the 1 fps sheets miss
+it, the plan does not.
 
 Then run rule 2's `--stop` check.
 
@@ -103,11 +108,11 @@ ffmpeg -v error -y -pattern_type glob -i 'video/out/chk/r*.png' -vf tile=4x11 vi
 ```
 
 Check each scene of `README.md` happens, in order, and that none of these shows:
-a GNOME notification, a usage warning, a `Try "…"` placeholder, a "100 x 30" size
+a GNOME notification, a `Try "…"` placeholder, a "100 x 30" size
 overlay, a question nobody answers, a session working in the wrong repository. Look
 at full-size frames where in doubt (`ffmpeg -ss T -i video/out/take.mp4
 -frames:v 1 frame.png`). A flaw in the take means a new take (step 1), after fixing
-its cause in `record.py`. The edit cannot hide it.
+its cause in `record.py`. The edit cannot hide it, the usage warning aside.
 
 ### 3. Plan the edit
 

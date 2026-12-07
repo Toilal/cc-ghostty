@@ -32,6 +32,7 @@ CROP = [2, 1, 2, 2]
 TAB_BAR_Y = (44, 85)
 TAB_BAR_MARGIN = 8
 CHIP_H = 70
+CHIP_W = 330  # a note's width, its longest line included
 ROW = 21  # a row of text
 
 SCENES = {
@@ -270,13 +271,120 @@ def text_rows(
     return rows
 
 
+def usage_warning(im: np.ndarray) -> list[int] | None:
+    """Claude Code's usage warning ("You've used N% of your … limit", amber), which
+    no setting hides: the row it takes right above the prompt box, the row of the
+    effort hint, empty once the warning is gone."""
+    lines = rules(im)
+    boxes = [(a, b) for a, b in zip(lines, lines[1:]) if 25 < b - a < 3 * ROW + 10]
+    if not boxes:
+        return None
+    top, right = boxes[-1][0], session_right(im)
+    # The session's name on the prompt box's line reaches into the rows above it.
+    for start, end in reversed(text_rows(im, top - 2 * ROW, top - 1, right)):
+        y0, y1 = start - 2, min(end + 2, top - 1)
+        row = im[y0:y1, :right]
+        r, g, b = row[..., 0], row[..., 1], row[..., 2]
+        amber = (r > 180) & (g > 140) & (g < 210) & (b < 130) & (r - b > 90)
+        columns = np.flatnonzero(amber.any(axis=0))
+        # The spinner's word shimmers through amber too, but spans a few words only.
+        if len(columns) >= 40 and columns[-1] - columns[0] >= 0.6 * right:
+            return [0, y0, right - 2, y1]
+    return None
+
+
+def usage_warnings(take: Path, until: float) -> list[dict]:
+    """Where and when the usage warning shows, a few frames a second, each stretch
+    widened on both sides by `margin`, as ffmpeg's `fps` takes a frame up to a
+    quarter of a second off its time; with the background to paint it over with."""
+    fps, margin = 4, 0.5
+    w, h = (int(v) for v in probe_size(take))
+    reader = subprocess.Popen(
+        [
+            *("ffmpeg", "-v", "error", "-t", str(until), "-i", str(take)),
+            *("-vf", f"fps={fps}", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"),
+        ],
+        stdout=subprocess.PIPE,
+    )
+    assert reader.stdout is not None
+    found: list[dict] = []
+    n = 0
+    while chunk := reader.stdout.read(w * h * 3):
+        if len(chunk) < w * h * 3:
+            break
+        im = np.frombuffer(chunk, dtype=np.uint8).reshape(h, w, 3).astype(np.int16)
+        t = n / fps
+        n += 1
+        box = usage_warning(im)
+        if box is None:
+            continue
+        last = found[-1] if found else None
+        if last and last["box"] == box and t - last["until"] <= 1.5 / fps:
+            last["until"] = t
+            continue
+        background = np.median(im[box[1] : box[3], box[0] : box[2]].reshape(-1, 3), 0)
+        color = "0x" + "".join(f"{int(c):02x}" for c in background)
+        found.append({"from": t, "until": t, "box": box, "background": color})
+    reader.wait()
+    return [
+        {**f, "from": max(0, f["from"] - margin), "until": f["until"] + margin}
+        for f in found
+    ]
+
+
+def probe_size(path: Path) -> list[str]:
+    return (
+        subprocess.run(
+            [
+                *("ffprobe", "-v", "error", "-select_streams", "v:0"),
+                *("-show_entries", "stream=width,height", "-of", "csv=p=0", str(path)),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        .stdout.strip()
+        .split(",")
+    )
+
+
 def dialog_box(take: Path, t: float) -> list[int] | None:
-    """A question asked in place of the prompt box: from its top line down."""
+    """A question asked in place of the prompt box: from its top line down, or from
+    the session's top when it runs past it."""
     im = frame(take, t)
     lines = rules(im)
     if not lines:
         return None
-    return [6, lines[0] - 4, session_right(im) - 6, im.shape[0] - 6]
+    top = TAB_BAR_Y[1] + 4 if runs_past_top(im, lines[0]) else lines[0] - 4
+    return [6, top, session_right(im) - 6, im.shape[0] - 6]
+
+
+def runs_past_top(im: np.ndarray, line: int) -> bool:
+    """Whether the question's left edge, a bar down its text, starts at the top of
+    the session: its top line is then out of sight, above it."""
+    top = TAB_BAR_Y[1] + 6
+    if line - top < 3 * ROW:
+        return False
+    area = im[top : top + 2 * ROW, 2:12]
+    background = np.median(im[top:line].reshape(-1, 3), axis=0)
+    drawn = (np.abs(area - background).max(axis=2) > 25).mean(axis=0)
+    return bool(drawn.max() > 0.9)
+
+
+def quiet_spot(take: Path, t: float, box: list[int]) -> list[int]:
+    """Where a note fits inside `box` at its right end, over as little text as can
+    be: for a frame around the whole session, which leaves no room outside."""
+    im = frame(take, t)
+    w, h = CHIP_W, CHIP_H
+    x1 = box[2] - 8
+    background = np.median(im[box[1] : box[3], box[0] : box[2]].reshape(-1, 3), 0)
+
+    def ink(y: int) -> int:
+        area = im[y : y + h, x1 - w : x1]
+        return int((np.abs(area - background).max(axis=2) > 50).sum())
+
+    y = min(range(box[1] + 8, box[3] - h - 8, 4), key=ink)
+    return [box[2], y]
 
 
 def shown_name(title: str) -> str:
@@ -428,6 +536,7 @@ class Plan:
             "segments": segments(self.moments, self.end),
             "captions": self.captions,
             "highlights": self.one_at_a_time(),
+            "wipes": usage_warnings(self.take, self.end),
             "hold_last_frame": 3,
         }
 
@@ -507,13 +616,14 @@ class Plan:
         self.moments.append((asked - 0.3, choice, 1.0))
         box = dialog_box(self.take, choice - 0.5)
         if box:
+            full = box[1] <= TAB_BAR_Y[1] + 4
             self.highlight(
                 asked,
                 choice + 0.4,
                 box,
                 "Work on api, from cc-tty",
                 "cc-tty asks where it should run",
-                chip_above(box),
+                quiet_spot(self.take, choice - 0.5, box) if full else chip_above(box),
             )
         api = tab_box(TABS.index("api"), len(TABS), self.width)
         self.highlight(
