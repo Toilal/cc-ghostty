@@ -66,6 +66,7 @@
         <details>
           <summary>On this page</summary>
           <ol>
+            <li class="level-2"><a href="#v0112-2026-12-07">v0.11.2 (2026-12-07)</a></li>
             <li class="level-2"><a href="#v0111-2026-12-06">v0.11.1 (2026-12-06)</a></li>
             <li class="level-2"><a href="#v0110-2026-12-06">v0.11.0 (2026-12-06)</a></li>
             <li class="level-2"><a href="#v0100-2026-12-06">v0.10.0 (2026-12-06)</a></li>
@@ -89,6 +90,7 @@
       <nav class="toc toc-side" aria-label="On this page">
         <p class="toc-title">On this page</p>
         <ol>
+          <li class="level-2"><a href="#v0112-2026-12-07">v0.11.2 (2026-12-07)</a></li>
           <li class="level-2"><a href="#v0111-2026-12-06">v0.11.1 (2026-12-06)</a></li>
           <li class="level-2"><a href="#v0110-2026-12-06">v0.11.0 (2026-12-06)</a></li>
           <li class="level-2"><a href="#v0100-2026-12-06">v0.10.0 (2026-12-06)</a></li>
@@ -112,8 +114,32 @@
         <svg class="prompt" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 6 L28 18 L4 30" /><path d="M36 36 H62" /></svg>
 <h1 id="changelog">CHANGELOG</h1>
 
-<h2 id="v0111-2026-12-06">v0.11.1 (2026-12-06) <a class="anchor" href="#v0111-2026-12-06" aria-label="Link to this section: v0.11.1 (2026-12-06)">#</a></h2>
+<h2 id="v0112-2026-12-07">v0.11.2 (2026-12-07) <a class="anchor" href="#v0112-2026-12-07" aria-label="Link to this section: v0.11.2 (2026-12-07)">#</a></h2>
 <h3 id="bug-fixes">Bug Fixes <a class="anchor" href="#bug-fixes" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<ul>
+<li>
+<p>A Claude session sees no prompt or reply of another account's sessions
+(<a href="https://github.com/Toilal/cc-ghostty/commit/9d5c5b2476d23c74c94c87c866e2c79d2e8668f1"><code>9d5c5b2</code></a>)</p>
+</li>
+<li>
+<p>Only a plugin run from a checkout reloads at a file's request
+(<a href="https://github.com/Toilal/cc-ghostty/commit/ee3906fd462735531ba07b54229ba48c319a53de"><code>ee3906f</code></a>)</p>
+</li>
+<li>
+<p>Tell a resumed session from Claude Code's start, not from its messages
+(<a href="https://github.com/Toilal/cc-ghostty/commit/ce167348852a08ad09becd7875ba237a3d0960a1"><code>ce16734</code></a>)</p>
+</li>
+<li>
+<p>The mod reads the prompt box once as it loads, never polling it
+(<a href="https://github.com/Toilal/cc-ghostty/commit/c4cadf5878668cefdf42aad9d5b85af62b453f0f"><code>c4cadf5</code></a>)</p>
+</li>
+<li>
+<p>The tool descriptions tie their use to the user's choice
+(<a href="https://github.com/Toilal/cc-ghostty/commit/c2206bc9b4975e0b431a0b459c32cae3422f2e96"><code>c2206bc</code></a>)</p>
+</li>
+</ul>
+<h2 id="v0111-2026-12-06">v0.11.1 (2026-12-06) <a class="anchor" href="#v0111-2026-12-06" aria-label="Link to this section: v0.11.1 (2026-12-06)">#</a></h2>
+<h3 id="bug-fixes-1">Bug Fixes <a class="anchor" href="#bug-fixes-1" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li>
 <p>A command or a name starting with a dash opens its pane or tab
@@ -157,7 +183,7 @@
 (<a href="https://github.com/Toilal/cc-ghostty/commit/d6fdb9a029eea5428d68eb97ccbe5444ae2427fc"><code>d6fdb9a</code></a>)</li>
 </ul>
 <h2 id="v090-2026-12-06">v0.9.0 (2026-12-06) <a class="anchor" href="#v090-2026-12-06" aria-label="Link to this section: v0.9.0 (2026-12-06)">#</a></h2>
-<h3 id="bug-fixes-1">Bug Fixes <a class="anchor" href="#bug-fixes-1" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<h3 id="bug-fixes-2">Bug Fixes <a class="anchor" href="#bug-fixes-2" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li>
 <p>Doctor, split and waiting --help say what the code and the docs say
@@ -406,7 +432,7 @@ skipped
 </li>
 </ul>
 <h2 id="v080-2026-12-05">v0.8.0 (2026-12-05) <a class="anchor" href="#v080-2026-12-05" aria-label="Link to this section: v0.8.0 (2026-12-05)">#</a></h2>
-<h3 id="bug-fixes-2">Bug Fixes <a class="anchor" href="#bug-fixes-2" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<h3 id="bug-fixes-3">Bug Fixes <a class="anchor" href="#bug-fixes-3" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li>
 <p><strong>cli</strong>: Open-tab, open-tabs and split fail when Ghostty cannot be driven
@@ -544,7 +570,7 @@ skipped
 </li>
 </ul>
 <h2 id="v070-2026-12-04">v0.7.0 (2026-12-04) <a class="anchor" href="#v070-2026-12-04" aria-label="Link to this section: v0.7.0 (2026-12-04)">#</a></h2>
-<h3 id="bug-fixes-3">Bug Fixes <a class="anchor" href="#bug-fixes-3" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<h3 id="bug-fixes-4">Bug Fixes <a class="anchor" href="#bug-fixes-4" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li><strong>ghostty</strong>: Open a tab in the window of the session asking for it, not the focused one
 (<a href="https://github.com/Toilal/cc-ghostty/commit/7444e645a26c237dc9941e0e2690e6009b742d0b"><code>7444e64</code></a>)</li>
@@ -583,7 +609,7 @@ skipped
 (<a href="https://github.com/Toilal/cc-ghostty/commit/6c4464c03970edc022cd57edf9694fa12a7e15b1"><code>6c4464c</code></a>)</li>
 </ul>
 <h2 id="v052-2026-12-04">v0.5.2 (2026-12-04) <a class="anchor" href="#v052-2026-12-04" aria-label="Link to this section: v0.5.2 (2026-12-04)">#</a></h2>
-<h3 id="bug-fixes-4">Bug Fixes <a class="anchor" href="#bug-fixes-4" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<h3 id="bug-fixes-5">Bug Fixes <a class="anchor" href="#bug-fixes-5" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li>
 <p><strong>hand-over</strong>: Ask only when a command changes another repository
@@ -599,13 +625,13 @@ skipped
 </li>
 </ul>
 <h2 id="v051-2026-12-03">v0.5.1 (2026-12-03) <a class="anchor" href="#v051-2026-12-03" aria-label="Link to this section: v0.5.1 (2026-12-03)">#</a></h2>
-<h3 id="bug-fixes-5">Bug Fixes <a class="anchor" href="#bug-fixes-5" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<h3 id="bug-fixes-6">Bug Fixes <a class="anchor" href="#bug-fixes-6" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li><strong>hand-over</strong>: Leave repositories in a temporary directory to the session
 (<a href="https://github.com/Toilal/cc-ghostty/commit/395c2331c5b0f131da15400b8a20dd95654feabf"><code>395c233</code></a>)</li>
 </ul>
 <h2 id="v050-2026-12-03">v0.5.0 (2026-12-03) <a class="anchor" href="#v050-2026-12-03" aria-label="Link to this section: v0.5.0 (2026-12-03)">#</a></h2>
-<h3 id="bug-fixes-6">Bug Fixes <a class="anchor" href="#bug-fixes-6" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<h3 id="bug-fixes-7">Bug Fixes <a class="anchor" href="#bug-fixes-7" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li><strong>hand-over</strong>: Let a request for another tab win over &quot;Keep working here&quot;
 (<a href="https://github.com/Toilal/cc-ghostty/commit/888281687bb4228504d01230dd22442a27533168"><code>8882816</code></a>)</li>
@@ -626,7 +652,7 @@ skipped
 </li>
 </ul>
 <h2 id="v040-2026-12-03">v0.4.0 (2026-12-03) <a class="anchor" href="#v040-2026-12-03" aria-label="Link to this section: v0.4.0 (2026-12-03)">#</a></h2>
-<h3 id="bug-fixes-7">Bug Fixes <a class="anchor" href="#bug-fixes-7" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<h3 id="bug-fixes-8">Bug Fixes <a class="anchor" href="#bug-fixes-8" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li>Leave the name of resumed sessions and of sessions in tabs cc-ghostty opened
 (<a href="https://github.com/Toilal/cc-ghostty/commit/cb682a871c213c2147af1fc4937c335c1563434f"><code>cb682a8</code></a>)</li>
@@ -637,19 +663,19 @@ skipped
 (<a href="https://github.com/Toilal/cc-ghostty/commit/8e4a6808c3a7b047d80173f0ed58c6bb7e88d23b"><code>8e4a680</code></a>)</li>
 </ul>
 <h2 id="v032-2026-12-03">v0.3.2 (2026-12-03) <a class="anchor" href="#v032-2026-12-03" aria-label="Link to this section: v0.3.2 (2026-12-03)">#</a></h2>
-<h3 id="bug-fixes-8">Bug Fixes <a class="anchor" href="#bug-fixes-8" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<h3 id="bug-fixes-9">Bug Fixes <a class="anchor" href="#bug-fixes-9" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li>Let a prompt or a question through when the mod fails on it
 (<a href="https://github.com/Toilal/cc-ghostty/commit/5ef0bec0af4f5963aabc65b29cffa1d4f9403890"><code>5ef0bec</code></a>)</li>
 </ul>
 <h2 id="v031-2026-12-03">v0.3.1 (2026-12-03) <a class="anchor" href="#v031-2026-12-03" aria-label="Link to this section: v0.3.1 (2026-12-03)">#</a></h2>
-<h3 id="bug-fixes-9">Bug Fixes <a class="anchor" href="#bug-fixes-9" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<h3 id="bug-fixes-10">Bug Fixes <a class="anchor" href="#bug-fixes-10" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li>Give the plugin an icon, drawn by demo/icon/build.py
 (<a href="https://github.com/Toilal/cc-ghostty/commit/8bbbb66fbac8193365af4614a58f27f4507e24a7"><code>8bbbb66</code></a>)</li>
 </ul>
 <h2 id="v030-2026-12-03">v0.3.0 (2026-12-03) <a class="anchor" href="#v030-2026-12-03" aria-label="Link to this section: v0.3.0 (2026-12-03)">#</a></h2>
-<h3 id="bug-fixes-10">Bug Fixes <a class="anchor" href="#bug-fixes-10" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<h3 id="bug-fixes-11">Bug Fixes <a class="anchor" href="#bug-fixes-11" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li>Wait for a slow pane or tab instead of reporting it failed
 (<a href="https://github.com/Toilal/cc-ghostty/commit/1cc4159c345215a92c353460ffc139ccd52634e7"><code>1cc4159</code></a>)</li>
@@ -660,13 +686,13 @@ skipped
 (<a href="https://github.com/Toilal/cc-ghostty/commit/eb9a0ce1c72036415de2a625cbb235ebdc29a782"><code>eb9a0ce</code></a>)</li>
 </ul>
 <h2 id="v021-2026-12-03">v0.2.1 (2026-12-03) <a class="anchor" href="#v021-2026-12-03" aria-label="Link to this section: v0.2.1 (2026-12-03)">#</a></h2>
-<h3 id="bug-fixes-11">Bug Fixes <a class="anchor" href="#bug-fixes-11" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<h3 id="bug-fixes-12">Bug Fixes <a class="anchor" href="#bug-fixes-12" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li>Install the plugin over HTTPS, without a GitHub SSH key
 (<a href="https://github.com/Toilal/cc-ghostty/commit/c9e70618356b1ced6a5a29d3dab8812c67abe0ca"><code>c9e7061</code></a>)</li>
 </ul>
 <h2 id="v020-2026-12-03">v0.2.0 (2026-12-03) <a class="anchor" href="#v020-2026-12-03" aria-label="Link to this section: v0.2.0 (2026-12-03)">#</a></h2>
-<h3 id="bug-fixes-12">Bug Fixes <a class="anchor" href="#bug-fixes-12" aria-label="Link to this section: Bug Fixes">#</a></h3>
+<h3 id="bug-fixes-13">Bug Fixes <a class="anchor" href="#bug-fixes-13" aria-label="Link to this section: Bug Fixes">#</a></h3>
 <ul>
 <li>
 <p>Ask through $.ui.ask, which Claude Code requires, and keep each option's description
@@ -691,7 +717,7 @@ skipped
 <li>Initial Release</li>
 </ul>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/CHANGELOG.md"><code>CHANGELOG.md</code></a>, as of v0.11.1.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/CHANGELOG.md"><code>CHANGELOG.md</code></a>, as of v0.11.2.</p>
       </article>
     </main>
 

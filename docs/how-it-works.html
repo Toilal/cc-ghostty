@@ -255,8 +255,8 @@ same rule as <code>open-tab</code>). It works the name out while the session sta
 <code>/rename</code> right away, which Claude Code applies as soon as the session is ready; until
 then the tab shows Claude Code's default name (<code>&lt;directory&gt;-&lt;hex&gt;</code>), which is replaced.
 A name of your own (<code>claude --name</code>, <code>/rename</code>) is kept, and so is a resumed
-session's, named or not: the mod leaves alone a session that starts with a
-conversation (<code>claude --resume</code>, <code>--continue</code>, <code>restore</code>). Sessions in the tabs
+session's, named or not: the mod names only a session Claude Code started afresh
+(<code>SessionStart</code>'s <code>source</code> is <code>startup</code>), never one resumed or forked (<code>claude --resume</code>, <code>--continue</code>, <code>restore</code>), and reads none of its conversation to tell. Sessions in the tabs
 cc-ghostty opens are named when it opens them (<code>claude --name</code>), or resumed: the
 launcher sets <code>CC_GHOSTTY_RUN_ID</code> for their command, and the mod leaves them alone too.
 The <code>auto_name</code> plugin option turns it off (no <code>auto-name</code> process, no <code>/rename</code>), and
@@ -413,7 +413,8 @@ goes to, in the band's color.</p>
 switches' trail (<code>waiting/trail.json</code>: the sessions the switches went through and
 where the user stands, cleared once nothing waits). Any input in between calls it
 off: a key or a mouse move (the idle time drops), a key typed in that session's
-prompt, or a draft already there (<code>cc-ghostty waiting cancel</code>). After a switch, or a
+prompt, or a draft already there (<code>cc-ghostty waiting cancel</code>), which the mod knows
+from the box's edits and one read of it as it loads, never polling the box. After a switch, or a
 switch called off, the next one waits for the user to act and be idle again.</p>
 <p>A switch with no input at all for 30 seconds after it is undone: announced 25 seconds
 in with the same countdown, the watcher brings the user back to the session it left
@@ -520,8 +521,8 @@ nothing is handed over, started or remembered, and Claude acts on what you wrote
 important step (<code>progress</code>), when it needs a decision there (<code>needs-decision</code>) and once
 done (<code>done</code>). The tool delivers each report there (<code>$.session.send</code>), as a message:
 that session tells you about it, brings a decision to you, and once the task is done
-goes on with what depended on it. A session without the plugin is told to use
-SendMessage instead.</p>
+goes on with what depended on it. The plugin is enabled per Claude config
+directory: a session of the same account has the tool.</p>
 <p><code>report_back</code> delivers only to a session that handed this one a task, whatever id the
 model gives: one named by a task message the plugin itself sent from another session
 (its <code>session.receive</code>: the message starts with the hand-over's heading and comes from
@@ -605,7 +606,8 @@ written exactly so, <code>list</code>, <code>list --all</code>, <code>list --sin
 tab or a pane, or runs a command in one: <code>focus</code> and <code>next</code> bring a tab to the front,
 <code>waiting pause</code> and <code>waiting resume</code> hold and release the automatic switches (<code>resume</code>
 also starts the watcher when it is not running), the others only read (<code>list</code> shows
-Claude an excerpt of each interrupted session's last prompt and reply). <code>open-tab</code>,
+Claude an excerpt of each interrupted session's last prompt and reply, of its own
+account's sessions only). <code>open-tab</code>,
 <code>open-tabs</code>, <code>split</code>, <code>restore</code>, <code>close</code>, <code>setup</code>, the other <code>waiting</code> actions and any
 other <code>list</code> line (a name, <code>--repo</code>, <code>--config-dir</code>…) meet Claude Code's permission
 prompt, which shows the whole command line, unless a rule of yours allows them. A
@@ -696,7 +698,7 @@ spend its frames on the dead ones.</li>
 <p>New tabs run Claude by its path: claude-switch's wrapper when installed, else the
 <code>claude</code> the current session runs, since a login shell may find another one.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/how-it-works.md"><code>docs/how-it-works.md</code></a>, as of v0.11.1.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/how-it-works.md"><code>docs/how-it-works.md</code></a>, as of v0.11.2.</p>
       </article>
     </main>
 

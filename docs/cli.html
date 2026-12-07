@@ -154,7 +154,7 @@ cc-ghostty waiting forward api        <span class="c"># to the session after api
 cc-ghostty waiting forward --pause    <span class="c"># ... and pause the switches, as a walk does</span>
 cc-ghostty waiting log                <span class="c"># what the watcher decided lately, and why</span>
 cc-ghostty waiting log --full         <span class="c"># ... home paths and terminal titles unmasked</span>
-cc-ghostty waiting reload             <span class="c"># every session with the band reloads its plugins</span>
+cc-ghostty waiting reload             <span class="c"># every session with the band reloads its plugins (development install)</span>
 </code></pre>
 <pre tabindex="0"><code>$ cc-ghostty waiting
 Paused until 10:42: you walked the band yourself (`waiting resume` to switch again now).
@@ -278,7 +278,8 @@ cc-ghostty list --json                <span class="c"># as JSON</span>
 directory. <code>list</code> and <code>restore</code> tell where each session stopped (last activity, last
 prompt, Claude's last text) when even the latest one stopped working over an hour
 ago: back the next day rather than after a crash. <code>--summary</code> and <code>--no-summary</code>
-force it.</p>
+force it. Run by Claude (<code>CLAUDECODE=1</code>), they leave out the prompt and the text of
+the sessions of another account than its own (<code>CLAUDE_CONFIG_DIR</code>).</p>
 <h3 id="restore"><code>restore</code> <a class="anchor" href="#restore" aria-label="Link to this section: restore">#</a></h3>
 <pre tabindex="0"><code class="language-sh">cc-ghostty restore                    <span class="c"># reopen the last batch as tabs, in their windows</span>
 cc-ghostty restore api web            <span class="c"># only the sessions named api and web</span>
@@ -411,7 +412,7 @@ prints the last one);</li>
 <code>waiting start --order ORDER --session SESSION --auto-switch SETTING --delay SECONDS</code>, <code>waiting where</code>.</li>
 </ul>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/cli.md"><code>docs/cli.md</code></a>, as of v0.11.1.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-ghostty/blob/main/docs/cli.md"><code>docs/cli.md</code></a>, as of v0.11.2.</p>
       </article>
     </main>
 
