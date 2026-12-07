@@ -2,6 +2,22 @@
 
 <!-- version list -->
 
+## v0.12.0 (2026-12-07)
+
+### Bug Fixes
+
+- A stopped command's tab keeps its name
+  ([`cff7180`](https://github.com/Toilal/cc-tty/commit/cff71807b5350ad1195d011d4615ad7b829a1e48))
+
+### Features
+
+- Rename to cc-tty, the terminal driven through backends, Ghostty the reference
+  ([`1aca30c`](https://github.com/Toilal/cc-tty/commit/1aca30c5e83d7ef369bf7fc7ed6b830ccd4ae9bb))
+
+- The session-start hook sets the terminal up, split needs no setup by hand
+  ([`f540102`](https://github.com/Toilal/cc-tty/commit/f5401029d1508589b077a56bbd66472bf9d4526b))
+
+
 ## v0.11.2 (2026-12-07)
 
 ### Bug Fixes
