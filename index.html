@@ -69,7 +69,6 @@
             <li><a href="#hand-over">Hand-over</a></li>
             <li><a href="#tabs">Tabs and panes</a></li>
             <li><a href="#restore">Restore</a></li>
-            <li><a href="#sessions">Commands</a></li>
             <li><a href="#terminals">Terminals</a></li>
             <li><a href="#install">Install</a></li>
             <li class="docs"><a href="docs/band.html"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M2 3.2C3.8 2.4 6 2.5 8 3.6v10C6 12.5 3.8 12.4 2 13.2zM14 3.2c-1.8-.8-4-.7-6 .4v10c2-1.1 4.2-1.2 6-.4z"/></svg>Docs</a></li>
@@ -87,7 +86,6 @@
         <li><a href="#hand-over">One repository, one session</a></li>
         <li><a href="#tabs">Tabs, panes and dev servers from one prompt</a></li>
         <li><a href="#restore">Pick up where you left off</a></li>
-        <li><a href="#sessions">All your sessions, one command away</a></li>
         <li><a href="#terminals">Supported terminals</a></li>
         <li><a href="#install">Install</a></li>
       </ol>
@@ -214,27 +212,6 @@
           <p class="said">Restoring 4 tab(s) in the current window, 5 tab(s) in 1 new window(s).</p>
           <p class="ask">Good morning! Reopen yesterday’s sessions.</p>
           <p class="ask">Back from the weekend: where was I?</p>
-        </div>
-      </section>
-
-      <section id="sessions" class="feature">
-        <div class="text">
-          <h2>All your sessions, one command away</h2>
-          <p>List every running session with its account and repository, jump to one, close it, or split a pane beside you. Or just ask Claude: “go to the api tab”, “run the tests below”, “close the dev server”.</p>
-          <p>Work and personal Claude accounts side by side? Each session is restored, listed and opened under its own account.</p>
-        </div>
-        <div class="term">
-<pre><code><span class="c"># every session: name, account, state, repository</span>
-cc-tty ps
-<span class="c"># the session waiting for you, or no switch for an hour</span>
-cc-tty next
-cc-tty waiting pause 1h
-<span class="c"># jump to its tab, or close it for good</span>
-cc-tty focus api
-cc-tty close api2
-<span class="c"># a session, or any command, in a pane</span>
-cc-tty split right ~/api
-cc-tty split down --run "npm run dev"</code></pre>
         </div>
       </section>
 
