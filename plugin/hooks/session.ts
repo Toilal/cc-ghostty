@@ -60,6 +60,11 @@ export type Session = {
   reloading: boolean
   /** The names `/rename` was run with by this mod, whose answer it hides. */
   autoRenames: Set<string>
+  /** What the session's start told, heard in either order: whether a person is at
+   * the prompt (`session.start`), why it started (`classic.SessionStart`). */
+  startedInteractive: boolean | undefined
+  startSource: string | undefined
+  namingDecided: boolean
   /** `$.ui.ask` takes labels only: its AskUserQuestion call gets their descriptions
    * here. */
   described: Map<string, Choice[]>
@@ -95,6 +100,9 @@ export function newSession(): Session {
     startedAt: Infinity,
     reloading: false,
     autoRenames: new Set(),
+    startedInteractive: undefined,
+    startSource: undefined,
+    namingDecided: false,
     described: new Map(),
     checkedForTerminal: new Set(),
   }

@@ -19,7 +19,7 @@ import {
 } from './hand-over'
 import type { GuardedCall, HandOverInput, ReportInput } from './hand-over'
 import { WALK_DIGITS, walkStep } from './keys'
-import { nameAfterRepository } from './naming'
+import { noteStart } from './naming'
 import { BANDS, DEFAULT_AUTO_SWITCH_DELAY, HAND_OVER_MODES, KEYBOARDS, ORDERS, RUN_TARGETS, SETTINGS } from './options'
 import type { Options } from './options'
 import {
@@ -87,7 +87,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('session.start', async ($, e, next) => {
-    if (e.isInteractive && o.autoName) nameAfterRepository($, s)
+    if (o.autoName) noteStart($, s, { interactive: e.isInteractive })
     if (await asksHandOver($, o).catch(() => true)) await registerHandOverTool($)
     await registerReportTool($)
     const handedBy = await $.env.get('CC_GHOSTTY_HANDED_OVER_BY').catch(() => undefined)
@@ -100,6 +100,11 @@ export const register: Register = (on, options) => {
     }
     return next(e)
   })
+
+  on('classic.SessionStart', ($, e, next) => {
+    if (o.autoName) noteStart($, s, { source: e.source })
+    return next(e)
+  }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // Claude Code's survey answers digits too: the band yields to it.

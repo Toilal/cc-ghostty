@@ -137,8 +137,9 @@ same rule as `open-tab`). It works the name out while the session starts and que
 `/rename` right away, which Claude Code applies as soon as the session is ready; until
 then the tab shows Claude Code's default name (`<directory>-<hex>`), which is replaced.
 A name of your own (`claude --name`, `/rename`) is kept, and so is a resumed
-session's, named or not: the mod leaves alone a session that starts with a
-conversation (`claude --resume`, `--continue`, `restore`). Sessions in the tabs
+session's, named or not: the mod names only a session Claude Code started afresh
+(`SessionStart`'s `source` is `startup`), never one resumed or forked (`claude
+--resume`, `--continue`, `restore`), and reads none of its conversation to tell. Sessions in the tabs
 cc-ghostty opens are named when it opens them (`claude --name`), or resumed: the
 launcher sets `CC_GHOSTTY_RUN_ID` for their command, and the mod leaves them alone too.
 The `auto_name` plugin option turns it off (no `auto-name` process, no `/rename`), and
@@ -320,7 +321,8 @@ Five seconds later, with no input since, the watcher focuses that session
 switches' trail (`waiting/trail.json`: the sessions the switches went through and
 where the user stands, cleared once nothing waits). Any input in between calls it
 off: a key or a mouse move (the idle time drops), a key typed in that session's
-prompt, or a draft already there (`cc-ghostty waiting cancel`). After a switch, or a
+prompt, or a draft already there (`cc-ghostty waiting cancel`), which the mod knows
+from the box's edits and one read of it as it loads, never polling the box. After a switch, or a
 switch called off, the next one waits for the user to act and be idle again.
 
 A switch with no input at all for 30 seconds after it is undone: announced 25 seconds
@@ -439,8 +441,8 @@ Either way, the task ends with how to keep the session that handed it over poste
 important step (`progress`), when it needs a decision there (`needs-decision`) and once
 done (`done`). The tool delivers each report there (`$.session.send`), as a message:
 that session tells you about it, brings a decision to you, and once the task is done
-goes on with what depended on it. A session without the plugin is told to use
-SendMessage instead.
+goes on with what depended on it. The plugin is enabled per Claude config
+directory: a session of the same account has the tool.
 
 `report_back` delivers only to a session that handed this one a task, whatever id the
 model gives: one named by a task message the plugin itself sent from another session
@@ -537,7 +539,8 @@ written exactly so, `list`, `list --all`, `list --since 72 --all`, `list --scan`
 tab or a pane, or runs a command in one: `focus` and `next` bring a tab to the front,
 `waiting pause` and `waiting resume` hold and release the automatic switches (`resume`
 also starts the watcher when it is not running), the others only read (`list` shows
-Claude an excerpt of each interrupted session's last prompt and reply). `open-tab`,
+Claude an excerpt of each interrupted session's last prompt and reply, of its own
+account's sessions only). `open-tab`,
 `open-tabs`, `split`, `restore`, `close`, `setup`, the other `waiting` actions and any
 other `list` line (a name, `--repo`, `--config-dir`…) meet Claude Code's permission
 prompt, which shows the whole command line, unless a rule of yours allows them. A

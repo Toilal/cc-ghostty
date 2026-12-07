@@ -13,13 +13,6 @@ async function suggestedName($: EngineInterface): Promise<string> {
   return (await cli($, ['auto-name'])).trim()
 }
 
-/** Whether the session starts with no conversation: not a resumed one, whose name
- * (or lack of one) is the user's. */
-async function startsAfresh($: EngineInterface): Promise<boolean> {
-  const messages = await $.session.messages({ last: 1 })
-  return !('deny' in messages) && messages.length === 0
-}
-
 /** Runs `/rename` as soon as the session takes commands (not while it starts). */
 async function rename($: EngineInterface, s: Session, naming: Promise<string>, attempt = 0): Promise<void> {
   const name = await naming
@@ -36,9 +29,18 @@ async function rename($: EngineInterface, s: Session, naming: Promise<string>, a
 
 /** Names the session as early as possible: the name is worked out while the session
  * starts, and `/rename` runs the moment the session takes commands. */
-export function nameAfterRepository($: EngineInterface, s: Session): void {
-  const naming = startsAfresh($)
-    .then(fresh => (fresh ? suggestedName($) : ''))
-    .catch(() => '')
+function nameAfterRepository($: EngineInterface, s: Session): void {
+  const naming = suggestedName($).catch(() => '')
   $.clock.after(0, () => void rename($, s, naming))
+}
+
+/** Notes what the session's start told; once both halves are in, names an
+ * interactive session started afresh after its repository. One resumed or forked
+ * starts with a conversation, whose name (or lack of one) is the user's. */
+export function noteStart($: EngineInterface, s: Session, heard: { interactive?: boolean; source?: string }): void {
+  if (heard.interactive !== undefined) s.startedInteractive = heard.interactive
+  if (heard.source !== undefined) s.startSource = heard.source
+  if (s.namingDecided || s.startedInteractive === undefined || s.startSource === undefined) return
+  s.namingDecided = true
+  if (s.startedInteractive && s.startSource === 'startup') nameAfterRepository($, s)
 }

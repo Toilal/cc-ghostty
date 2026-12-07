@@ -4,10 +4,11 @@
 from __future__ import annotations
 
 import argparse
+import os
 import time
 from datetime import datetime
 
-from cc_ghostty import restore
+from cc_ghostty import claude, restore
 
 
 def candidates(args: argparse.Namespace) -> list[restore.Candidate]:
@@ -51,8 +52,23 @@ def summaries(
     """Per session id, as `--summary` asks, else when they stopped long ago."""
     if args.summary is False or not candidates:
         return None
-    found = {c.session_id: restore.summary(c) for c in candidates}
+    found = {
+        c.session_id: restore.summary(c)
+        if _shown_whole(c)
+        else restore.Summary(restore.summary(c).last_active)
+        for c in candidates
+    }
     return found if args.summary or restore.long_idle(found.values()) else None
+
+
+def _shown_whole(candidate: restore.Candidate) -> bool:
+    """Whether a session's last prompt and reply may be shown: always to the user
+    in a terminal, to a Claude session only for its own account's sessions, its
+    conversation never reading another account's."""
+    if os.environ.get("CLAUDECODE") != "1":
+        return True
+    own = claude.resolve_config_dir(os.environ.get("CLAUDE_CONFIG_DIR"))
+    return claude.resolve_config_dir(candidate.config_dir) == own
 
 
 def format_time(timestamp: float) -> str:

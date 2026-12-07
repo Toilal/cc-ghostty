@@ -56,7 +56,7 @@ cc-ghostty waiting forward api        # to the session after api
 cc-ghostty waiting forward --pause    # ... and pause the switches, as a walk does
 cc-ghostty waiting log                # what the watcher decided lately, and why
 cc-ghostty waiting log --full         # ... home paths and terminal titles unmasked
-cc-ghostty waiting reload             # every session with the band reloads its plugins
+cc-ghostty waiting reload             # every session with the band reloads its plugins (development install)
 ```
 
 ```
@@ -226,7 +226,8 @@ Each line gives when the session was interrupted, its id, account, title and
 directory. `list` and `restore` tell where each session stopped (last activity, last
 prompt, Claude's last text) when even the latest one stopped working over an hour
 ago: back the next day rather than after a crash. `--summary` and `--no-summary`
-force it.
+force it. Run by Claude (`CLAUDECODE=1`), they leave out the prompt and the text of
+the sessions of another account than its own (`CLAUDE_CONFIG_DIR`).
 
 ### `restore`
 

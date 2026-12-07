@@ -49,8 +49,9 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   hooks keep their state in (passed next to `$`; no module-level state) and
   registers the hooks, the work done by the modules below. It names each
   new session after its repository (`/rename` through `$.command.run`, from a
-  `$.clock.after` timer since the start hook may not run commands), unless it starts
-  with a conversation (resumed) or in a tab cc-ghostty opened (`CC_GHOSTTY_RUN_ID`),
+  `$.clock.after` timer since the start hook may not run commands), once both
+  `session.start` (interactive) and `classic.SessionStart` (`source` `startup`, not
+  resumed) are heard, unless it runs in a tab cc-ghostty opened (`CC_GHOSTTY_RUN_ID`),
   or `auto_name` is off; the `hand_over`
   tool, plus a `tool.call` guard asking before
   Edit/Write/NotebookEdit/Bash touch another repository or `run_in_terminal` runs in
@@ -200,7 +201,8 @@ reports a type error as a warning, and any warning is a failure: the CI runs it 
 `--strict`.
 Dev install: symlink the repo's `plugin/` to `<claude config dir>/skills/cc-ghostty`; Claude Code
 loads it as `ghostty@skills-dir` (the name comes from `plugin.json`, not from the link's name) and reloads it on save.
-`cc-ghostty waiting reload` has every session with the band run `/reload-plugins`;
+`cc-ghostty waiting reload` has every session with the band run `/reload-plugins`, a
+plugin loaded from a checkout only (not from `plugins/cache/`);
 the watcher restarts itself on new code.
 
 Commit messages follow Conventional Commits (checked by commitizen in `commit-msg` and

@@ -36,6 +36,7 @@ The CLI is `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/cc-ghostty` (written `cc-ghost
    Each session comes with where it stopped (`last active`, the last prompt
    `asked`, Claude's last text `replied`) when even the latest one stopped working
    over an hour ago, i.e. the user comes back to their work rather than after a crash.
+   A session of another Claude account comes with its `last active` only.
    `--summary` or `--no-summary` forces it either way, when the user asks.
 
 2. If the list is empty, retry with `--all` (every interrupted session of the last 24

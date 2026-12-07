@@ -63,7 +63,7 @@ Every line `doctor` marks `warn` or `FAIL`. It exits 1 on a `FAIL` only.
 | `tabs` | `no tab order, no automatic switch` | no session's name matched a tab's title | name the sessions (`auto_name`, `/rename`); a title your shell or Ghostty's config sets hides it |
 | `tabs` | `sessions share this name` | two sessions have one name: neither can be told by its tab | `/rename` one of them |
 | `tabs` | `a command tab has this name too` | a session and a command tab share a name | `/rename` the session |
-| `versions` | `session(s) run plugin` | sessions run another version of the plugin than the CLI you ran | `/reload-plugins` in them (or `cc-ghostty waiting reload`), or update the CLI (`uv tool upgrade cc-ghostty`) |
+| `versions` | `session(s) run plugin` | sessions run another version of the plugin than the CLI you ran | `/reload-plugins` in them, or update the CLI (`uv tool upgrade cc-ghostty`) |
 
 ## Error messages
 

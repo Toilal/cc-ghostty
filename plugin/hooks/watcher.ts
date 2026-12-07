@@ -151,15 +151,11 @@ export async function followWatcher(
 ): Promise<{ listed: string[]; nextMs: number }> {
   const now = await $.clock.now()
   s.polledAt = now
-  const edits = s.edits
-  const draft = (await $.prompt.read()).text
-  // An edit made while the box was read knows better.
-  if (s.edits === edits) s.draftEmpty = !draft
   const files = new Map((await $.fs.list(dir)).map(f => [f.name, f]))
   let announced: Announced | null = null
   const pending = await readWatched<PendingFile>($, s, dir, files, 'pending.json')
   if (pending?.from_session === sessionId) {
-    if (draft.trim()) {
+    if (!s.draftEmpty) {
       await cancelAnnounced($, 'a draft in the prompt box')
       return { listed: [], nextMs: ANNOUNCED_POLL_MS }
     }
@@ -209,7 +205,7 @@ export async function followWatcher(
   s.shownAnnounced = announced
   const shown = trail && { ...trail, index: pickedIndex(trail, s.picked) }
   if (JSON.stringify(await read($, TRAIL)) !== JSON.stringify(shown)) await update($, TRAIL, () => shown)
-  const reload = await readWatched<number>($, s, dir, files, 'reload')
+  const reload = loadedFromCheckout($.plugin.root) ? await readWatched<number>($, s, dir, files, 'reload') : null
   if (reload !== null && reload * 1000 > s.startedAt && !s.reloading) {
     s.reloading = true
     await $.command.run({ command: 'reload-plugins' })
@@ -255,8 +251,24 @@ export async function tellWatcher($: EngineInterface, o: Options): Promise<void>
 
 /** Follows the watcher for the band from now on, starting it if needed: its files
  * looked at again and again, as often as `followWatcher` says. */
+/** Whether the plugin runs from a checkout (a dev install), not from Claude Code's
+ * plugin cache: only then does `cc-ghostty waiting reload` reload it. */
+export function loadedFromCheckout(root: string): boolean {
+  return !root.replace(/\\/g, '/').includes('/plugins/cache/')
+}
+
+/** Whether the prompt box holds a draft as the mod loads (a reload finds it as the
+ * user left it): read once, the box's edits telling the rest. */
+async function noteDraftAtLoad($: EngineInterface, s: Session): Promise<void> {
+  const edits = s.edits
+  const empty = !(await $.prompt.read()).text
+  // An edit made while the box was read knows better.
+  if (s.edits === edits) s.draftEmpty = empty
+}
+
 export async function startWatching($: EngineInterface, s: Session, o: Options): Promise<void> {
   s.startedAt = await $.clock.now()
+  await noteDraftAtLoad($, s).catch(() => undefined)
   const dir = (await cli($, ['waiting', 'where']).catch(() => '')).trim()
   if (!dir) return
   s.waitingDir = dir

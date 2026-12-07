@@ -31,7 +31,7 @@ test('to a new tab, open-tab runs once with the task as one argument', async ($,
   expect(command?.slice(0, 2)).toEqual(['open-tab', API])
   expect(command?.[2]).toStartWith(`--prompt=${HEADING}\n\n${TASK}\n\nKeep the Claude session on /work/web posted`)
   expect(command?.[2]).toContain('mcp__ghostty__report_back tool, session_id "web-id"')
-  expect(command?.[2]).toContain('Without that tool, send the reports with SendMessage to that session.')
+  expect(command?.[2]).not.toContain('SendMessage')
   expect(command?.[3]).toBe('--handed-over-by=web-id')
 })
 

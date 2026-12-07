@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
+import { loadedFromCheckout } from '../../hooks/watcher'
 import { inGhostty, WAITING_DIR, WATCHED } from './world'
 import type { World } from './world'
 
@@ -214,13 +215,23 @@ test('after a load with a draft in the box, a keypad digit is typed, not taken',
   expect(await typeSix($)).toBe('6')
 })
 
-test('a draft emptied since is seen at the next look: the keypad walks again', { options: { keyboard: 'pad' } }, async ($, on) => {
-  const w = await inGhostty($, on, { draft: 'half a prompt', files: SESSIONS })
+test('a draft emptied by an edit lets the keypad walk again', { options: { keyboard: 'pad' } }, async ($, on) => {
+  await inGhostty($, on, { draft: 'half a prompt', files: SESSIONS })
+  const prompt = $.prompt as unknown as { edit: (e: object) => Promise<{ text: string }> }
 
-  w.prompt.text = ''
-  await w.clock.advance(SECOND)
+  await prompt.edit({ text: 'half a prompt', cursor: 13, start: 0, end: 13, inputText: '' })
 
   expect(await typeSix($)).toBe('')
+})
+
+test('the prompt box is read once, as the mod loads, never while it runs', async ($, on) => {
+  const w = await inGhostty($, on, { files: { ...SESSIONS, 'pending.json': WATCHED.pending } })
+  const atLoad = w.prompt.reads
+
+  await w.clock.advance(10 * SECOND)
+
+  expect(atLoad).toBe(1)
+  expect(w.prompt.reads).toBe(1)
 })
 
 test('a reload asked for after the mod started reloads the plugins, once', async ($, on) => {
@@ -230,6 +241,12 @@ test('a reload asked for after the mod started reloads the plugins, once', async
   await w.clock.advance(3 * SECOND)
 
   expect(w.commands.filter(c => c === 'reload-plugins')).toEqual(['reload-plugins'])
+})
+
+test('only a plugin loaded from a checkout reloads on request, never an installed one', () => {
+  expect(loadedFromCheckout('/home/user/cc-ghostty/plugin')).toBe(true)
+  expect(loadedFromCheckout('/home/user/.claude/plugins/cache/cc-ghostty/ghostty/0.11.1')).toBe(false)
+  expect(loadedFromCheckout('C:\\Users\\user\\.claude\\plugins\\cache\\cc-ghostty\\ghostty')).toBe(false)
 })
 
 test('a reload asked for before the mod started is not its own', async ($, on) => {

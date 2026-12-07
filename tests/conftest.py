@@ -217,6 +217,7 @@ def isolated_home(tmp_path, monkeypatch):
         "CLAUDE_CONFIG_DIR",
         "CLAUDE_PID",
         "CLAUDE_CODE_ENTRYPOINT",
+        "CLAUDECODE",
         "GHOSTTY_SURFACE_ID",
         "TERM_PROGRAM",
         "DBUS_SESSION_BUS_ADDRESS",

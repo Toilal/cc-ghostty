@@ -126,7 +126,8 @@ export type World = {
   reads: string[]
   /** The slash commands the mod ran. */
   commands: string[]
-  prompt: { text: string }
+  /** What the prompt box holds, and how many times a hook read it. */
+  prompt: { text: string; reads: number }
 }
 
 /** `/work/<name>`: the repository holding a path under /work. */
@@ -146,7 +147,7 @@ export function world(on: On, setup: Setup = {}): World {
   const written = new Map<string, string>()
   const reads: string[] = []
   const commands: string[] = []
-  const prompt = { text: setup.draft ?? '' }
+  const prompt = { text: setup.draft ?? '', reads: 0 }
   const put: World['put'] = (name, value, mtimeMs = clock.now()) => {
     if (value === undefined) files.delete(name)
     else files.set(name, { text: JSON.stringify(value), mtimeMs })
@@ -171,7 +172,10 @@ export function world(on: On, setup: Setup = {}): World {
     written.set(e.path, e.text)
     return { value: undefined }
   })
-  on('prompt.read', () => ({ value: { text: prompt.text, cursor: prompt.text.length } }))
+  on('prompt.read', () => {
+    prompt.reads++
+    return { value: { text: prompt.text, cursor: prompt.text.length } }
+  })
   on('prompt.edit', (_, e) => ({
     text: e.text.slice(0, e.start) + e.inputText + e.text.slice(e.end),
     cursor: e.start + e.inputText.length,

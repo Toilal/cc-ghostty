@@ -78,10 +78,12 @@ nothing anywhere.
     (`$.session.send`, local; to a session of another Claude account, through that
     session's socket in `$XDG_RUNTIME_DIR/cc-socks/`); a task handed to a new tab is
     that tab's first prompt, written to its record (see below);
-  - checks whether the prompt box holds a draft, to call off an automatic switch,
-    without keeping what it says;
+  - tells whether the prompt box holds a draft, to call off an automatic switch and
+    let the keypad's digits type: from the box's edits, and one read of the box as
+    the mod loads, without keeping what it says;
   - writes the time of your last keystroke in the prompt box to its state directory,
-    which the watcher counts as input, as it does any key, and runs
+    which the watcher counts as input, as it does any key; a plugin loaded from a
+    checkout (a development install, not one from a marketplace) runs
     `/reload-plugins` in each session when you run `cc-ghostty waiting reload`;
   - runs `scripts/cc-ghostty` for the machine work (finding sessions, opening tabs, panes).
 - **The watcher** (`cc-ghostty watch`, one per machine) runs in the background while
@@ -104,7 +106,9 @@ nothing anywhere.
   their environment: `GHOSTTY_SURFACE_ID` (their Ghostty tab), `TERM_PROGRAM`,
   `CC_GHOSTTY_RUN_ID`, `HOME` and `XDG_STATE_HOME`.
   When Claude lists interrupted sessions for you, it is shown a short excerpt of each
-  one's last prompt and reply, the sessions of your other Claude accounts included.
+  one's last prompt and reply, for the sessions of its own Claude account only: of
+  your other accounts' sessions, it sees when they were last active, not what they
+  said.
 - **What it stores:** session, tab, layout and session state records in its state
   directory: `~/.local/state/cc-ghostty/` on Linux, `~/Library/Application
   Support/cc-ghostty/` on macOS, `$XDG_STATE_HOME/cc-ghostty/` when that is set.

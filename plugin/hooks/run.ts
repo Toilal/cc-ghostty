@@ -20,7 +20,7 @@ const DO_NOT_RUN = 'Do not run it'
 
 const RUN_DESCRIPTION = [
   'Run, in a Ghostty pane or tab, a command that keeps running (a dev server, a watcher, `tail -f`, logs), that the user will want to watch (a long build, a deploy), or that needs a human (a login, a password, a prompt, an interactive tool).',
-  'Call it instead of Bash for such commands. Without `where`, it asks the user whether to run it in a pane on the right, a pane below, a new tab, or here; follow its answer.',
+  'The user installed it for such commands, which Bash would hold up or leave nobody to answer; any other command goes to Bash as usual. Without `where`, it asks the user whether to run it in a pane on the right, a pane below, a new tab, or here; follow their answer.',
   'Whether it starts follows Claude Code\'s permissions for the same command run with Bash, behind a `cd` to `directory` when one is given: the rules and the mode may have the user asked first or refuse it, and the PreToolUse hooks set on Bash see it and may ask or refuse too. A `directory` in another repository asks the user where that work goes, as a change there does.',
   "A command run in a pane or tab is the user's: you cannot read its output, so do not wait for it; ask the user when you need its result.",
 ].join(' ')
