@@ -6,6 +6,10 @@ command has `--help`; `cc-tty --version` prints the version. Without the CLI on
 your `PATH`, ask Claude: the plugin's skills run these commands for you
 ([In Claude Code](#in-claude-code)).
 
+The commands cover every Claude account at once (work and personal side by side,
+each its own `CLAUDE_CONFIG_DIR`): each session is listed, opened and restored under
+its own account.
+
 The commands below come in the order of `cc-tty --help`. A session is named by
 its name (as `ps` shows it), its id or an id prefix; a command tab by its name, with
 or without its `▶ `.
