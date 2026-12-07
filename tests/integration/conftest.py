@@ -126,7 +126,7 @@ class Ghostty:
         """Each window's title and tab titles, through AT-SPI (Linux)."""
         return list(
             self._python(
-                "from cc_tty.terminals import a11y; "
+                "from cc_tty.terminals.ghostty import a11y; "
                 f"print(json.dumps(a11y.windows({self.pid})))"
             )
         )
