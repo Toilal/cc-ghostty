@@ -684,6 +684,11 @@ def _titles(argv: list[str], env: dict[str, str], lines: list[str]) -> list[str]
     return [title.decode() for title in titles]
 
 
+def _changes(titles: list[str]) -> list[str]:
+    """The titles one after the other, a title drawn again in a row counted once."""
+    return [t for i, t in enumerate(titles) if i == 0 or t != titles[i - 1]]
+
+
 TYPED = ["make serve", "", "git status --short --branch", "echo done"]
 TITLES = [
     "■ serve",
@@ -700,15 +705,17 @@ TITLES = [
 @pytest.mark.spawns
 @pytest.mark.skipif(shutil.which("bash") is None, reason="no bash")
 def test_a_stopped_command_tab_s_bash_keeps_its_title(isolated_home: Path) -> None:
-    # Ubuntu's prompt titles the terminal itself.
+    # Ubuntu's prompt titles the terminal itself. The marker comes from
+    # PROMPT_COMMAND: bash 3.2's readline (macOS) draws PS1 again at each key typed.
     (isolated_home / ".bashrc").write_text(
-        "PS1='\\[\\e]0;\\u@\\h: \\w\\a\\]READY$ '\nmake() { :; }\n"
+        "PROMPT_COMMAND='printf READY'\n"
+        "PS1='\\[\\e]0;\\u@\\h: \\w\\a\\]$ '\nmake() { :; }\n"
     )
     argv, env = exec_run.shell_after(shutil.which("bash") or "", "make serve", "serve")
 
     titles = [t for t in _titles(argv, env, TYPED) if "@" not in t]
 
-    assert titles == TITLES
+    assert _changes(titles) == _changes(TITLES)
 
 
 @pytest.mark.spawns
