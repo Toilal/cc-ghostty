@@ -264,9 +264,14 @@ same rule as <code>open-tab</code>). It works the name out while the session sta
 then the tab shows Claude Code's default name (<code>&lt;directory&gt;-&lt;hex&gt;</code>), which is replaced.
 A name of your own (<code>claude --name</code>, <code>/rename</code>) is kept, and so is a resumed
 session's, named or not: the mod names only a session Claude Code started afresh
-(<code>SessionStart</code>'s <code>source</code> is <code>startup</code>), never one resumed or forked (<code>claude --resume</code>, <code>--continue</code>, <code>restore</code>), and reads none of its conversation to tell. Sessions in the tabs
+(<code>SessionStart</code>'s <code>source</code> is <code>startup</code>), never one resumed or forked (<code>claude --resume</code>, <code>--continue</code>, <code>restore</code>), and reads none of its conversation to tell. Sessions in the Claude tabs
 cc-tty opens are named when it opens them (<code>claude --name</code>), or resumed: the
 launcher sets <code>CC_TTY_RUN_ID</code> for their command, and the mod leaves them alone too.
+A <code>claude</code> started in a command tab cc-tty opened (<code>run_in_terminal</code>, <code>--run</code>) takes
+the tab's name when the tab was given one (<code>autopilot #2435</code>), numbered when taken,
+else its repository's. An organization's plugin can keep <code>SessionStart</code> from the mod:
+it then names the session as it starts, and the <code>SessionStart</code> command hook's record
+tells a resumed one.
 The <code>auto_name</code> plugin option turns it off (no <code>auto-name</code> process, no <code>/rename</code>), and
 so does <code>CC_TTY_AUTO_NAME=0</code> in the environment.</p>
 <h2 id="sessions-waiting-for-you">Sessions waiting for you <a class="anchor" href="#sessions-waiting-for-you" aria-label="Link to this section: Sessions waiting for you">#</a></h2>
@@ -715,7 +720,7 @@ spend its frames on the dead ones.</li>
 <p>New tabs run Claude by its path: claude-switch's wrapper when installed, else the
 <code>claude</code> the current session runs, since a login shell may find another one.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/how-it-works.md"><code>docs/how-it-works.md</code></a>, as of v0.14.1.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/how-it-works.md"><code>docs/how-it-works.md</code></a>, as of v0.14.2.</p>
       </article>
     </main>
 
