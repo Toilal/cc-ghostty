@@ -127,7 +127,9 @@ nothing anywhere.
   to start or resume sessions in the tabs it opens, each tab's command through your
   login shell (`$SHELL -l`). Once a command tab's command ends, its shell starts with
   rc files cc-ghostty writes to its state directory (bash `--rcfile`, zsh `ZDOTDIR`),
-  which load yours and put the command in the history. `doctor` also runs
+  which load yours, put the command in the history and keep the tab's title (`■
+  <name>`, `▶` while a command runs) over your prompt's, with a `DEBUG` trap in bash
+  when you have none; fish gets the same title through `fish -C`. `doctor` also runs
   `ghostty +version`, `claude --version`, your login shell (`$SHELL -lc 'command -v
   claude'`, which runs its startup files) and a `gdbus` call checking that Ghostty
   owns its D-Bus name; on macOS, `defaults`, `pgrep` and an `osascript` asking

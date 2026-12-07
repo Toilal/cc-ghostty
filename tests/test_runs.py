@@ -599,11 +599,9 @@ def test_find_prefers_the_tab_still_running_its_command(isolated_home: Path) -> 
 def test_a_command_tab_s_bash_has_the_command_in_its_history(
     isolated_home: Path,
 ) -> None:
-    from cc_ghostty.commands.exec_run import shell_with_history
-
     (isolated_home / ".bash_history").write_text("echo before\n")
     (isolated_home / ".bashrc").write_text("HISTFILE=$HOME/.bash_history\n")
-    argv, env = shell_with_history("/bin/bash", "npm run dev -- --port 3000")
+    argv, env = exec_run.shell_after("/bin/bash", "npm run dev -- --port 3000", "dev")
 
     done = subprocess.run(
         [*argv, "-i"],
@@ -619,9 +617,7 @@ def test_a_command_tab_s_bash_has_the_command_in_its_history(
 
 
 def test_a_command_tab_s_zsh_relays_to_the_user_s_rc_files(isolated_home: Path) -> None:
-    from cc_ghostty.commands import exec_run
-
-    argv, env = exec_run.shell_with_history("/usr/bin/zsh", "make serve")
+    argv, env = exec_run.shell_after("/usr/bin/zsh", "make serve", "serve")
 
     assert argv == ["/usr/bin/zsh"]
     assert env["CC_GHOSTTY_HISTORY"] == "make serve"
@@ -631,12 +627,122 @@ def test_a_command_tab_s_zsh_relays_to_the_user_s_rc_files(isolated_home: Path) 
 
 
 def test_another_shell_is_left_as_is() -> None:
-    from cc_ghostty.commands.exec_run import shell_with_history
+    argv, env = exec_run.shell_after("/bin/dash", "make serve", "serve")
 
-    argv, env = shell_with_history("/usr/bin/fish", "make serve")
-
-    assert argv == ["/usr/bin/fish"]
+    assert argv == ["/bin/dash"]
     assert "CC_GHOSTTY_HISTORY" not in env
+    assert "CC_GHOSTTY_TITLE" not in env
+
+
+def test_fish_gets_the_title_once_its_config_is_read() -> None:
+    argv, env = exec_run.shell_after("/usr/bin/fish", "make serve", "serve\x1b]2;x")
+
+    assert argv == ["/usr/bin/fish", "-C", exec_run.FISH_INIT]
+    assert env["CC_GHOSTTY_TITLE"] == "serve]2;x"
+
+
+def _titles(argv: list[str], env: dict[str, str], lines: list[str]) -> list[str]:
+    """The titles a shell gives its terminal as `lines` are typed, each once the
+    prompt (`READY`) is back."""
+    import pty
+    import re
+    import select
+
+    master, slave = pty.openpty()
+    shell = subprocess.Popen(argv, env=env, stdin=slave, stdout=slave, stderr=slave)
+    os.close(slave)
+    out = b""
+
+    def prompts(count: int) -> None:
+        nonlocal out
+        deadline = time.monotonic() + 10
+        while out.count(b"READY") < count and time.monotonic() < deadline:
+            if select.select([master], [], [], 0.1)[0]:
+                try:
+                    out += os.read(master, 4096)
+                except OSError:
+                    return
+
+    prompts(1)
+    for count, line in enumerate(lines, start=2):
+        os.write(master, line.encode() + b"\r")
+        prompts(count)
+    os.write(master, b"exit\r")
+    shell.wait(timeout=10)
+    os.close(master)
+    titles = re.findall(rb"\x1b\][02];([^\x07]*)\x07", out)
+    return [title.decode() for title in titles]
+
+
+TYPED = ["make serve", "", "git status --short --branch", "echo done"]
+TITLES = [
+    "■ serve",
+    "▶ serve",
+    "■ serve",
+    "■ serve",
+    "▶ git status --short",
+    "■ serve",
+    "▶ echo done",
+    "■ serve",
+]
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash")
+def test_a_stopped_command_tab_s_bash_keeps_its_title(isolated_home: Path) -> None:
+    # Ubuntu's prompt titles the terminal itself.
+    (isolated_home / ".bashrc").write_text(
+        "PS1='\\[\\e]0;\\u@\\h: \\w\\a\\]READY$ '\nmake() { :; }\n"
+    )
+    argv, env = exec_run.shell_after(shutil.which("bash") or "", "make serve", "serve")
+
+    titles = [t for t in _titles(argv, env, TYPED) if "@" not in t]
+
+    assert titles == TITLES
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(shutil.which("bash") is None, reason="no bash")
+def test_a_debug_trap_of_the_user_s_own_is_left_alone(isolated_home: Path) -> None:
+    (isolated_home / ".bashrc").write_text(
+        "PS1='READY$ '\ntrap 'echo -n' DEBUG\nmake() { :; }\n"
+    )
+    argv, env = exec_run.shell_after(shutil.which("bash") or "", "make serve", "serve")
+
+    assert set(_titles(argv, env, TYPED)) == {"■ serve"}
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(shutil.which("zsh") is None, reason="no zsh")
+def test_a_stopped_command_tab_s_zsh_keeps_its_title(isolated_home: Path) -> None:
+    # A prompt that titles the terminal at each prompt and command, as Oh My Zsh does.
+    (isolated_home / ".zshrc").write_text(
+        "PROMPT='READY%% '\nmake() { :; }\n"
+        "precmd() { print -n $'\\e]2;own\\a' }\n"
+        "preexec() { print -n $'\\e]2;own\\a' }\n"
+    )
+    argv, env = exec_run.shell_after(shutil.which("zsh") or "", "make serve", "serve")
+
+    titles = [t for t in _titles(argv, env, TYPED) if t != "own"]
+
+    assert titles == TITLES
+
+
+@pytest.mark.spawns
+@pytest.mark.skipif(shutil.which("fish") is None, reason="no fish")
+def test_a_stopped_command_tab_s_fish_keeps_its_title(isolated_home: Path) -> None:
+    config = isolated_home / ".config" / "fish" / "config.fish"
+    config.parent.mkdir(parents=True)
+    config.write_text(
+        "function fish_prompt; echo -n 'READY> '; end\nfunction make; end\n"
+    )
+    argv, env = exec_run.shell_after(shutil.which("fish") or "", "make serve", "serve")
+
+    titles = _titles(argv, env, TYPED)
+
+    assert titles[-1:] == ["■ serve"]
+    assert "▶ serve" in titles
+    assert "▶ git status --short" in titles
 
 
 BAD_IDS = ["../outside", "nested/inside", "..", ""]

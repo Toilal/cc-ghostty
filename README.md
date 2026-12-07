@@ -127,7 +127,8 @@ both. Where a command goes is the plugin's
 question, whether it runs stays Claude Code's: a command it would ask about with Bash
 is asked about first, one it would refuse never starts. Stop a dev server (Ctrl-C) and its
 pane stays, a shell with the command in its history: Up brings it back, to run it
-again (bash and zsh).
+again (bash and zsh). The tab keeps its name, `■ dev server` at the prompt, `▶ dev
+server` once the command runs again.
 
 ### 🧭 One repository, one session
 

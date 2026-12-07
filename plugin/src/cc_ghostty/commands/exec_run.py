@@ -17,6 +17,7 @@ FOLLOW_INTERVAL_SECONDS = 5.0
 HISTORY_ENV = "CC_GHOSTTY_HISTORY"
 ZDOTDIR_ENV = "CC_GHOSTTY_ZDOTDIR"
 COMMAND_ENV = "CC_GHOSTTY_COMMAND"
+TITLE_ENV = "CC_GHOSTTY_TITLE"
 
 # The login shells that parse a line quoted by `shlex` as sh does.
 SH_LIKE_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
@@ -24,15 +25,64 @@ SH_LIKE_SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
 # reads it the same, and sh takes the command line from the environment.
 RELAY = f"""exec /bin/sh -c 'line=${COMMAND_ENV}; unset {COMMAND_ENV}; eval "$line"'"""
 
-# Run as the shell's rc file: the user's own, then the command in the history once
-# it is loaded, before the first prompt.
-BASHRC = f"""[ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
-__cc_ghostty_history() {{
-  [ -n "${{{HISTORY_ENV}-}}" ] && history -s "${HISTORY_ENV}"
-  unset {HISTORY_ENV}
-  PROMPT_COMMAND=${{PROMPT_COMMAND#__cc_ghostty_history;}}
-}}
-PROMPT_COMMAND="__cc_ghostty_history;${{PROMPT_COMMAND-}}"
+# The shell a command's tab becomes once the command is over: the user's rc file,
+# then the command in the history (Up runs it again) and the tab's title kept, which
+# the user's prompt would set: `■ <name>` at the prompt, `▶ <name>` while the command
+# runs again, `▶ <its first words>` while another one does. Each hook goes last, after
+# the prompt's own title.
+BASHRC = r"""[ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
+__cc_ghostty_command=${CC_GHOSTTY_HISTORY-}
+__cc_ghostty_name=${CC_GHOSTTY_TITLE-}
+unset CC_GHOSTTY_HISTORY CC_GHOSTTY_TITLE
+# The history is loaded after the rc file: the command joins it at the first prompt.
+__cc_ghostty_history() {
+  [ -n "$__cc_ghostty_command" ] && history -s "$__cc_ghostty_command"
+  PROMPT_COMMAND=${PROMPT_COMMAND/__cc_ghostty_history;/}
+}
+PROMPT_COMMAND="__cc_ghostty_history;${PROMPT_COMMAND-}"
+if [ -n "$__cc_ghostty_name" ]; then
+  __cc_ghostty_running() {
+    local words title
+    if [ "$1" = "$__cc_ghostty_command" ]; then
+      title=$__cc_ghostty_name
+    else
+      read -r -a words <<<"${1%%$'\n'*}"
+      title="${words[*]:0:3}"
+      title=${title:0:40}
+    fi
+    printf '\033]2;%s\007' "▶ $title" >&2
+  }
+  printf -v __cc_ghostty_stopped '\033]2;%s\007' "■ $__cc_ghostty_name"
+  # PS1 is drawn after PROMPT_COMMAND, its own title with it: ours goes at its end.
+  __cc_ghostty_ps1='\[${__cc_ghostty_stopped}\]'
+  __cc_ghostty_keep_title() {
+    PS1=${PS1%"$__cc_ghostty_ps1"}$__cc_ghostty_ps1
+    __cc_ghostty_armed=1
+  }
+  # The first simple command of a line, the line in the history by then (not yet
+  # when PS0 is drawn); PROMPT_COMMAND starting with __cc_ghostty_disarm, an empty
+  # line runs none. The trap's argument gives `$_` back once it has run.
+  __cc_ghostty_disarm() { :; }
+  __cc_ghostty_debug() {
+    [ -n "${__cc_ghostty_armed-}" ] || return 0
+    __cc_ghostty_armed=
+    [ "$BASH_COMMAND" = __cc_ghostty_disarm ] && return 0
+    local line
+    # `   5  line`: the entry's number, a `*` or a space, then a space.
+    line=$(HISTTIMEFORMAT= builtin history 1)
+    line=${line#"${line%%[![:space:]]*}"}
+    line=${line#"${line%%[![:digit:]]*}"}
+    __cc_ghostty_running "${line:2}"
+  }
+  PROMPT_COMMAND="__cc_ghostty_disarm
+$PROMPT_COMMAND
+__cc_ghostty_keep_title"
+  if declare -F __bp_preexec_invoke_exec >/dev/null; then
+    preexec_functions+=(__cc_ghostty_running)
+  elif [ -z "$(trap -p DEBUG)" ]; then
+    trap '__cc_ghostty_debug "$_"' DEBUG
+  fi
+fi
 """
 
 # zsh reads its rc files from ZDOTDIR: these relay to the user's.
@@ -41,16 +91,72 @@ ZDOTDIR=${{{ZDOTDIR_ENV}:-$HOME}}
 [[ -f $ZDOTDIR/.zshenv ]] && . $ZDOTDIR/.zshenv
 ZDOTDIR=$__cc_ghostty_zdotdir
 """
-ZSHRC = f"""ZDOTDIR=${{{ZDOTDIR_ENV}:-$HOME}}
-unset {ZDOTDIR_ENV} __cc_ghostty_zdotdir
+ZSHRC = r"""ZDOTDIR=${CC_GHOSTTY_ZDOTDIR:-$HOME}
+unset CC_GHOSTTY_ZDOTDIR __cc_ghostty_zdotdir
 [[ -f $ZDOTDIR/.zshrc ]] && . $ZDOTDIR/.zshrc
 autoload -Uz add-zsh-hook
-__cc_ghostty_history() {{
-  [[ -n ${HISTORY_ENV} ]] && print -s -- "${HISTORY_ENV}"
-  unset {HISTORY_ENV}
+__cc_ghostty_command=$CC_GHOSTTY_HISTORY
+__cc_ghostty_name=$CC_GHOSTTY_TITLE
+unset CC_GHOSTTY_HISTORY CC_GHOSTTY_TITLE
+__cc_ghostty_history() {
+  [[ -n $__cc_ghostty_command ]] && print -s -- "$__cc_ghostty_command"
   add-zsh-hook -d precmd __cc_ghostty_history
-}}
+}
 add-zsh-hook precmd __cc_ghostty_history
+__cc_ghostty_title() { print -n -- $'\e]2;'"$1"$'\a' }
+# Each moves itself last, past the hooks a prompt adds as it goes.
+__cc_ghostty_stopped() {
+  __cc_ghostty_title "■ $__cc_ghostty_name"
+  add-zsh-hook -d precmd __cc_ghostty_stopped
+  add-zsh-hook precmd __cc_ghostty_stopped
+}
+__cc_ghostty_running() {
+  local title
+  local -a words
+  if [[ $1 == "$__cc_ghostty_command" ]]; then
+    title=$__cc_ghostty_name
+  else
+    words=(${=${1%%$'\n'*}})
+    title=${${(j: :)words[1,3]}[1,40]}
+  fi
+  __cc_ghostty_title "▶ $title"
+  add-zsh-hook -d preexec __cc_ghostty_running
+  add-zsh-hook preexec __cc_ghostty_running
+}
+if [[ -n $__cc_ghostty_name ]]; then
+  add-zsh-hook precmd __cc_ghostty_stopped
+  add-zsh-hook preexec __cc_ghostty_running
+fi
+"""
+
+# fish runs it (`-C`) once its config is read: the title, through its events and
+# `fish_title`, whichever runs last.
+FISH_INIT = r"""if set -q CC_GHOSTTY_TITLE
+    set -g __cc_ghostty_command $CC_GHOSTTY_HISTORY
+    set -g __cc_ghostty_name $CC_GHOSTTY_TITLE
+    set -g __cc_ghostty_title "■ $__cc_ghostty_name"
+    function __cc_ghostty_set_title --argument-names title
+        set -g __cc_ghostty_title $title
+        printf '\e]2;%s\a' $title
+    end
+    function __cc_ghostty_running --on-event fish_preexec
+        if test "$argv[1]" = "$__cc_ghostty_command"
+            __cc_ghostty_set_title "▶ $__cc_ghostty_name"
+        else
+            set -l words (string split -n ' ' -- (string split -m1 \n -- "$argv[1]")[1])
+            set -l title (string join ' ' -- $words[1..3])
+            __cc_ghostty_set_title "▶ "(string sub -l 40 -- "$title")
+        end
+    end
+    function __cc_ghostty_stopped --on-event fish_postexec
+        __cc_ghostty_set_title "■ $__cc_ghostty_name"
+    end
+    function fish_title
+        echo $__cc_ghostty_title
+    end
+end
+set -e CC_GHOSTTY_HISTORY
+set -e CC_GHOSTTY_TITLE
 """
 
 
@@ -59,25 +165,32 @@ def _write(path: Path, text: str) -> None:
         state.write_text(path, text)
 
 
-def shell_with_history(shell: str, command: str) -> tuple[list[str], dict[str, str]]:
-    """The interactive shell a command's tab becomes, `command` already in its
-    history: Up brings it back, to run it again (bash and zsh; another shell as is).
-    """
+def shell_after(
+    shell: str, command: str, name: str
+) -> tuple[list[str], dict[str, str]]:
+    """The interactive shell a command's tab becomes: `command` already in its
+    history, Up bringing it back (bash and zsh), and the tab titled after `name`
+    (bash, zsh and fish); another shell as is."""
     env = dict(os.environ)
     directory = registry.state_dir() / "shell"
-    name = Path(shell).name
-    if name == "bash":
+    base = Path(shell).name
+    title = {TITLE_ENV: runs.clean_name(name)}
+    if base == "bash":
         _write(directory / "bashrc", BASHRC)
-        env[HISTORY_ENV] = command
-        return [shell, "--rcfile", str(directory / "bashrc")], env
-    if name == "zsh":
+        return [shell, "--rcfile", str(directory / "bashrc")], {
+            **env,
+            HISTORY_ENV: command,
+            **title,
+        }
+    if base == "zsh":
         zdotdir = directory / "zsh"
         _write(zdotdir / ".zshenv", ZSHENV)
         _write(zdotdir / ".zshrc", ZSHRC)
         env[ZDOTDIR_ENV] = env.get("ZDOTDIR", "")
         env["ZDOTDIR"] = str(zdotdir)
-        env[HISTORY_ENV] = command
-        return [shell], env
+        return [shell], {**env, HISTORY_ENV: command, **title}
+    if base == "fish":
+        return [shell, "-C", FISH_INIT], {**env, HISTORY_ENV: command, **title}
     return [shell], env
 
 
@@ -219,7 +332,7 @@ def run(args: argparse.Namespace) -> int:
     for signum in (signal.SIGHUP, signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, signal.SIG_DFL)
     if record.kind == "command":
-        argv, env = shell_with_history(shell, record.command)
+        argv, env = shell_after(shell, record.command, record.name)
         os.execvpe(shell, argv, env)
     os.execvp(shell, [shell])
     return 0  # never reached: execvp replaces the process

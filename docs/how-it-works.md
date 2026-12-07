@@ -85,7 +85,13 @@ launcher:
   Claude one that failed) becomes a plain shell, so its last output can be read; a
   command's shell has the command in its history (bash through an `--rcfile`, zsh
   through a relaying `ZDOTDIR`, each loading the user's own rc files first), so Up
-  brings it back to run it again; a
+  brings it back to run it again, and keeps the tab's name over the title the
+  user's prompt would set: `■ <name>` at the prompt, `▶ <name>` while the command
+  runs again, `▶` and the first three words of another command while it runs (bash
+  through a `DEBUG` trap, left out when the user has one of their own, or
+  bash-preexec's `preexec_functions`; zsh through `precmd` and `preexec` hooks moved
+  last at each run; fish through `fish_title` and its `fish_preexec` and
+  `fish_postexec` events, run with `-C` after its config); a
   signal while it runs (Ghostty sends SIGHUP when it closes or crashes) records it as
   interrupted, hence restorable, unless Ghostty outlives it (a closed tab, see above).
 
