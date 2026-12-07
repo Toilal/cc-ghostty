@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.14.2 (2026-12-07)
+
+### Bug Fixes
+
+- Claude started in a command tab cc-tty opened takes the tab's name
+  ([`3e47f9e`](https://github.com/Toilal/cc-tty/commit/3e47f9ec279319d650b2f3587107a3d63b8a398e))
+
+
 ## v0.14.1 (2026-12-07)
 
 ### Bug Fixes
