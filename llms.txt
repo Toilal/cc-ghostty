@@ -1,32 +1,32 @@
-# cc-ghostty
+# cc-tty
 
-> A Claude Code plugin for the Ghostty terminal (Linux and macOS). A band under the prompt lists every Claude Code session open in Ghostty, a dot each in its state's color (asking you something, done, at work), and keys typed at the prompt take you through the questions waiting, to the next session at work or to the session before or after; tabs ring when a session waits, and an option takes you to the waiting sessions once you are idle. It asks before Claude works on another repository, handing the task over to that repository's own Claude tab, which reports back; opens tabs and panes (dev servers, logs, new Claude sessions) from one prompt; and reopens every session after a crash, a reboot or the next morning, each in its window and tab, resumed where it stopped. Free and open source (MIT), standard-library Python, no network requests.
+> A Claude Code plugin for your terminal: Ghostty is the reference terminal, and today the only one supported (Linux and macOS), the terminal driven through one backend per terminal and platform. A band under the prompt lists every Claude Code session open in the terminal, a dot each in its state's color (asking you something, done, at work), and keys typed at the prompt take you through the questions waiting, to the next session at work or to the session before or after; tabs ring when a session waits, and an option takes you to the waiting sessions once you are idle. It asks before Claude works on another repository, handing the task over to that repository's own Claude tab, which reports back; opens tabs and panes (dev servers, logs, new Claude sessions) from one prompt; and reopens every session after a crash, a reboot or the next morning, each in its window and tab, resumed where it stopped. Free and open source (MIT), standard-library Python, no network requests.
 
 Install, in Claude Code:
 
 ```
-/plugin marketplace add Toilal/cc-ghostty
-/plugin install ghostty@cc-ghostty
+/plugin marketplace add Toilal/cc-tty
+/plugin install cc-tty@cc-tty
 ```
 
-Then run `/ghostty:doctor` once. The shell commands (`cc-ghostty ps`, `next`, `focus`, `close`, `split`, `restore`) also install with `uv tool install cc-ghostty` or `pipx install cc-ghostty`.
+Then run `/cc-tty:doctor` once. The shell commands (`cc-tty ps`, `next`, `focus`, `close`, `split`, `restore`) also install with `uv tool install cc-tty` or `pipx install cc-tty`.
 
 Requirements: Claude Code 2.1.332 or later, Python 3.9 or later as `python3`; on Linux, Ghostty 1.4 or later (GTK) and `gdbus`, the accessibility bus (`at-spi2-core`) for the band's tab order, the automatic switches and restoring tabs in their windows and order, and GNOME for the automatic switches; on macOS, Ghostty 1.3 or later (AppleScript). macOS support is new; Linux is used daily.
 
 ## Docs
 
-- [README](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/README.md): features, install, what it runs, reads and stores
-- [The band](https://toilal.github.io/cc-ghostty/docs/band.html): the band of the sessions, its keys and options, the automatic switches
-- [Command line reference](https://toilal.github.io/cc-ghostty/docs/cli.html): every `cc-ghostty` command and option
-- [Configuration](https://toilal.github.io/cc-ghostty/docs/configuration.html): every plugin option and environment variable, the state directory
-- [Troubleshooting](https://toilal.github.io/cc-ghostty/docs/troubleshooting.html): symptoms, causes and fixes
-- [How it works](https://toilal.github.io/cc-ghostty/docs/how-it-works.html): what counts as interrupted, the hand-over, driving Ghostty on Linux and macOS
-- [Privacy](https://toilal.github.io/cc-ghostty/docs/privacy.html): no data collected, no network request; what stays on the machine and for how long
+- [README](https://raw.githubusercontent.com/Toilal/cc-tty/main/README.md): features, install, what it runs, reads and stores
+- [The band](https://toilal.github.io/cc-tty/docs/band.html): the band of the sessions, its keys and options, the automatic switches
+- [Command line reference](https://toilal.github.io/cc-tty/docs/cli.html): every `cc-tty` command and option
+- [Configuration](https://toilal.github.io/cc-tty/docs/configuration.html): every plugin option and environment variable, the state directory
+- [Troubleshooting](https://toilal.github.io/cc-tty/docs/troubleshooting.html): symptoms, causes and fixes
+- [How it works](https://toilal.github.io/cc-tty/docs/how-it-works.html): what counts as interrupted, the hand-over, driving the terminal (Ghostty on Linux and macOS)
+- [Privacy](https://toilal.github.io/cc-tty/docs/privacy.html): no data collected, no network request; what stays on the machine and for how long
 
 ## Optional
 
-- [Changelog](https://toilal.github.io/cc-ghostty/docs/changelog.html)
-- [The same documents as markdown](https://github.com/Toilal/cc-ghostty/tree/main/docs): the files these pages are rendered from
-- [Development](https://raw.githubusercontent.com/Toilal/cc-ghostty/main/docs/development.md): setup, running a working copy as the plugin, releases
-- [Source code](https://github.com/Toilal/cc-ghostty/tree/main)
-- [PyPI package](https://pypi.org/project/cc-ghostty/)
+- [Changelog](https://toilal.github.io/cc-tty/docs/changelog.html)
+- [The same documents as markdown](https://github.com/Toilal/cc-tty/tree/main/docs): the files these pages are rendered from
+- [Development](https://raw.githubusercontent.com/Toilal/cc-tty/main/docs/development.md): setup, running a working copy as the plugin, releases
+- [Source code](https://github.com/Toilal/cc-tty/tree/main)
+- [PyPI package](https://pypi.org/project/cc-tty/)

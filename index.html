@@ -3,32 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>cc-ghostty: your Claude Code sessions, at home in Ghostty</title>
-  <meta name="description" content="A Claude Code plugin for Ghostty: every session listed under your prompt, the one that needs you one key away; one session per repository, tabs and panes from one prompt, everything back after a crash.">
+  <title>cc-tty: your Claude Code sessions, at home in your terminal</title>
+  <meta name="description" content="A Claude Code plugin for your terminal, Ghostty the reference: every session listed under your prompt, the one that needs you one key away; one session per repository, tabs and panes from one prompt, everything back after a crash.">
   <meta name="theme-color" content="#1d1f25">
   <link rel="icon" href="favicon-32.png" sizes="32x32">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="cc-ghostty">
-  <meta property="og:description" content="Your Claude Code sessions, at home in Ghostty.">
-  <meta property="og:image" content="https://toilal.github.io/cc-ghostty/media/social.jpg">
-  <meta property="og:url" content="https://toilal.github.io/cc-ghostty/">
+  <meta property="og:title" content="cc-tty">
+  <meta property="og:description" content="Your Claude Code sessions, at home in your terminal.">
+  <meta property="og:image" content="https://toilal.github.io/cc-tty/media/social.jpg">
+  <meta property="og:url" content="https://toilal.github.io/cc-tty/">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="canonical" href="https://toilal.github.io/cc-ghostty/">
-  <link rel="alternate" type="text/markdown" href="llms.txt" title="cc-ghostty for language models">
-  <meta property="og:site_name" content="cc-ghostty">
+  <link rel="canonical" href="https://toilal.github.io/cc-tty/">
+  <link rel="alternate" type="text/markdown" href="llms.txt" title="cc-tty for language models">
+  <meta property="og:site_name" content="cc-tty">
   <meta property="og:image:alt" content="Claude Code in Ghostty, with one tab per project and each dev server in a pane on the right">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta name="twitter:title" content="cc-ghostty">
-  <meta name="twitter:description" content="Your Claude Code sessions, at home in Ghostty.">
+  <meta name="twitter:title" content="cc-tty">
+  <meta name="twitter:description" content="Your Claude Code sessions, at home in your terminal.">
   <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  "name": "cc-ghostty",
-  "description": "A Claude Code plugin for the Ghostty terminal: a band under the prompt lists every Claude Code session and takes you to the one that needs you in one key; work on another repository goes to its own session; tabs and panes open from one prompt; and every session comes back after a crash, a reboot or the next morning.",
-  "url": "https://toilal.github.io/cc-ghostty/",
+  "name": "cc-tty",
+  "description": "A Claude Code plugin for your terminal, Ghostty the reference: a band under the prompt lists every Claude Code session and takes you to the one that needs you in one key; work on another repository goes to its own session; tabs and panes open from one prompt; and every session comes back after a crash, a reboot or the next morning.",
+  "url": "https://toilal.github.io/cc-tty/",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Linux, macOS",
   "license": "https://opensource.org/licenses/MIT",
@@ -38,10 +38,10 @@
     "price": "0",
     "priceCurrency": "USD"
   },
-  "codeRepository": "https://github.com/Toilal/cc-ghostty",
-  "downloadUrl": "https://pypi.org/project/cc-ghostty/",
-  "image": "https://toilal.github.io/cc-ghostty/media/social.jpg",
-  "screenshot": "https://toilal.github.io/cc-ghostty/media/poster.jpg",
+  "codeRepository": "https://github.com/Toilal/cc-tty",
+  "downloadUrl": "https://pypi.org/project/cc-tty/",
+  "image": "https://toilal.github.io/cc-tty/media/social.jpg",
+  "screenshot": "https://toilal.github.io/cc-tty/media/poster.jpg",
   "author": {
     "@type": "Person",
     "name": "Toilal",
@@ -63,7 +63,7 @@
       <div class="bar">
         <nav aria-label="Sections">
           <ul>
-            <li><a href="#top" aria-current="true"><img src="favicon-32.png" alt="" width="18" height="18">cc-ghostty</a></li>
+            <li><a href="#top" aria-current="true"><img src="favicon-32.png" alt="" width="18" height="18">cc-tty</a></li>
             <li><a href="#walk">Walk</a></li>
             <li><a href="#waits">Who waits</a></li>
             <li><a href="#hand-over">Hand-over</a></li>
@@ -74,7 +74,7 @@
             <li class="docs"><a href="docs/band.html"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M2 3.2C3.8 2.4 6 2.5 8 3.6v10C6 12.5 3.8 12.4 2 13.2zM14 3.2c-1.8-.8-4-.7-6 .4v10c2-1.1 4.2-1.2 6-.4z"/></svg>Docs</a></li>
           </ul>
         </nav>
-        <a class="repo" href="https://github.com/Toilal/cc-ghostty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+        <a class="repo" href="https://github.com/Toilal/cc-tty"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
       </div>
     </header>
 
@@ -94,21 +94,22 @@
     <main>
       <section id="top" class="hero">
         <svg class="prompt" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 6 L28 18 L4 30" /><path d="M36 36 H62" /></svg>
-        <h1>Your Claude Code sessions, at home in <a href="https://ghostty.org">Ghostty</a><span class="cursor" aria-hidden="true"></span></h1>
-        <p class="lede">You run a dozen Claude Code sessions in Ghostty, one per tab, one per repository, all at work at once. cc-ghostty lists them under your prompt, a dot each in its state’s color, and takes you to the one that needs you in one key. Each session stays on its repository, tabs and dev servers open from one prompt, and when Ghostty crashes, they all come back.</p>
+        <h1>Your Claude Code sessions, at home in your terminal<span class="cursor" aria-hidden="true"></span></h1>
+        <p class="lede">You run a dozen Claude Code sessions in your terminal, one per tab, one per repository, all at work at once. cc-tty lists them under your prompt, a dot each in its state’s color, and takes you to the one that needs you in one key. Each session stays on its repository, tabs and dev servers open from one prompt, and when the terminal crashes, they all come back.</p>
+        <p class="lede"><a href="https://ghostty.org">Ghostty</a> is the reference terminal, and today the only one supported, on Linux and macOS: cc-tty drives the terminal through one backend per terminal and platform, open to others.</p>
 
         <div class="get">
           <div class="term copyable">
-            <pre><code>/plugin marketplace add Toilal/cc-ghostty
-/plugin install ghostty@cc-ghostty</code></pre>
-            <button type="button" class="copy" data-copy="/plugin marketplace add Toilal/cc-ghostty&#10;/plugin install ghostty@cc-ghostty">Copy</button>
+            <pre><code>/plugin marketplace add Toilal/cc-tty
+/plugin install cc-tty@cc-tty</code></pre>
+            <button type="button" class="copy" data-copy="/plugin marketplace add Toilal/cc-tty&#10;/plugin install cc-tty@cc-tty">Copy</button>
           </div>
           <p class="where">Type it in Claude Code. Free and open source, MIT licensed.</p>
         </div>
 
         <figure class="demo">
           <video controls muted loop playsinline preload="metadata" poster="media/poster.jpg" width="1280" height="720">
-            <source src="media/cc-ghostty-demo.mp4" type="video/mp4">
+            <source src="media/cc-tty-demo.mp4" type="video/mp4">
           </video>
           <figcaption>One prompt opens every tab; a task goes to its repository’s session; <kbd>Ctrl</kbd> and the arrows walk the sessions, follow those at work and answer the one that asks.</figcaption>
         </figure>
@@ -119,7 +120,7 @@
         <div class="text">
           <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><circle cx="18" cy="50" r="11" /><circle cx="50" cy="50" r="15" class="head" /><circle cx="82" cy="50" r="11" /></svg>
           <h2>Walk your sessions</h2>
-          <p>As soon as a second Claude session is open in Ghostty, a band at the right end of the line under the prompt lists them all, in the order of Ghostty’s tabs. Each dot is a session: <span class="ask-color">orange</span> asks you something, <span class="done-color">green</span> finished its turn, <span class="work-color">red</span> is at work. It names the sessions before and after yours, the questions waiting, and how many sessions are at work.</p>
+          <p>As soon as a second Claude session is open in the terminal, a band at the right end of the line under the prompt lists them all, in the order of the terminal’s tabs. Each dot is a session: <span class="ask-color">orange</span> asks you something, <span class="done-color">green</span> finished its turn, <span class="work-color">red</span> is at work. It names the sessions before and after yours, the questions waiting, and how many sessions are at work.</p>
           <p>Hold a key to run along the list: the tab comes to the front once you let go. Plugin options pick other keys (Shift or Alt with the arrows, or the numeric keypad), the sessions waiting for you first, or a band of its own above the prompt, with buttons to click. <a href="docs/band.html">Every key and option</a>.</p>
         </div>
         <div class="term">
@@ -149,12 +150,12 @@
       <section id="waits" class="feature">
         <div class="text">
           <h2>Know which one needs you</h2>
-          <p>A session that finishes its turn, asks you a question or needs a permission rings its Ghostty tab: a 🔔 shows in the tab’s title until you visit it, and the window asks for attention.</p>
+          <p>A session that finishes its turn, asks you a question or needs a permission rings its tab: in Ghostty, a 🔔 shows in the tab’s title until you visit it, and the window asks for attention.</p>
           <p>Turn on <code>auto_switch</code> and, once you stop typing for a few seconds, the band counts down to the next session waiting for you, then takes you there; once none is left, back where you were. Any key calls it off, a draft in the prompt keeps you where you are, and it never leaves a session that asks you something. Walk the band yourself and the switches pause until 10 minutes after your last step.</p>
         </div>
         <div class="term" role="img" aria-label="The band counts down five seconds to web, which waits for your answer; any key stays.">
           <p class="said">🔔 web — a question for you</p>
-          <p class="countdown"><span class="tag">[ghostty]</span> <span class="dot own work-color"></span><span class="dot ask-color"></span>  <span class="dim">◀ web</span>  api  <span class="coral">web ▶ ⠋ 5s</span></p>
+          <p class="countdown"><span class="tag">[cc-tty]</span> <span class="dot own work-color"></span><span class="dot ask-color"></span>  <span class="dim">◀ web</span>  api  <span class="coral">web ▶ ⠋ 5s</span></p>
           <p class="dim">web waits for your answer · any key stays</p>
         </div>
       </section>
@@ -162,10 +163,10 @@
       <section id="hand-over" class="feature">
         <div class="text">
           <h2>One repository, one session</h2>
-          <p>Ask for work in another repository and cc-ghostty steps in before anything is touched. Send the task to the Claude tab already open there and it comes to the front, or start a fresh session in a new tab. Either way it reports back to the session that sent it, at each important step and once done.</p>
+          <p>Ask for work in another repository and cc-tty steps in before anything is touched. Send the task to the Claude tab already open there and it comes to the front, or start a fresh session in a new tab. Either way it reports back to the session that sent it, at each important step and once done.</p>
           <p>Keep working here and it stops asking about that repository until an hour goes by without this session touching it. New sessions are named after their repository as they start, <code>api</code>, then <code>api2</code>, so the band, tabs and <code>/resume</code> tell them apart.</p>
         </div>
-        <div class="term" role="img" aria-label="cc-ghostty asks: this is work on api, outside web. Where should it be done? Keep working here, send to an open tab, or open a new tab.">
+        <div class="term" role="img" aria-label="cc-tty asks: this is work on api, outside web. Where should it be done? Keep working here, send to an open tab, or open a new tab.">
           <div class="dialog">
             <p class="q">This is work on <b>api</b>, outside <b>web</b>. Where should it be done?</p>
             <ol>
@@ -181,7 +182,7 @@
       <section id="tabs" class="feature">
         <div class="text">
           <h2>Tabs, panes and dev servers from one prompt</h2>
-          <p>Claude writes the plan, cc-ghostty carries it out one tab at a time, in the window of the session that asked: the tab, then its panes, then the next tab, and brings you back to the tab you asked from. Every tab and pane it opens is remembered, so a crash takes none of them away, dev servers included.</p>
+          <p>Claude writes the plan, cc-tty carries it out one tab at a time, in the window of the session that asked: the tab, then its panes, then the next tab, and brings you back to the tab you asked from. Every tab and pane it opens is remembered, so a crash takes none of them away, dev servers included.</p>
           <p>When Claude is about to start something that keeps running or needs you, such as a dev server, <code>tail -f</code> or a login, it asks where first. The <code>run_commands</code> plugin option answers for you, <code>run_commands_also</code> and <code>run_commands_never</code> change which commands it knows, and saying where in your request wins over both. Stop a dev server and its pane stays, the command in its shell history: <kbd>↑</kbd> runs it again.</p>
         </div>
         <div class="term" role="img" aria-label="Claude Code asks: where should npm run dev run? Run it here, pane on the right, pane below, or new tab.">
@@ -203,12 +204,12 @@
           <svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path d="M70 81 A38 38 0 1 1 79 33" /><path d="M86 18 L84 44 L60 42 Z" class="head" /></svg>
           <h2>Pick up where you left off</h2>
           <p>One command reopens every session you had open, in its window and in its tab’s place, resumed where it stopped: same conversation, same directory, same Claude account.</p>
-          <p><strong>After a crash or a reboot</strong>, everything Ghostty took down with it is back in seconds. <strong>The next morning or after the weekend</strong>, the same command brings back yesterday’s tabs and tells you where each session stopped: your last prompt, Claude’s last answer.</p>
+          <p><strong>After a crash or a reboot</strong>, everything the terminal took down with it is back in seconds. <strong>The next morning or after the weekend</strong>, the same command brings back yesterday’s tabs and tells you where each session stopped: your last prompt, Claude’s last answer.</p>
           <p>Sessions you closed on purpose stay closed, and sessions still running elsewhere are left alone. Closed a tab by mistake? <code>--closed</code> reopens it.</p>
         </div>
         <div class="term" role="img" aria-label="Three requests typed to Claude: my PC crashed, bring back everything; good morning, reopen yesterday’s sessions; back from the weekend, where was I?">
           <p class="ask">My PC crashed, bring back everything I had open.</p>
-          <p class="said">Restoring 4 tab(s) in the current Ghostty window, 5 tab(s) in 1 new Ghostty window(s).</p>
+          <p class="said">Restoring 4 tab(s) in the current window, 5 tab(s) in 1 new window(s).</p>
           <p class="ask">Good morning! Reopen yesterday’s sessions.</p>
           <p class="ask">Back from the weekend: where was I?</p>
         </div>
@@ -222,16 +223,16 @@
         </div>
         <div class="term">
 <pre><code><span class="c"># every session: name, account, state, repository</span>
-cc-ghostty ps
+cc-tty ps
 <span class="c"># the session waiting for you, or no switch for an hour</span>
-cc-ghostty next
-cc-ghostty waiting pause 1h
+cc-tty next
+cc-tty waiting pause 1h
 <span class="c"># jump to its tab, or close it for good</span>
-cc-ghostty focus api
-cc-ghostty close api2
+cc-tty focus api
+cc-tty close api2
 <span class="c"># a session, or any command, in a pane</span>
-cc-ghostty split right ~/api
-cc-ghostty split down --run "npm run dev"</code></pre>
+cc-tty split right ~/api
+cc-tty split down --run "npm run dev"</code></pre>
         </div>
       </section>
 
@@ -241,19 +242,19 @@ cc-ghostty split down --run "npm run dev"</code></pre>
           <div>
             <h3>In Claude Code</h3>
             <div class="term copyable">
-              <pre><code>/plugin marketplace add Toilal/cc-ghostty
-/plugin install ghostty@cc-ghostty</code></pre>
-              <button type="button" class="copy" data-copy="/plugin marketplace add Toilal/cc-ghostty&#10;/plugin install ghostty@cc-ghostty">Copy</button>
+              <pre><code>/plugin marketplace add Toilal/cc-tty
+/plugin install cc-tty@cc-tty</code></pre>
+              <button type="button" class="copy" data-copy="/plugin marketplace add Toilal/cc-tty&#10;/plugin install cc-tty@cc-tty">Copy</button>
             </div>
-            <p>Then run <code>/ghostty:doctor</code> once: it checks your setup and, on Linux, offers the one-line Ghostty config panes need.</p>
+            <p>Then run <code>/cc-tty:doctor</code> once: it checks your setup and, on Linux, offers the one-line Ghostty config panes need.</p>
           </div>
           <div>
             <h3>For the shell commands too</h3>
             <div class="term copyable">
-              <pre><code>uv tool install cc-ghostty</code></pre>
-              <button type="button" class="copy" data-copy="uv tool install cc-ghostty">Copy</button>
+              <pre><code>uv tool install cc-tty</code></pre>
+              <button type="button" class="copy" data-copy="uv tool install cc-tty">Copy</button>
             </div>
-            <p>Or <code>pipx install cc-ghostty</code>.</p>
+            <p>Or <code>pipx install cc-tty</code>.</p>
           </div>
         </div>
         <dl class="needs">
@@ -261,7 +262,7 @@ cc-ghostty split down --run "npm run dev"</code></pre>
           <div><dt>Linux</dt><dd>Ghostty 1.4 or later (GTK) and <code>gdbus</code>. For the band’s tab order, the automatic switches and restoring tabs in their windows and order, the accessibility bus (<code>at-spi2-core</code>), there on every desktop. For the automatic switches, GNOME, which tells how long you have been idle.</dd></div>
           <div><dt>macOS</dt><dd>Ghostty 1.3 or later, driven through AppleScript: macOS asks once to let your terminal control Ghostty. macOS support is new; Linux is used daily.</dd></div>
         </dl>
-        <p class="private">Everything stays on your machine: cc-ghostty makes no network request and sends nothing anywhere. <a href="https://github.com/Toilal/cc-ghostty/blob/main/README.md#what-it-runs-reads-and-stores">See what it runs, reads and stores</a>.</p>
+        <p class="private">Everything stays on your machine: cc-tty makes no network request and sends nothing anywhere. <a href="https://github.com/Toilal/cc-tty/blob/main/README.md#what-it-runs-reads-and-stores">See what it runs, reads and stores</a>.</p>
       </section>
       <section id="docs" class="docs-panel">
         <h2>Documentation</h2>
@@ -270,8 +271,8 @@ cc-ghostty split down --run "npm run dev"</code></pre>
           <li><a href="docs/band.html">The band</a><p>What the band under your prompt shows, the keys that walk it, its options and the automatic switches.</p></li>
           <li><a href="docs/configuration.html">Configuration</a><p>The plugin's options, its environment variables and where it keeps its state.</p></li>
           <li><a href="docs/troubleshooting.html">Troubleshooting</a><p>Symptoms, causes and fixes, and every line <code>doctor</code> may report.</p></li>
-          <li><a href="docs/how-it-works.html">How it works</a><p>What happens underneath: which sessions count as interrupted, the naming, the watcher behind the band, the hand-over and how Ghostty is driven.</p></li>
-          <li><a href="docs/cli.html">Command line reference</a><p>Every <code>cc-ghostty</code> command and option, with what it prints.</p></li>
+          <li><a href="docs/how-it-works.html">How it works</a><p>What happens underneath: which sessions count as interrupted, the naming, the watcher behind the band, the hand-over and how the terminal is driven.</p></li>
+          <li><a href="docs/cli.html">Command line reference</a><p>Every <code>cc-tty</code> command and option, with what it prints.</p></li>
           <li><a href="docs/privacy.html">Privacy</a><p>No data collected, no network request: what stays on your machine, and for how long.</p></li>
           <li><a href="docs/changelog.html">Changelog</a><p>What changed in each release.</p></li>
         </ul>
@@ -280,8 +281,8 @@ cc-ghostty split down --run "npm run dev"</code></pre>
 
     <footer>
       <ul>
-        <li><a href="https://pypi.org/project/cc-ghostty/">PyPI</a></li>
-        <li><a href="https://github.com/Toilal/cc-ghostty/issues">Issues and ideas</a></li>
+        <li><a href="https://pypi.org/project/cc-tty/">PyPI</a></li>
+        <li><a href="https://github.com/Toilal/cc-tty/issues">Issues and ideas</a></li>
         <li><a href="docs/privacy.html">Privacy</a></li>
       </ul>
       <p>MIT licensed. An unofficial plugin, not affiliated with the <a href="https://ghostty.org">Ghostty</a> project.</p>

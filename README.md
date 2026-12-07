@@ -1,6 +1,6 @@
-# cc-ghostty's site
+# cc-tty's site
 
-The static page served at https://toilal.github.io/cc-ghostty/ by GitHub Pages, from
+The static page served at https://toilal.github.io/cc-tty/ by GitHub Pages, from
 this branch as is: no build step, no framework. The plugin's code lives on `develop`. The page describes the latest release
 and links to `main` only: a feature's site commit is pushed once the feature is released.
 
@@ -24,7 +24,7 @@ and links to `main` only: a feature's site commit is pushed once the feature is 
   tables, `span.c` on shell comments. A change of look reaches the pages at the
   next release, or at once by rendering them again (`docs/development.md` on
   `develop` tells how) and committing the result with the change.
-- `media/`: the demo video (`cc-ghostty-demo.mp4`, its poster, and the GIF the README
+- `media/`: the demo video (`cc-tty-demo.mp4`, its poster, and the GIF the README
   shows), made by `video/build.py` on the `demo` branch; `social.jpg` is the link preview.
 - `llms.txt`, `sitemap.xml`: the site for language models and for search engines.
 - `fonts/`: Ubuntu (Ubuntu Font Licence 1.0, `fonts/LICENCE-ubuntu.txt`).
