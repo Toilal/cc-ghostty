@@ -493,19 +493,20 @@ cc-tty opens).
 
 A guard on `Bash` asks the same when Claude runs a typical such command directly
 (`npm run dev`, `docker compose up`, `tail -f`, `ssh host`, `gh auth login`,
-`make dev`, `tsc --watch`…). It reads each command of the line (after `&&`, `;`, a
-newline, inside `( )`, `$( )` or backticks, after `then`), past `VAR=value` and
-wrappers (`env`, `sudo`, `nice`, `uv run`, `npx`…), its program by name whatever its
-path. Text in quotes, heredocs and comments do not count, nor does a `--watch` among
+`make dev`, `tsc --watch`, an interactive `claude`…). It reads each command of the
+line (after `&&`, `;`, a newline, inside `( )`, `$( )` or backticks, after `then`),
+past `VAR=value` and wrappers (`env`, `sudo`, `nice`, `uv run`, `npx`…), its program
+by name whatever its path. Text in quotes, heredocs and comments do not count, nor does a `--watch` among
 the words `grep`, `echo` or `git` are given, or after a bare `--` (but for `npm`,
 `pnpm`, `yarn`, `bun` and their kin, which hand these words on).
 
 A command that ends by itself is let through: `--help` or `--version`,
 `--watch=false`, anything under `timeout`, `ssh host cmd`, `docker compose up -d`,
-`tail -f log | grep -m1 ready`, a login reading its secret from stdin, a wait whose
-output Claude needs (`gh pr checks --watch`, `gh run watch`). So is a command Claude
-runs in the background: it stays out of the way, and Claude reads its output. "Run it
-here" is remembered for that command in this session.
+`tail -f log | grep -m1 ready`, a login reading its secret from stdin, `claude -p`,
+`claude --bg`, `claude`'s subcommands (`claude mcp list`), a wait whose output Claude
+needs (`gh pr checks --watch`, `gh run watch`). So is a command Claude runs in the
+background: it stays out of the way, and Claude reads its output. "Run it here" is
+remembered for that command in this session.
 
 Two more options adjust the commands the guard knows, each entry the first words of a
 command, compared word by word past the wrappers: `run_commands_also` adds some

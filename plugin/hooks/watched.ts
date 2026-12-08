@@ -173,6 +173,19 @@ const python: Rule = args => {
 }
 
 const first = (args: readonly string[], valued: readonly string[] = []) => operands(args, valued)[0] ?? ''
+
+/** `claude`'s subcommands that end by themselves: any other first word is a prompt. */
+const CLAUDE_COMMANDS = new Set([
+  'accept-program', 'agents', 'auth', 'auto-mode', 'doctor', 'gateway', 'import', 'install', 'kill', 'logs', 'mcp',
+  'plugin', 'plugins', 'purge', 'respawn', 'rm', 'setup-token', 'stop', 'ultrareview', 'update', 'upgrade',
+])
+const CLAUDE_VALUED = ['-n', '--name', '--model', '--agent', '--effort', '--permission-mode', '--settings', '--session-id', '--system-prompt', '--append-system-prompt']
+
+/** An interactive session, unless printed, sent to the background, to the desktop app or
+ * to the cloud. */
+const claude: Rule = args =>
+  !hasOption(args, ['--print', '--bg', '--background', '--desktop', '--cloud'], 'p', 'nr') &&
+  !CLAUDE_COMMANDS.has(first(args, CLAUDE_VALUED))
 const firstTwo = (args: readonly string[]) => operands(args).slice(0, 2).join(' ')
 
 const RULES = new Map<string, Rule>([
@@ -206,6 +219,7 @@ const RULES = new Map<string, Rule>([
   ['django-admin', args => first(args) === 'runserver'],
   ['make', args => SCRIPTS.has(first(args, ['-C', '--directory', '-f', '--file', '--makefile', '-I', '--include-dir', '-o', '-W']))],
   ['tsc', args => hasOption(args, [], 'w')],
+  ['claude', claude],
 ])
 
 /** A program that ends once it has what it wants, cutting short what pipes into it. */

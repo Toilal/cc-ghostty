@@ -122,6 +122,18 @@ const ROWS: [string, boolean][] = [
   ['git commit -m "$(cat <<\'EOF\'\nfix: "npm run dev" hangs\nEOF\n)"', false],
   ['echo "$(cat <<EOF\nnpm run dev\nEOF\n)"', false],
   ['echo "$(cat <<EOF\n"\nEOF\n)"; npm run dev', true],
+
+  ['claude', true],
+  ['claude "fix the login"', true],
+  ['claude --name api -c', true],
+  ['claude -n doctor', true],
+  ['claude attach api', true],
+  ['claude -p "summarize"', false],
+  ['claude --print "summarize"', false],
+  ['claude --bg "fix it"', false],
+  ['claude mcp list', false],
+  ['claude plugin validate --strict plugin', false],
+  ['claude doctor', false],
 ]
 
 for (const [command, asks] of ROWS) {
