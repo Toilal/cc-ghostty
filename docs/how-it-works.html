@@ -564,21 +564,25 @@ watcher, <code>tail -f</code>), that you will want to watch (a long build, a dep
 needs you (a login, a password, an interactive tool), Claude asks where it should
 run: <strong>Run it here</strong> first (what Claude Code does without the plugin), <strong>Pane on the
 right</strong>, <strong>Pane below</strong> or <strong>New tab</strong> (each remembered and restored like any tab
-cc-tty opens).</p>
+cc-tty opens).
+It is no way around a refusal: a command Bash refused (a permission rule, a hook, a
+worktree's isolation) stays refused, and a command that ends quickly and whose output
+Claude needs (a <code>git</code> command, a cleanup script) stays with Bash.</p>
 <p>A guard on <code>Bash</code> asks the same when Claude runs a typical such command directly
 (<code>npm run dev</code>, <code>docker compose up</code>, <code>tail -f</code>, <code>ssh host</code>, <code>gh auth login</code>,
-<code>make dev</code>, <code>tsc --watch</code>…). It reads each command of the line (after <code>&amp;&amp;</code>, <code>;</code>, a
-newline, inside <code>( )</code>, <code>$( )</code> or backticks, after <code>then</code>), past <code>VAR=value</code> and
-wrappers (<code>env</code>, <code>sudo</code>, <code>nice</code>, <code>uv run</code>, <code>npx</code>…), its program by name whatever its
-path. Text in quotes, heredocs and comments do not count, nor does a <code>--watch</code> among
+<code>make dev</code>, <code>tsc --watch</code>, an interactive <code>claude</code>…). It reads each command of the
+line (after <code>&amp;&amp;</code>, <code>;</code>, a newline, inside <code>( )</code>, <code>$( )</code> or backticks, after <code>then</code>),
+past <code>VAR=value</code> and wrappers (<code>env</code>, <code>sudo</code>, <code>nice</code>, <code>uv run</code>, <code>npx</code>…), its program
+by name whatever its path. Text in quotes, heredocs and comments do not count, nor does a <code>--watch</code> among
 the words <code>grep</code>, <code>echo</code> or <code>git</code> are given, or after a bare <code>--</code> (but for <code>npm</code>,
 <code>pnpm</code>, <code>yarn</code>, <code>bun</code> and their kin, which hand these words on).</p>
 <p>A command that ends by itself is let through: <code>--help</code> or <code>--version</code>,
 <code>--watch=false</code>, anything under <code>timeout</code>, <code>ssh host cmd</code>, <code>docker compose up -d</code>,
-<code>tail -f log | grep -m1 ready</code>, a login reading its secret from stdin, a wait whose
-output Claude needs (<code>gh pr checks --watch</code>, <code>gh run watch</code>). So is a command Claude
-runs in the background: it stays out of the way, and Claude reads its output. &quot;Run it
-here&quot; is remembered for that command in this session.</p>
+<code>tail -f log | grep -m1 ready</code>, a login reading its secret from stdin, <code>claude -p</code>,
+<code>claude --bg</code>, <code>claude</code>'s subcommands (<code>claude mcp list</code>), a wait whose output Claude
+needs (<code>gh pr checks --watch</code>, <code>gh run watch</code>). So is a command Claude runs in the
+background: it stays out of the way, and Claude reads its output. &quot;Run it here&quot; is
+remembered for that command in this session.</p>
 <p>Two more options adjust the commands the guard knows, each entry the first words of a
 command, compared word by word past the wrappers: <code>run_commands_also</code> adds some
 (<code>just serve</code> covers <code>just serve --port 3</code>, not <code>just serve-docs</code>), <code>run_commands_never</code>
@@ -589,7 +593,9 @@ reads strings only, not lists.</p>
 without the plugin: no question, no <code>run_in_terminal</code> tool), <code>pane-right</code>, <code>pane-down</code>,
 <code>pane-left</code>, <code>pane-up</code> or <code>tab</code>; <code>ask</code>, the default, asks. When the request says where
 (&quot;on the right&quot;, &quot;in a new tab&quot;), Claude passes it as the tool's <code>where</code>, which wins over
-the option and skips the question.</p>
+the option. It skips the question only for a command the <code>Bash</code> guard above knows
+keeps running or needs you: for any other, <code>where</code> is Claude's word alone, so the question
+is still asked, that place first. Set to a place, the option asks nothing either way.</p>
 <p><code>where</code> and <code>run_commands</code> pick the place, never whether the command runs: that stays
 Claude Code's decision for the same command run with Bash. The mod answers
 <code>run_in_terminal</code>'s permission check (<code>tool.check</code>) with Claude Code's verdict on
@@ -720,7 +726,7 @@ spend its frames on the dead ones.</li>
 <p>New tabs run Claude by its path: claude-switch's wrapper when installed, else the
 <code>claude</code> the current session runs, since a login shell may find another one.</p>
 
-        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/how-it-works.md"><code>docs/how-it-works.md</code></a>, as of v0.14.2.</p>
+        <p class="doc-source">Rendered from <a href="https://github.com/Toilal/cc-tty/blob/main/docs/how-it-works.md"><code>docs/how-it-works.md</code></a>, as of v0.15.0.</p>
       </article>
     </main>
 
