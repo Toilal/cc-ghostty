@@ -11,53 +11,66 @@ import { watched } from './watched'
 
 const RUN_TOOL_NAME = 'run_in_terminal'
 export const RUN_TOOL = 'mcp__cc-tty__run_in_terminal'
-const PANE_RIGHT = 'Pane on the right'
-const PANE_BELOW = 'Pane below'
-const RUN_NEW_TAB = 'New tab'
 const RUN_HERE = 'Run it here'
 const RUN_IT = 'Run it'
 const DO_NOT_RUN = 'Do not run it'
 
 const RUN_DESCRIPTION = [
   'Run, in a terminal pane or tab, a command that keeps running (a dev server, a watcher, `tail -f`, logs), that the user will want to watch (a long build, a deploy), or that needs a human (a login, a password, a prompt, an interactive tool).',
-  'The user installed it for such commands, which Bash would hold up or leave nobody to answer; any other command goes to Bash as usual. Without `where`, it asks the user whether to run it in a pane on the right, a pane below, a new tab, or here; follow their answer.',
+  'The user installed it for such commands, which Bash would hold up or leave nobody to answer; any other command goes to Bash as usual, above all one that ends quickly and whose output you need (a `git` command, a cleanup script).',
+  'It is no way around a refusal: a command Bash refused, a permission rule, a hook or a worktree\'s isolation included, stays refused; tell the user instead.',
+  'Without `where`, it asks the user whether to run it in a pane on the right, a pane below, a new tab, or here; follow their answer.',
   'Whether it starts follows Claude Code\'s permissions for the same command run with Bash, behind a `cd` to `directory` when one is given: the rules and the mode may have the user asked first or refuse it, and the PreToolUse hooks set on Bash see it and may ask or refuse too. A `directory` in another repository asks the user where that work goes, as a change there does.',
   "A command run in a pane or tab is the user's: you cannot read its output, so do not wait for it; ask the user when you need its result.",
 ].join(' ')
 
 const PANE_SIDES = { right: 'on the right', down: 'below', left: 'on the left', up: 'above' }
 
+type RunChoice = { target: Exclude<RunTarget, 'ask'>; label: string; description: string }
+
+const RUN_CHOICES: readonly RunChoice[] = [
+  {
+    target: 'here',
+    label: RUN_HERE,
+    description: 'Claude runs it in this session, as usual: it reads the output, and keeps a long-running command in the background.',
+  },
+  {
+    target: 'pane-right',
+    label: 'Pane on the right',
+    description: 'A terminal pane beside this session runs it: you watch it and answer it there, and Claude goes on without its output.',
+  },
+  { target: 'pane-down', label: 'Pane below', description: 'The same, in a terminal pane under this session.' },
+  {
+    target: 'tab',
+    label: 'New tab',
+    description: 'A terminal tab of its own, named after the command, runs it. Like the panes, it comes back after a crash.',
+  },
+]
+
+/** The choice of a pane on a side the question does not offer, when Claude names it. */
+function sideChoice(target: Exclude<RunTarget, 'ask'>): RunChoice | undefined {
+  if (target !== 'pane-left' && target !== 'pane-up') return undefined
+  const side = PANE_SIDES[target === 'pane-left' ? 'left' : 'up']
+  return { target, label: `Pane ${side}`, description: `A terminal pane ${side} this session runs it.` }
+}
+
 /** Where the command runs: the option's choice, else the user's, `here` when nobody
- * answered; `words` when the user answered in their own words. */
+ * answered; `words` when the user answered in their own words. `first`, the place
+ * Claude named, leads the question. */
 async function pickRunTarget(
   $: EngineInterface,
   s: Session,
   o: Options,
   command: string,
+  first?: Exclude<RunTarget, 'ask'>,
 ): Promise<{ target: RunTarget; words?: string }> {
   if (o.runTarget !== 'ask') return { target: o.runTarget }
-  const { label, words } = await choose($, s, `Where should \`${command}\` run?`, 'Command', [
-    {
-      label: RUN_HERE,
-      description: 'Claude runs it in this session, as usual: it reads the output, and keeps a long-running command in the background.',
-    },
-    {
-      label: PANE_RIGHT,
-      description: 'A terminal pane beside this session runs it: you watch it and answer it there, and Claude goes on without its output.',
-    },
-    {
-      label: PANE_BELOW,
-      description: 'The same, in a terminal pane under this session.',
-    },
-    {
-      label: RUN_NEW_TAB,
-      description: 'A terminal tab of its own, named after the command, runs it. Like the panes, it comes back after a crash.',
-    },
-  ])
-  if (label === PANE_RIGHT) return { target: 'pane-right' }
-  if (label === PANE_BELOW) return { target: 'pane-down' }
-  if (label === RUN_NEW_TAB) return { target: 'tab' }
-  return { target: 'here', words }
+  const named = first && (RUN_CHOICES.find(c => c.target === first) ?? sideChoice(first))
+  // A question takes four choices at most: a side named first drops the last.
+  const choices = named ? [named, ...RUN_CHOICES.filter(c => c !== named)].slice(0, 4) : RUN_CHOICES
+  const { label, words } = await choose($, s, `Where should \`${command}\` run?`, 'Command', [...choices])
+  const picked = choices.find(c => c.label === label)
+  return picked && picked.target !== 'here' ? { target: picked.target } : { target: 'here', words }
 }
 
 type Verdict = Awaited<ReturnType<EngineInterface['tool']['check']>>
@@ -210,9 +223,10 @@ export async function registerRunTool($: EngineInterface): Promise<void> {
           type: 'string',
           enum: [...RUN_TARGETS.filter(t => t !== 'ask')],
           description:
-            'Only when the user said where it should run: a pane on that side, a new tab, or here ' +
-            '(then run it with Bash). It overrides the setting and skips the question of where; ' +
-            'whether it runs still follows Claude Code\'s permissions for that command.',
+            'Only when the user said where this command should run, asking for it: a pane on that side, a new tab, or here ' +
+            '(then run it with Bash); never a habit kept from earlier commands or a summary. It overrides the setting and ' +
+            'skips the question of where for a command cc-tty knows keeps running or needs a human; for any other, the ' +
+            'user is still asked, with that choice first. Whether it runs still follows Claude Code\'s permissions for that command.',
         },
       },
       required: ['command'],
@@ -235,9 +249,11 @@ export async function serveRunInTerminal(
   input: RunInput,
 ): Promise<{ result: string } | { deny: string }> {
   if (!(await inSupportedTerminal($))) return { result: 'This session does not run in a terminal cc-tty supports: run the command with Bash.' }
-  const said = RUN_TARGETS.find(t => t === input.where)
+  const said = RUN_TARGETS.find((t): t is Exclude<RunTarget, 'ask'> => t === input.where && t !== 'ask')
+  // `where` is the model's word: it places unasked only a command known to need a terminal.
+  const placed = said === 'here' || o.runTarget !== 'ask' || watched(input.command, o.runRules)
   const { target, words }: { target: RunTarget; words?: string } =
-    said && said !== 'ask' ? { target: said } : await pickRunTarget($, s, o, input.command)
+    said && placed ? { target: said } : await pickRunTarget($, s, o, input.command, said)
   if (words !== undefined) return { deny: inOwnWords(`where \`${input.command}\` should run`, words) }
   const { line, dir } = await bashLine($, input.command, input.directory)
   if (target === 'here' || target === 'ask') {

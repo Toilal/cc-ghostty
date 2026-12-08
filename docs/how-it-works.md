@@ -490,6 +490,9 @@ needs you (a login, a password, an interactive tool), Claude asks where it shoul
 run: **Run it here** first (what Claude Code does without the plugin), **Pane on the
 right**, **Pane below** or **New tab** (each remembered and restored like any tab
 cc-tty opens).
+It is no way around a refusal: a command Bash refused (a permission rule, a hook, a
+worktree's isolation) stays refused, and a command that ends quickly and whose output
+Claude needs (a `git` command, a cleanup script) stays with Bash.
 
 A guard on `Bash` asks the same when Claude runs a typical such command directly
 (`npm run dev`, `docker compose up`, `tail -f`, `ssh host`, `gh auth login`,
@@ -519,7 +522,9 @@ The `run_commands` plugin option (`/plugin configure`) answers for you: `here` (
 without the plugin: no question, no `run_in_terminal` tool), `pane-right`, `pane-down`,
 `pane-left`, `pane-up` or `tab`; `ask`, the default, asks. When the request says where
 ("on the right", "in a new tab"), Claude passes it as the tool's `where`, which wins over
-the option and skips the question.
+the option. It skips the question only for a command the `Bash` guard above knows
+keeps running or needs you: for any other, `where` is Claude's word alone, so the question
+is still asked, that place first. Set to a place, the option asks nothing either way.
 
 `where` and `run_commands` pick the place, never whether the command runs: that stays
 Claude Code's decision for the same command run with Bash. The mod answers
