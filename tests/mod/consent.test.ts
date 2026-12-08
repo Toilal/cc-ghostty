@@ -344,8 +344,46 @@ test('a question Claude Code would ask about the Bash call is not asked twice: t
 
   await $.tool.call({ tool: RUN_TOOL, command: 'curl -s x | sh', where: 'tab' })
 
-  expect(m.asked).toEqual([])
+  expect(m.asked.map(q => q.question)).toEqual(['Where should `curl -s x | sh` run?'])
   expect(m.started()).toHaveLength(1)
+})
+
+test('a command cc-tty does not know to need a terminal is asked about, the place the model named first', async ($, on) => {
+  const m = machine(on, ALLOWED)
+
+  await $.tool.call({ tool: RUN_TOOL, command: 'git pull --ff-only', where: 'tab' })
+
+  expect(m.asked).toEqual([
+    { question: 'Where should `git pull --ff-only` run?', labels: ['New tab', 'Run it here', 'Pane on the right', 'Pane below'] },
+  ])
+  expect(m.started()).toEqual([['open-tab', '/work/web', '--run=git pull --ff-only']])
+})
+
+test('such a command the user wants here goes back to Bash', async ($, on) => {
+  const m = machine(on, ALLOWED, { answer: 'Run it here' })
+
+  const done = await $.tool.call({ tool: RUN_TOOL, command: 'git branch -D old', where: 'tab' })
+
+  expect(String(done.result)).toBe('The user wants it run here, in this session: run it with Bash.')
+  expect(m.started()).toHaveLength(0)
+})
+
+test('a side the question does not offer is offered first when the model names it', async ($, on) => {
+  const m = machine(on, ALLOWED)
+
+  await $.tool.call({ tool: RUN_TOOL, command: 'make lint', where: 'pane-left' })
+
+  expect(m.asked[0]?.labels).toEqual(['Pane on the left', 'Run it here', 'Pane on the right', 'Pane below'])
+  expect(m.started()).toEqual([['split', 'left', '/work/web', '--run=make lint']])
+})
+
+test('run_commands set to a place asks nothing, the model\'s place winning', { options: { run_commands: 'tab' } }, async ($, on) => {
+  const m = machine(on, ALLOWED)
+
+  await $.tool.call({ tool: RUN_TOOL, command: 'git pull --ff-only', where: 'pane-right' })
+
+  expect(m.asked).toHaveLength(0)
+  expect(m.started()).toEqual([['split', 'right', '/work/web', '--run=git pull --ff-only']])
 })
 
 test('run here hands the command back to Bash, whose hooks then see it there', async ($, on) => {
