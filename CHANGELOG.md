@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v0.15.0 (2026-12-08)
+
+### Bug Fixes
+
+- Run_in_terminal asks where a command it does not know to need a terminal runs
+  ([`0b056ae`](https://github.com/Toilal/cc-tty/commit/0b056ae941cbfe82b3880b088cc7c1c4e360c593))
+
+### Features
+
+- An interactive claude is a command the Bash guard offers a pane or a tab
+  ([`b3d819a`](https://github.com/Toilal/cc-tty/commit/b3d819a3398f0b174f091f16fe3aa0b830e1d3b7))
+
+
 ## v0.14.2 (2026-12-07)
 
 ### Bug Fixes
