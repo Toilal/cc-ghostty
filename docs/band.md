@@ -11,7 +11,8 @@ going from session to session with its keys.
 ## What it shows
 
 - **A dot per session**, the full `●` the session shown: a heavy orange `⭘` asks
-  you something (a question, a permission), a dotted green `◌` finished its turn and
+  you something (a question, a permission, or an answer that waits on you, with
+  `classify_answers`), a dotted green `◌` finished its turn and
   waits for a prompt, a heavy red `⭘` is at work, a grey `○` has not told its state
   yet. Past 20 sessions, the band counts them instead: `3/25`.
 - **The session picked and its neighbours**: the name of the session shown, between

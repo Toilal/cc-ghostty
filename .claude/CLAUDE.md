@@ -71,7 +71,8 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   Claude Code's verdict on it (`$.tool.check`, at the tool's `tool.check`), then the
   hooks set on Bash, through a `Bash` call of the mod's own that runs nothing
   (`$.tool.call`, at `tool.run`); it records (`signal`) the session's `session.state`
-  (working, waiting, done), which rings the tab and feeds the queue of sessions waiting, and
+  (working, waiting, done; a finished turn whose answer, read once idle
+  `classify_answers_delay` seconds, leaves something to the user is waiting), which rings the tab and feeds the queue of sessions waiting, and
   draws the band of the sessions (`AbovePrompt`, or `SessionMode` with `band` `hint`) from `waiting/sessions.json`, `trail.json` and `pending.json`. What Claude must know to use the tools lives in their
   descriptions: an organization's plugin may keep a person's plugins out of the system
   prompt (`prompt.compose`). It delegates all machine work to `scripts/cc-tty`
@@ -87,7 +88,8 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   starts takes), `options.ts`, `keys.ts` (the
   walking keys and their names), `band-model.ts` (what the band shows, one model
   for both bands). The others take `$`: `cli.ts` (`cc-tty` runs, routes,
-  paths), `session.ts`, `signal.ts`, `ask.ts`, `kept-here.ts`, `hand-over.ts`
+  paths), `session.ts`, `signal.ts`, `answers.ts` (a finished turn's answer
+  read by a small model, `classify_answers`), `ask.ts`, `kept-here.ts`, `hand-over.ts`
   (`hand_over`, `report_back`, the cross-repository guard), `run.ts`
   (`run_in_terminal` and the `Bash` guard), `naming.ts`, `watcher.ts` (the
   watcher's files followed, the walks), `band.ts` (the band drawn above the prompt
