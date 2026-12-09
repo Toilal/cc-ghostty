@@ -443,6 +443,11 @@ Claude Code:
   a `tool.run` hook answering such a call must give Bash's output shape (`stdout`,
   `stderr`, `interrupted`), else the call comes back as an error, which `claude plugin
   test` does not check; Bash refuses a standalone foreground `sleep` before any hook.
+- A mod's `$.process.run` starts its process in the session's process group, the
+  terminal's foreground one (Claude Code 2.1.337). An interactive shell started from
+  there (`$SHELL -i`) takes the terminal (`TIOCSPGRP`), and one finding another holds
+  it sends `SIGTTIN` to its whole group: the session stops as if suspended. Hence
+  `start_new_session` for the account probe.
 - `$.ui.ask` resolves to the label picked or to the text typed under "Other", and
   rejects when dismissed.
 

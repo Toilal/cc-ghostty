@@ -46,6 +46,7 @@ def test_the_shell_a_new_terminal_runs_tells_the_account(
     assert call["argv"][:3] == ["/bin/zsh", "-i", "-c"]
     assert call["cwd"] == tmp_path
     assert call["stdin"] == subprocess.DEVNULL
+    assert call["start_new_session"] is True
     assert "CLAUDE_CONFIG_DIR" not in call["env"]
 
 
@@ -60,6 +61,7 @@ def test_direnv_comes_first(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
     assert real(tmp_path) == "/cfg/work"
     assert [Path(c["argv"][0]).name for c in calls] == ["direnv"]
     assert calls[0]["argv"][:3] == ["direnv", "exec", str(tmp_path)]
+    assert calls[0]["start_new_session"] is True
 
 
 @pytest.mark.parametrize(
