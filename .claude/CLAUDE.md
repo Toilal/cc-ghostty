@@ -448,6 +448,12 @@ Claude Code:
   there (`$SHELL -i`) takes the terminal (`TIOCSPGRP`), and one finding another holds
   it sends `SIGTTIN` to its whole group: the session stops as if suspended. Hence
   `start_new_session` for the account probe.
+- An organization's security mod (`cc-plugin-sec-default`, unless its policy sets
+  `allowModsToOverrideDenyRules`) holds Claude Code's `ask` over a person's plugin
+  that loosened it at `tool.check`: run_in_terminal's allow, from Bash's, became a
+  dialog on every call, in auto mode too, its "always allow" not kept (Claude Code
+  2.1.340). A hook's own `ask` is a person's too (`ToolCheckResult.plugin`): no
+  classifier settles it. Only an `ask` handed up as heard goes to the mode's decider.
 - `$.ui.ask` resolves to the label picked or to the text typed under "Other", and
   rejects when dismissed.
 

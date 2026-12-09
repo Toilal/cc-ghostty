@@ -119,13 +119,16 @@ async function commandVerdict($: EngineInterface, line: string): Promise<Verdict
  * tool itself. A refusal stands. A question someone raised on the tool (a rule, a
  * hook, a setting, a plugin) stands too, unless Bash's verdict on the command is a
  * refusal; the default question of a tool nobody decided on gives way to that
- * verdict. */
+ * verdict. An allow both give is `own`, handed up as heard: an organization's
+ * plugin may hold Claude Code's verdict over one a person's plugin rewrote, and
+ * put its question to the user on every call. */
 export async function runVerdict($: EngineInterface, own: Verdict, input: unknown): Promise<Verdict> {
   if (own.decision === 'deny') return own
   const { command, directory } = (input ?? {}) as { command?: unknown; directory?: unknown }
   if (typeof command !== 'string') return { decision: 'deny', reason: 'cc-tty: no command given.' }
   const { line } = await bashLine($, command, typeof directory === 'string' ? directory : undefined)
   const bash = await commandVerdict($, line)
+  if (own.decision === 'allow' && bash.decision === 'allow') return own
   const raised = own.decision === 'ask' && Boolean(own.rule || own.hook || own.setting || own.plugin)
   return raised && bash.decision !== 'deny' ? own : bash
 }
