@@ -7,7 +7,7 @@ import { cli, inSupportedTerminal, resolvePath } from './cli'
 import type { Options, RunTarget } from './options'
 import { RUN_TARGETS } from './options'
 import type { Session } from './session'
-import { watched } from './watched'
+import { watched, withClaudeName } from './watched'
 
 const RUN_TOOL_NAME = 'run_in_terminal'
 export const RUN_TOOL = 'mcp__cc-tty__run_in_terminal'
@@ -275,10 +275,12 @@ export async function serveRunInTerminal(
         'could not be asked about it. Ask the user how to proceed.',
     }
   }
+  // A `claude` it starts takes the name Claude gave the pane or the tab.
+  const named = (command: string) => (input.name ? withClaudeName(command, input.name) : command)
   const went =
     allowed === line
-      ? await place($, target, dir, input.command, input.name)
-      : await place($, target, dir, allowed, input.name ?? input.command)
+      ? await place($, target, dir, named(input.command), input.name)
+      : await place($, target, dir, named(allowed), input.name ?? input.command)
   return { result: `Started in ${went}; the user watches it there. Do not run it again here, and do not wait for it.` }
 }
 

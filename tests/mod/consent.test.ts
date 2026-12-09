@@ -246,6 +246,18 @@ test('with nothing decided for the tool, its default question gives way to Bash\
   expect(m.started()).toHaveLength(1)
 })
 
+test('a claude a tab starts takes the tab\'s name as it starts, given one', async ($, on) => {
+  const m = machine(on, ALLOWED)
+
+  await $.tool.call({ tool: RUN_TOOL, command: 'claude -w fix-1 "do it"', name: 'api#1', where: 'tab' })
+  await $.tool.call({ tool: RUN_TOOL, command: 'claude -w fix-2 "do it"', where: 'tab' })
+
+  expect(m.started()).toEqual([
+    ['open-tab', '/work/web', "--run=claude --name 'api#1' -w fix-1 'do it'", '--name=api#1'],
+    ['open-tab', '/work/web', '--run=claude -w fix-2 "do it"'],
+  ])
+})
+
 test('a tool a rule allows keeps Claude Code\'s verdict, as given, when Bash allows the command too', async ($, on) => {
   const m = machine(on, ALLOWED)
   const own = { decision: 'allow', rule: RUN_TOOL } as const

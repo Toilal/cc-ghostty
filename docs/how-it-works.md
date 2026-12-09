@@ -152,7 +152,11 @@ cc-tty opens are named when it opens them (`claude --name`), or resumed: the
 launcher sets `CC_TTY_RUN_ID` for their command, and the mod leaves them alone too.
 A `claude` started in a command tab cc-tty opened (`run_in_terminal`, `--run`) takes
 the tab's name when the tab was given one (`autopilot #2435`), numbered when taken,
-else its repository's. An organization's plugin can keep `SessionStart` from the mod:
+else its repository's. Claude Code applies a `/rename` once the session is idle, so a
+session started with a prompt keeps its default name until its first turn ends: when
+`run_in_terminal` names the tab or pane and its command is one plain `claude` that
+names, resumes, continues or attaches to none, the mod adds `--name` to the command
+instead, and the session starts named. An organization's plugin can keep `SessionStart` from the mod:
 it then names the session as it starts, and the `SessionStart` command hook's record
 tells a resumed one.
 The `auto_name` plugin option turns it off (no `auto-name` process, no `/rename`), and

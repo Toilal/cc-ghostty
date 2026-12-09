@@ -83,7 +83,8 @@ security policy in `SECURITY.md`. All but `development.md` are also pages of the
   `bash-targets.ts` (the places a `Bash` command line writes,
   the `cd`s followed, for the cross-repository guard), `watched.ts` (whether a
   command line starts something that keeps running, is watched or needs a human,
-  with `run_commands_also`/`run_commands_never`), `options.ts`, `keys.ts` (the
+  with `run_commands_also`/`run_commands_never`, and the `--name` a `claude` it
+  starts takes), `options.ts`, `keys.ts` (the
   walking keys and their names), `band-model.ts` (what the band shows, one model
   for both bands). The others take `$`: `cli.ts` (`cc-tty` runs, routes,
   paths), `session.ts`, `signal.ts`, `ask.ts`, `kept-here.ts`, `hand-over.ts`
