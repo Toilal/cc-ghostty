@@ -39,6 +39,9 @@ def _after_marker(argv: list[str], directory: Path) -> str | None:
             capture_output=True,
             text=True,
             timeout=PROBE_TIMEOUT,
+            # An interactive shell sharing the session's terminal takes it, or stops
+            # the session's job (SIGTTIN) when another probe holds it: none gets one.
+            start_new_session=True,
         )
     except (OSError, subprocess.SubprocessError):
         return None

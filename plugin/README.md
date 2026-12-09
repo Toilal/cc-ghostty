@@ -146,7 +146,7 @@ nothing anywhere.
   Ghostty's version, which may raise macOS's Automation prompt. To find the account a new Claude
   tab starts on (unless `same_account` is on), it runs `direnv exec <dir>` when
   direnv is installed and, when that sets nothing, your `$SHELL -i` in the
-  directory: the directory's `.envrc` (as direnv allows it) and your shell's
+  directory, detached from your terminal: the directory's `.envrc` (as direnv allows it) and your shell's
   startup files run.
 - **What it stops:** only when you ask to close a session or a command tab
   (`cc-tty close`, the `sessions` skill): `SIGTERM` to its Claude process (for a
