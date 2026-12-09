@@ -2,6 +2,14 @@
 
 <!-- version list -->
 
+## v0.15.1 (2026-12-09)
+
+### Bug Fixes
+
+- The account probe of a new tab no longer stops the session that opens it
+  ([`97c691b`](https://github.com/Toilal/cc-tty/commit/97c691bcdc49f67bbef1d4adee1125c0a0aa5685))
+
+
 ## v0.15.0 (2026-12-08)
 
 ### Bug Fixes
