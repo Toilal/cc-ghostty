@@ -5,7 +5,7 @@ import type { Choice } from './ask'
 import type { Announced, Walked } from './band-model'
 import type { Routed } from './cli'
 import type { HandedOver } from './hand-over'
-import type { Attention } from './signal'
+import type { Attention, Signal } from './signal'
 
 /** What one session's mod keeps between its hooks: created by `register`, passed
  * along next to `$`, never at module level. */
@@ -27,7 +27,7 @@ export type Session = {
   /** The reading of the last answer, once the session has stayed idle long enough. */
   reading: Timer | undefined
   /** The state to record next, once the `signal` process running ends. */
-  unsignalled: Attention | undefined
+  unsignalled: Signal | undefined
   signalling: boolean
   /** Turns the spinner while a switch is announced. */
   spinning: Timer | undefined

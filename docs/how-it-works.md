@@ -187,7 +187,7 @@ the turn's answer (`turn.complete`): `you` (a question, a decision, a step for t
 user to take), `continues` (it waits for work already running, which will wake it)
 or `done`. On `you`, still idle, the session is recorded `waiting`: the band shows it
 orange and its question key reaches it, and its tab rings as `notify` says for
-questions. A turn the user answers before the delay, or that background work picks
+questions, unless its terminal has the keyboard: the user is before it. A turn the user answers before the delay, or that background work picks
 up again, is never read; a refused or failed call leaves it `done`. `SessionEnd`
 deletes the file. Sessions without one (started before the plugin was loaded) show
 `-` in `ps`.

@@ -347,6 +347,7 @@ in any release: do not build on them.
   when Claude Code cannot reach that session by its id (one of another account);
 - `signal`: the mod recording whether a session works or waits
   (`signal working`, `signal waiting`, `signal done`, with `--session`, `--bell`,
+  `--unless-focused` (no bell when the session's terminal has the keyboard),
   `--auto-switch`, `--delay`, `--order`);
 - `watch`: the watcher behind the band, started by the mod (`watch --wait SECONDS`
   to wait for a running one to step down);

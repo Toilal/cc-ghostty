@@ -15,6 +15,7 @@ const DELAY_MS = 30_000
  * answer read noted. */
 function machine(on: On, reply: string | undefined) {
   const signals: string[] = []
+  const bells: string[] = []
   const read: string[] = []
   const held = { release: () => {} }
   const clock = mock.clock(on, { now: 1_000_000 })
@@ -22,7 +23,10 @@ function machine(on: On, reply: string | undefined) {
   on('session.state', (_, e) => ({ status: e.status }))
   on('turn.complete', (_, e) => ({ text: e.answer }))
   on('process.run', (_, e) => {
-    if (e.argv[2] === 'signal') signals.push(e.argv[3] ?? '')
+    if (e.argv[2] === 'signal') {
+      signals.push(e.argv[3] ?? '')
+      bells.push(e.argv.filter(arg => arg === '--bell' || arg === '--unless-focused').join(' '))
+    }
     return { value: RAN }
   })
   on('model.complete', (_, e) => {
@@ -34,7 +38,7 @@ function machine(on: On, reply: string | undefined) {
     }
     return reply === undefined ? { deny: 'the organization blocks this model' } : { value: { isAnswered: true as const, text: reply, usage: USAGE } }
   })
-  return { signals, read, clock, held }
+  return { signals, bells, read, clock, held }
 }
 
 const answer = (text: string, agentId?: string) => ({
@@ -62,6 +66,19 @@ test('an answer left idle that asks the user waits for them as a question does',
   expect(m.read).toHaveLength(1)
   expect(m.read[0]).toContain('lance la pipeline')
   expect(m.signals).toEqual(['working', 'done', 'waiting'])
+})
+
+test('its bell rings only where the user is not before the session', async ($, on) => {
+  const m = machine(on, 'you')
+
+  await $.session.state(BUSY)
+  await $.turn.complete(answer('Shall I go on?'))
+  await $.session.state(IDLE)
+  await m.clock.advance(DELAY_MS)
+  await m.clock.settle()
+
+  expect(m.signals).toEqual(['working', 'done', 'waiting'])
+  expect(m.bells).toEqual(['', '--bell', '--bell --unless-focused'])
 })
 
 test('an answer that finished the work stays a finished turn', async ($, on) => {

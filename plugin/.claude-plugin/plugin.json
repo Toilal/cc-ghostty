@@ -100,7 +100,7 @@
     "classify_answers": {
       "type": "boolean",
       "title": "Tell when a finished turn leaves something to you",
-      "description": "On: once a session has stayed idle classify_answers_delay seconds after a turn, a small model (haiku, through the session's own account, a few tokens billed) reads the end of its answer. One that asks you something in prose, waits on your decision or hands you a step to take waits for you as a question does: orange in the band, offered by its question key, its tab rung as notify says for questions. Off: a finished turn stays a finished turn.",
+      "description": "On: once a session has stayed idle classify_answers_delay seconds after a turn, a small model (haiku, through the session's own account, a few tokens billed) reads the end of its answer. One that asks you something in prose, waits on your decision or hands you a step to take waits for you as a question does: orange in the band, offered by its question key, its tab rung as notify says for questions unless you are on it. Off: a finished turn stays a finished turn.",
       "default": true
     },
     "classify_answers_delay": {

@@ -74,5 +74,6 @@ async function readAnswer($: EngineInterface, s: Session, o: Options, turn: numb
   const verdict = await classifyAnswer($, answer.text)
   if (verdict !== 'waiting' || !stillIdleAfter(s, turn)) return
   s.lastAttention = 'waiting'
-  signal($, s, o, 'waiting')
+  // Its turn ended a while ago: the user before it needs no bell.
+  signal($, s, o, 'waiting', true)
 }
